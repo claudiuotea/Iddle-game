@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+sim-reports/
+*.log
+.DS_Store
+.env
+.env.*
+# Capacitor native projects are added later (M10)

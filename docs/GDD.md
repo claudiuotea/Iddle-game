@@ -1,0 +1,365 @@
+# Garage to Galaxy — Game Design Document
+
+Status: v0.1, design agreed, before implementation.
+All numbers are **starting values**, to be tuned with the simulator (section 14) and playtests.
+
+---
+
+## 1. Pitch
+
+A mobile idle tycoon game. You start by fixing bicycles in a garage and grow into a galactic repair empire, across six eras.
+On top of the idle core is a light, fair PvP-style layer: you **raid** other bases with **energy**, protect your own with **shields**, and take **revenge** on whoever raided you.
+
+- Platform: Android and iOS (also playable in a browser during development)
+- Genre: idle / incremental tycoon with asynchronous raids
+- Art: cartoon, casual 2D
+- Business model: free to play, with rewarded ads and in-app purchases. Ads never interrupt play.
+
+## 2. Design pillars
+
+1. **Always progressing.** Something to buy or unlock within a few minutes of every visit.
+2. **Come back often.** A small deposit cap and stealable uncollected money reward frequent visits.
+3. **Raids feel fair.** You only lose uncollected money, damage is cheap to fix, and the game limits how often you are raided.
+4. **Monetization helps; it doesn't block.** Every ad or purchase is optional and boosts a system the player already cares about.
+
+## 3. Core loop
+
+```
+Tap / repair vehicles ──> earn coins ──> level up lines, hire mechanics, buy shop upgrades
+        ▲                                              │
+        │                                              ▼
+ come back, collect deposit <── offline earnings  unlock next vehicle line
+        │                                              │
+        ▼                                              ▼
+ spend energy on raids / revenge          buy the era goal ──> next era (prestige)
+```
+
+## 4. Eras and vehicle lines
+
+Six eras. Each has 3 vehicle lines (stored as data, so later eras can get 4–5 lines if playtests show they feel thin).
+
+| # | Era | Line 1 | Line 2 | Line 3 | Era goal (prestige) |
+|---|---|---|---|---|---|
+| 1 | Garage | Bicycle | Scooter | Motorbike | "Move to the Workshop" |
+| 2 | Workshop | Hatchback | Pickup truck | Sports car | "Open the Factory" |
+| 3 | Factory | Bus | Truck | Excavator | "Build the Launch Pad" |
+| 4 | Launch Pad | Prop plane | Jet | Test rocket | "Reach Orbit" |
+| 5 | Orbit | Satellite | Space capsule | Station module | "Go Galactic" |
+| 6 | Galaxy | Shuttle | Starship | Warp cruiser | endless (repeat prestige in Galaxy) |
+
+### 4.1 How a line works
+
+1. **Locked.** The next locked line is always visible with its unlock price, as a goal.
+2. **Unlocked, manual.** Tap the vehicle to start a repair. When the repair finishes, you are paid.
+3. **Mechanic hired.** Available once the line reaches **level 5**. Repairs then run automatically, including offline.
+4. **Level.** Can be bought repeatedly. Each level adds income. At levels **10, 25, 50, 100, 200** the repair speed doubles.
+5. **Tapping an automated vehicle** moves its current repair forward (e.g. each tap = 5% of the repair time).
+
+### 4.2 Starting numbers (Garage)
+
+| Line | Unlock cost | Repair time | Pay per repair at level 1 | Level cost growth | Mechanic cost |
+|---|---|---|---|---|---|
+| Bicycle | free | 1.5 s | $2 | ×1.08 per level, base $5 | $50 |
+| Scooter | $100 | 4 s | $40 | ×1.12, base $100 | $800 |
+| Motorbike | $1,500 | 10 s | $500 | ×1.13, base $1,500 | $10,000 |
+
+- Level cost: `cost(L) = base × growth^L`
+- Pay per repair: `pay = basePay × level × milestoneMultipliers × shopMultipliers × prestigeBonus`
+- Later eras: the same structure with all money values scaled by an era factor (start at ×500 per era; tune).
+- Era goal "Move to the Workshop": $250,000 (tune so the first era change takes **about 20 minutes**).
+
+### 4.3 Shop (one-time upgrades)
+
+A list of one-time multipliers in each era, sorted by price, e.g.:
+
+- "Pro Wrench": Bicycle pay ×2
+- "Fast Pump": Scooter speed ×2
+- "Garage Lights": all lines ×3
+- "Tap Gloves": tap power ×2
+
+About 8–12 items per era. Its job is to give the player a goal between line unlocks.
+
+## 5. Prestige (era change)
+
+- Buying the era goal moves you to the next era. **Coins, levels, mechanics and shop upgrades reset.**
+- You earn **Blueprints**: `blueprints = floor(5 × sqrt(lifetimeCoinsThisRun / eraGoalCost))`
+- Each Blueprint gives **+5% to all income**, permanently.
+- Once you reach the Galaxy era, you can prestige again inside it, as many times as you like.
+- **Kept on prestige:** Blueprints, energy, shields, the deposit cap upgrade, purchases, and daily login and mission progress.
+
+Pacing targets:
+
+| Era | Target time to finish |
+|---|---|
+| Garage | 15–25 min |
+| Workshop | 2–4 h |
+| Factory | about 1 day |
+| Launch Pad | about 3 days |
+| Orbit | about 1 week |
+| Galaxy (first time) | 2–3 weeks |
+
+## 6. Deposit (offline earnings)
+
+- While you are away, automated lines earn into the **deposit**, not into your coins.
+- The deposit stops filling at its **time cap**: 2 h at the start, upgradable with coins to 3 h, 4 h, 5 h, 6 h and 8 h (maximum).
+- Collecting moves the deposit into your coins. Opening the game shows "Collect" and "Watch ad: collect ×2".
+- **Raids steal from the deposit only.** Coins you have already collected are never at risk.
+- Open question: a paid "Vault" upgrade for +2 h (cap 10 h).
+
+## 7. Energy
+
+- **+1 energy every 20 minutes**, refilling up to **10**.
+- Rewards and purchases can take energy above 10 (overflow, up to 50). Automatic refill stops while you are above 10.
+- Costs: raid or revenge at Safe = 1, Bold = 2, Reckless = 3.
+- Other sources: rewarded ad (+3, limited per day), Turbo cards, daily login, missions, bundles.
+
+## 8. Raids (attacking)
+
+### 8.1 Flow
+
+1. Tap **Raid**. The game finds a target (a bot base; real players later).
+2. Choose a risk level: **Safe / Bold / Reckless**. Each one's contents and odds are shown on screen.
+3. 9 safes are shown face-down. **Open 3.**
+4. Loot is added to your coins.
+
+### 8.2 Safe contents
+
+Loot is measured in **U = 1 minute of the raider's current income**, so raids stay worth doing in every era.
+
+| Risk level | Energy | The 9 safes | Expected coins | Per energy |
+|---|---|---|---|---|
+| Safe | 1 | 6 × small (8U), 3 × empty | ≈16U | ≈16U |
+| Bold | 2 | 3 × medium (30U), 2 × small (8U), 1 × rare (shield 50% / +2 energy 50%), 3 × empty | ≈35U + rare | ≈18U |
+| Reckless | 3 | 2 × jackpot (120U), 1 × medium (30U), 1 × shield, 3 × empty, **2 × alarm** | ≈48U | ≈16U |
+
+- **Alarm:** the raid ends right away and **all loot from this raid is lost**. You only lose the energy, as agreed.
+- Coins per energy are roughly equal on purpose. Higher risk means bigger swings and a shield chance, not a better average.
+- The odds are always shown. This matters for app store and loot-box rules, because energy can be bought.
+
+### 8.3 Revenge
+
+- After you are raided, the raider is shown in your **Raid log** with a **Revenge** button for **24 hours**.
+- Revenge uses the same risk levels and safe-cracking minigame, but **gets past the raider's shields** and gives **+50% loot**.
+
+## 9. Being raided (defending)
+
+### 9.1 How often (controlled by the game while raiders are bots)
+
+- You can only be raided while offline, and only after a **30-minute grace period**.
+- At most **1 raid per 2 hours away**, and at most **2 raids per absence**.
+- These limits are the main tool against frustration, and stay in place when real players are added.
+
+### 9.2 What happens
+
+| You have… | Result |
+|---|---|
+| 1 or more shields | The raid uses up 1 shield. Nothing else happens. |
+| 0 shields | The raider steals **30–50% of your current deposit** and **damages one business** (if none is damaged already). |
+
+- **Damaged business:** produces at **50%** until repaired.
+- **Repair:** costs about **15% of that line's last level-up cost**, or one rewarded ad.
+- Only one business can be damaged at a time.
+- **Return screen:** "Rex the Raider stole $12.4K and damaged your Scooter line! [Repair] [Revenge]"
+
+### 9.3 Shields
+
+- Hold at most **3**. Each blocks one raid.
+- Sources: 1 free per day (daily login), sometimes found in Bold or Reckless safes, 1 rewarded ad per day, and bundles (never sold one at a time).
+- Later: the VIP pass raises the limit to 4.
+
+## 10. Tapping and the Turbo meter
+
+- Tapping a vehicle moves its current repair forward (tap power can be upgraded in the shop).
+- Taps are limited to **10 per second**, so auto-clickers gain nothing.
+- Every tap also fills the **Turbo meter**, which needs **50 taps**.
+- When it's full, **pick 1 of 3 random cards**:
+  - 2× income for 60 s
+  - +1 energy
+  - a coin bag (5 minutes of income)
+  - rare: 1 shield
+- **"Watch ad: take all 3."**
+- The meter can be filled at most **3 times per hour**.
+
+## 11. Daily systems
+
+- **Login calendar (7 days, repeating):** coins, energy, a shield. Day 7 gives a free Reckless raid with no energy cost.
+- **3 daily missions,** e.g. "Raid twice", "Fill Turbo once", "Get Scooter to level 25". Rewards are energy and coins.
+- The day resets at local midnight.
+
+## 12. Monetization
+
+### 12.1 Rewarded ads (all optional)
+
+| Trigger | Reward | Daily limit |
+|---|---|---|
+| Coming back to the game | Deposit collected ×2 | 5 |
+| Business damaged | Free repair | 3 |
+| Out of energy | +3 energy | 3 |
+| Shields not full | +1 shield | 1 |
+| Any time | 2× income for 4 h (stacks up to 12 h) | 3 |
+| Turbo meter full | Take all 3 cards | 3 |
+
+### 12.2 Purchases (in order of importance)
+
+1. **Starter pack:** offered for 48 h after the first era change. Energy, 2 shields, a permanent 2× income boost.
+2. **Ad-free pass:** a one-time payment. All ad rewards without watching ads.
+3. **Permanent income boosts:** ×2, ×3.
+4. **Energy and shield bundles.**
+5. *Later:* VIP or season pass, limited-time events.
+
+### 12.3 Rules
+
+- No interrupting ads. No gems or second paid currency in version 1. No paid random rewards in version 1.
+- Odds are shown wherever randomness touches something that can be bought.
+
+## 13. Technical architecture
+
+- **Language:** TypeScript. **Build tool:** Vite. **Rendering and UI:** Phaser 4. **Mobile wrapper:** Capacitor (Android first).
+- **The core game logic has no rendering or browser code**, so the same code runs in the game and in the simulator (Node).
+  - `core/`: the game state, `tick(state, dt)` and actions (buy, tap, raid…), a seeded random number generator, and the offline catch-up calculation.
+  - `content/`: data files for eras, lines, the shop, safe tables and the economy constants above.
+  - `game/`: the Phaser scenes and UI, which only read the state and send actions.
+  - `sim/`: the balance simulator (section 14).
+- **Save:** saved locally (Capacitor Preferences / localStorage) as a versioned JSON save. Offline progress is worked out from timestamps when the game opens.
+- **Time cheating:** for version 1, accept that changing the phone's clock can cheat offline time (single player, bots). The server check comes with real players.
+- **Ads and purchases:** Capacitor plugins for AdMob and in-app purchases, behind an interface so a fake version can be used in development and in the simulator.
+- **Remote config (later):** economy constants can be changed after release without a new app version.
+- **Real players later:** raids already go through a "target provider" interface. Bots now, a Supabase/Firebase backend later.
+
+## 14. Balancing approach
+
+1. **Formulas first:** cost and income curves in data files, using the formulas above.
+2. **Simulator:** runs the core logic headless, with no screen, and fast-forwards months of play in seconds.
+
+   **Simulated players are built from traits.** Each player type is a set of trait values, and every simulated player in a crowd gets small random variations around them.
+
+   | Trait | What it controls | Low end ↔ high end |
+   |---|---|---|
+   | Visits per day | How often they open the game, and how fast that drops off over the weeks | 1/day ↔ 15/day |
+   | Visit length | Time spent per visit | 30 s ↔ 15 min |
+   | Tapping | Taps per second during a visit, and whether they fill the Turbo meter | never ↔ 8/s |
+   | **Spending style** | **Impulsive:** buys the cheapest thing available right away. **Planner:** saves for the purchase that pays for itself fastest | impulsive ↔ planner |
+   | Prestige timing | Changes era as soon as possible, or waits for more Blueprints | early ↔ late/optimal |
+   | Risk appetite | Which risk level they choose for raids | always Safe ↔ always Reckless |
+   | Energy use | Spends all energy each visit, or lets it fill up | hoards ↔ spends all |
+   | Revenge | How often they take revenge | never ↔ always |
+   | Ad willingness | Share of ad offers they accept | 0% ↔ 100% |
+   | Spending real money | What and when they buy | never ↔ starter pack + boosts + bundles |
+   | Patience | How quickly they quit after stalls or raid losses (14.1) | quits fast ↔ very patient |
+   | Mistakes | Chance of making a poor choice (forgetting to collect, buying something useless) | perfect ↔ often |
+
+   **Player type presets** (each is a set of trait values; more can be added at any time):
+
+   | Preset | Description |
+   |---|---|
+   | *Impulsive* | Many short visits, taps a lot, buys whatever it can afford, always Reckless, takes every revenge, changes era early, low patience |
+   | *Slow and steady* | Few, longer visits, rarely taps, plans purchases, always Safe, often lets energy fill up, high patience |
+   | *Optimizer* | Many visits, always buys the best value, changes era at the best moment, picks the best risk level, never makes mistakes |
+   | *Casual* | 3 visits a day, average on everything, some mistakes |
+   | *Idle* | 1 visit a day, never taps, collects the deposit and buys a few things |
+   | *Ad watcher* | Casual, but accepts every ad offer |
+   | *Payer* | Casual, plus starter pack, ×2 boost and occasional bundles |
+   | *Lapsing* | Starts active and visits less and less each week, to test whether coming back after a break still feels good |
+
+   **Mixed population:** we also run a mix of presets (e.g. 40% Casual, 20% Idle, 15% Impulsive, 10% Slow and steady, 10% Ad watcher, 5% Payer). Raid targets and raiders are drawn from that mix, so for example an Impulsive player's raids land on Slow and steady players. This is how raid fairness between player types is checked.
+   **Raid parameters the simulator tests at many values (sweeps)**, so we can pick the best combination:
+
+   | Parameter | Starting value | Range to test |
+   |---|---|---|
+   | Grace period before you can be raided | 30 min | 0–120 min |
+   | Raid frequency while away | 1 per 2 h | 1 per 1–6 h |
+   | Maximum raids per absence | 2 | 1–4 |
+   | Share of the deposit stolen | 30–50% | 10–60% |
+   | Damage output and repair cost | 50% output, 15% of last level-up | 25–75% output, 5–30% |
+   | Raid loot unit U (minutes of the raider's income) | 1 min | 0.5–5 min |
+   | Safe tables (prizes and odds for each risk level) | §8.2 | several variants |
+   | Revenge loot bonus | +50% | 0–100% |
+   | Energy refill time and cap | 20 min, 10 | 10–60 min, 5–20 |
+   | Shield sources and cap | §9.3 | ± daily shield, cap 2–5 |
+
+   For each combination, it measures what raids cost players and what they gain from them, for every player type.
+
+3. **What the simulator reports** for each player type: time to each era change, time between purchases, energy left unused, ad views per day, and how much stronger payers are than non-payers.
+   **Raid economy for each player type:**
+   - raids received per day, and how many were blocked by shields
+   - coins lost to raids, as a share of offline earnings and of total income
+   - time spent with a damaged business, and money spent on repairs
+   - coins gained from raids and revenge, as a share of total income
+   - **net raid balance**: coins gained from raids minus coins lost to them
+   - how often shields run out, and how many free shields go unused
+4. **Targets to tune against:**
+   - First mechanic within 2 minutes.
+   - First era change in 15–25 minutes.
+   - The era times in section 5.
+   - An average non-payer loses at most about 15% of offline earnings to raids.
+   - The net raid balance is positive for a player who uses their energy, so raids are worth doing overall.
+   - Raids make up roughly 10–25% of total income for active players: noticeable, but not more than idle income.
+   - A casual player's shields run out less than about once every 3 days.
+   - Payers are at most about 2–3× faster than non-payers.
+   - Every preset reaches the Workshop on day 1, and none is more than about 3× slower than the Optimizer overall. The game should work for every play style, not just the ideal one.
+   - Impulsive players progress more slowly than planners, but never hit a wall. Slow and steady players, who are away longer and raided more, still stay within the 15% raid-loss limit.
+5. **Long-run engagement simulation (90 days of play):** see 14.1.
+6. **Playtests:** people test early versions to judge the feel, which the simulator can't measure.
+7. **After launch:** analytics (retention on day 1, 7 and 30, ad views, conversion), with remote config to keep tuning. The real data is then used to adjust the simulator's player model (14.1).
+
+### 14.1 Long-run engagement simulation
+
+Goal: simulate about 90 days of play for thousands of simulated players and find where the game gets **too slow (a wall)** or **too fast (nothing left to do)**.
+
+**How it runs**
+- **It jumps from event to event** (next affordable purchase, energy refill, next visit, incoming raid) and doesn't step through every second. Between events, income is constant and can be calculated directly, so 90 days of play take seconds.
+- **Monte Carlo:** each player type is run as a crowd of about 1,000 players, each with random visit times, random raid outcomes and random patience. Results are reported as averages plus the slowest 10% and fastest 10%, not just one run.
+- **Visits get further apart over time,** as in real idle games: e.g. every 30 min on day 1, every 3 h by week 2. The game's pace must keep up with that.
+
+**Engagement signals measured for each simulated day**
+
+| Signal | What it shows | Healthy target (starting guess) |
+|---|---|---|
+| Time until the next meaningful purchase | The main idle-game pacing measure | Seconds at the start, at most about one visit interval later on |
+| Visits with something to buy | Whether coming back feels worth it | ≥ 90% of visits |
+| Longest stall (no meaningful purchase, no unlock) | Finds walls | Under 2 visit intervals |
+| Income growth curve (log scale) | Should be smooth; flat stretches = walls, steep jumps = too easy | No flat stretch longer than about 1 day after week 1 |
+| Time until the best moment to prestige | Prestige should come at a clear point, not too far away | Each era's earnings need about 4× the previous run (rule of thumb from the Math of Idle Games series) |
+| Era change times | Pacing compared with section 5 | Within ±30% of the targets |
+| New things per day | A new line, era, milestone, shop item or record | At least 1 per day for the first 30 days |
+| Energy and shield usage | Whether raids stay relevant | Energy mostly used up, and shields only sometimes empty |
+
+**Simple player-patience (churn) model**
+- Each simulated player has a **patience** value. It goes down during visits with no progress, after raid losses and after failed raids. It recovers with unlocks, era changes and big raid wins.
+- When patience runs out, the player **quits**. This gives a **simulated retention curve** (day 1, 7, 30, 90) for each parameter set.
+- This is based on research that predicts difficulty and churn with simulated player populations that have skill, persistence and boredom values (Roohi et al., Aalto University and Rovio).
+- **Caution:** the patience model is our own assumption. Use it to **compare parameter sets with each other**, not as a forecast of real retention. After launch, adjust it using real analytics.
+
+**Finding the best parameters**
+- Each parameter set gets a score for how close it comes to all the targets above (pacing, engagement, raids, payer advantage).
+- The simulator tries many parameter sets (random search, then narrower searches around the best ones), ranks them and writes an **HTML report** with charts (income over time, era timing, stalls, retention curve) for the best few.
+- A small, fast version of the simulator runs as an **automated test**, so a content or formula change that breaks pacing is caught right away.
+
+**Limits**
+- The simulator checks numbers, not fun or willingness to pay.
+- A stall in the simulator can also be caused by a confusing interface in the real game. One idle studio found that "slow progress" was actually players not finding a key feature (Idle Idol postmortem). Playtests and analytics have to catch that.
+
+## 15. Build milestones
+
+| # | Milestone | Done when |
+|---|---|---|
+| M0 | Project setup (Vite + TS + Phaser 4 + Vitest) | Blank scene runs in the browser and tests run |
+| M1 | Core economy, Garage only | Tap, lines, levels, milestones, mechanics, shop, save and load |
+| M2 | Offline time and deposit | Closing and reopening the game shows the deposit, which can be collected and upgraded |
+| M3 | Simulator v1 | The Garage is tuned to about 20 minutes for the active player type |
+| M4 | Eras and prestige | All 6 eras as data, Blueprints, pacing checked in the simulator |
+| M5 | Energy, raids, minigame, revenge | Full raid flow against bots |
+| M6 | Defending: incoming raids, shields, damage, repair, raid log | Return screen works, simulator checks raid losses |
+| M7 | Turbo meter, daily login, missions | All daily systems |
+| M8 | Ads and purchases (test mode) | All rewards work through the fake provider, then the real plugins |
+| M9 | Long-run balancing (14.1) | 90-day simulation with all systems, best parameter set chosen, HTML report |
+| M10 | Art, sound, polish, Android build | Installs and plays on a phone |
+| Later | Real players backend, events, VIP pass, iOS | — |
+
+## 16. Open questions
+
+- Paid "Vault" deposit upgrade (+2 h): yes or no?
+- 3 lines per era, or 4–5 in later eras? Decide after the M4 simulator runs.
+- Raider names and portraits: generated, or a fixed set of characters?
+- Do Blueprints also unlock anything besides +% income, e.g. a permanent tap or energy-cap bonus?
+- Sound and music direction.
