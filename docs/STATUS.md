@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-10 (end of M1). Updated at the end of every milestone.
 
+## Resume here (paused 2026-12-10, on branch `m2-offline-deposit`)
+M2 is built, checked and approved by the architect ("ready to merge", `docs/milestones/M2-review.md`).
+Left to do before merging M2 into `main`:
+1. Read the ui-designer's browser re-check of the M2 fixes (it was still running when the session paused; if it
+   didn't finish or its notes aren't in `docs/ui/deposit-and-return.md`, run it again).
+2. Small cleanup: `src/game/scenes/GarageScene.ts` reset seed uses `Date.now()`; route it through
+   `src/game/clock.ts` and make `src/architecture.test.ts` allow `Date.now(` only in `clock.ts`.
+3. Merge-time doc updates listed at the end of `docs/milestones/M2-review.md` (M2.md status line, this file's known
+   issues and UI follow-ups, GDD §6/§13 rules, the "5 minutes" left in `docs/ui/deposit-and-return.md`,
+   M1-review.md's M2 section marked done).
+4. Commit, merge `m2-offline-deposit` into `main`, then plan M3 with the M3 notes in `M2-review.md`.
+
 ## Where we are
 - **Done:** M0 project setup. **M1, the Garage economy** (tapping, vehicle lines, mechanics, levels ×1/×10/Max,
   Shop, goal bar, versioned saving with backups), merged into `main` on 2026-12-10. All checks passed
