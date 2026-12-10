@@ -44,6 +44,13 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
   backgrounds, raiders, app icon, store picture) comes in M10.
 - **Sound (proposal, not decided yet):** free packs with clear commercial licences; the user picks from a short list.
 
+## Language and cheating (user decisions, 2026-12-10)
+- **English only.** No translations and no language system; layouts are made for English text.
+- **Honest players first.** The tap limit stays at 10 per second and nothing is added against auto-clickers while the game is single player.
+- **Before real-player raids** (backend milestone), the plan must cover: the server decides raids, rewards and purchases and uses its own
+  clock; it runs the same `src/core/` rules; it checks whether progress is possible in the time played; and what happens to progress made
+  offline before that, because local saves can be edited. Until then, keep all rules in `src/core/` (no screen or browser code).
+
 ## Next milestones
 | # | Milestone |
 |---|---|
