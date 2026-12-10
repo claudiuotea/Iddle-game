@@ -212,6 +212,7 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
   - rare: 1 shield
 - **"Watch ad: take all 3."**
 - The meter can be filled at most **3 times per hour**.
+- Planned for the last part of M4 (was M7), with a **discount** card added (user idea, 2026-12-10). Cards and numbers are settled in the M4 plan; see `docs/STATUS.md`.
 
 ## 11. Daily systems
 

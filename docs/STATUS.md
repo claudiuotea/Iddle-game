@@ -60,6 +60,17 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
   would give over 2 hours. Proposal to test in the simulator: different minutes per era, a highest payout per raid as a share of the era
   goal, and temporary boosts don't count toward loot. The numbers go to the user with the M5 plan.
 
+## Help for stuck players and the Turbo meter (2026-12-10, both for the M4 plan)
+- **User decision: visible help, the same rules for everyone,** never hidden changes to prices or income. First a hint on the goal strip after
+  about 3 minutes without a meaningful purchase ("Save up: 2 minutes to go!"), then a "rush order": a well-paid repair the player accepts with
+  a tap. It always pays less than waiting on purpose costs, with a pause between orders. Numbers are first guesses to test.
+- The simulator gets a "never saves" player type (about 52 minutes for the M3 Garage, stalls of about 9 minutes) to check this help.
+- **User idea: the Turbo meter (GDD §10) comes earlier, in M4 instead of M7, if it isn't too much.** Our answer: yes, as the last part of
+  M4, so it can move out if M4 gets too big. Its boosts change the pace, so it should exist before the later eras are tuned.
+- **Proposals for that plan (not decided):** it unlocks at the start of the Workshop, so the tuned Garage stays as it is; first cards are
+  double income, a coin bag and a discount; energy and shield cards join in M5 and M6; the GDD's coin bag (5 minutes of income, 3 times
+  an hour) is probably too big for short eras; the discount is short, has a highest value and doesn't work on the era goal.
+
 ## Legal research (2026-12-10)
 `docs/legal/legal-research.md`: summary, design options, publishing from Romania, rollout by country, checklist. Research, not legal advice. Its
 other recommendations are **not decided yet**; each is brought to the user before the milestone it affects.
@@ -70,10 +81,10 @@ other recommendations are **not decided yet**; each is brought to the user befor
 |---|---|
 | M3 | Simulator v1: tune the Garage to about 20 minutes |
 | Android ad test (after M3, approved 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer) |
-| M4 | All 6 eras and prestige (Blueprints) |
+| M4 | All 6 eras and prestige (Blueprints), help for stuck players, then the Turbo meter as the last part |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log |
-| M7 | Turbo meter, daily login, missions |
+| M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | M8 | Ads and purchases (test mode first) |
 | M9 | Long-run balancing (90-day simulation) |
 | M10 | Art, sound, polish, Android build |
