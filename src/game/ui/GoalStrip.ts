@@ -7,7 +7,7 @@ import * as Phaser from "phaser";
 import { formatMoney } from "../format";
 import type { GoalStripData } from "../screenTexts";
 import { playSfx } from "../sound";
-import { COLOR, CSS, DEPTH, FONT, MEANING, addText, getLook, styleText } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, MEANING, addText, fitWidth, getLook, styleText } from "./theme";
 
 const BOX = { x: 16, y: 176, w: 552, h: 80 };
 const TEXT_X = 88;
@@ -92,6 +92,7 @@ export class GoalStrip {
     this.chevron.setVisible(affordable && data.opensSheet);
     this.price.setVisible(!affordable).setText(formatMoney(data.price, "up"));
     this.eta.setVisible(data.wait !== null).setText(data.wait ?? "");
+    fitWidth(this.eta, RIGHT - BAR.x - BAR.w - 10);
     this.bar.setVisible(call === null);
     if (call === null) this.drawBar(Math.min(1, data.have / data.price), era ? MEANING.era.fill : MEANING.progress.fill);
   }

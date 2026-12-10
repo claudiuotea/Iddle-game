@@ -55,7 +55,7 @@ export class MoveScreen {
     const s = this.scene;
     this.preview = preview;
     this.guard = new ConfirmGuard(preview.canChange, s.time.now);
-    const texts = moveTexts(preview);
+    const texts = moveTexts(preview, capHours);
 
     const dim = s.add.rectangle(0, 0, W, H, COLOR.shadow, 0.6).setOrigin(0).setInteractive();
     dim.on("pointerup", () => this.close());
@@ -177,10 +177,13 @@ export class MoveScreen {
   private buildLists(layer: Phaser.GameObjects.Container, texts: MoveTexts, capHours: number): void {
     const s = this.scene;
     const icons = s.add.graphics();
+    const fresh = addText(s, W / 2, 868, texts.fresh, FONT.body, CSS.white).setOrigin(0.5);
+    fitWidth(fresh, INNER.w);
     drawCoin(icons, INNER.x + 24, 622, 36);
     drawJar(icons, INNER.x + 24, 704, 30, 36, 0.6);
     layer.add([
       icons,
+      fresh,
       addText(s, INNER.x, 580, "COMES WITH YOU", FONT.tiny, CSS.lightMuted).setOrigin(0, 0.5).setLetterSpacing(2),
       addText(s, INNER.x + 56, 620, "Money", FONT.button, CSS.white).setOrigin(0, 0.5),
       addText(s, INNER.x + 56, 704, "Deposit size", FONT.body, CSS.white).setOrigin(0, 0.5),

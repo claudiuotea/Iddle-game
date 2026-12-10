@@ -41,8 +41,9 @@ describe("moveTexts", () => {
       wait: "Next Blueprint in about 6m 12s. Or go now!",
       jump: null,
       money: "$2.5K",
-      moneyNote: "$2.5K of your $60K fits in the van",
+      moneyNote: "After paying: $2.5K of $60K fits in the van",
       staysHeader: "STAYS IN THE GARAGE",
+      fresh: "You won't come back here. You start fresh with new vehicles!",
       confirm: "GET MOVING!",
       price: "$250K",
       missing: null,
@@ -78,6 +79,13 @@ describe("moveTexts", () => {
   it("explains the money: everything, part of it, or none", () => {
     expect(move({ leftover: 1200, carried: 1200 })).toMatchObject({ money: "$1.2K", moneyNote: "All of it fits in the van (limit $2.5K)" });
     expect(move({ leftover: 0, carried: 0 })).toMatchObject({ money: "$0", moneyNote: "The van has room for $2.5K" });
+  });
+
+  it("never calls a small jump ×1", () => {
+    const jump = (bonusBefore: number, bonusAfter: number) => move({ from: MOON(2), to: MOON(3), maxBlueprints: null, bonusBefore, bonusAfter }).jump;
+    expect(jump(40, 40.3)).toBe("This jump: all income +0.7%");
+    expect(jump(1, 1.2)).toBe("This jump: all income ×1.1");
+    expect(jump(50_000, 50_000.3)).toBeNull();
   });
 
   it("is shorter for another run of the last era, and says what the jump does", () => {

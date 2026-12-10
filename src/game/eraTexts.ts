@@ -36,13 +36,16 @@ export interface MoveTexts {
   money: string;
   moneyNote: string;
   staysHeader: string;
+  /** The move can't be undone, said in a friendly way. */
+  fresh: string;
   confirm: string;
   price: string;
   /** What is still missing for the price; null when it can be paid. */
   missing: string | null;
 }
 
-export function moveTexts(p: EraChangePreview): MoveTexts {
+/** `capHours`: the deposit the player owns, so that it isn't announced as new. */
+export function moveTexts(p: EraChangePreview, capHours = 0): MoveTexts {
   const repeat = p.from.id === p.to.id;
   const atMost = p.maxBlueprints !== null && p.blueprints >= p.maxBlueprints;
   const open = !p.canChange && !atMost; // the number can still grow until the goal is paid
@@ -51,13 +54,14 @@ export function moveTexts(p: EraChangePreview): MoveTexts {
   return {
     repeat,
     route: `${titleOf(p.from)} → ${titleOf(p.to)}`.toUpperCase(),
-    news: repeat ? null : newsText(p.to),
+    news: repeat ? null : newsText(p.to, capHours),
     blueprints: `+${blueprintsText(p.blueprints)}${open ? " or more" : ""}`,
     bonus: open && before === "" ? `At least ${after} income, forever` : `All income ${before}${open ? "at least " : ""}${after}, forever`,
     wait: p.canChange ? waitText(p, atMost) : null,
-    jump: repeat && p.canChange ? `This jump: all income ×${twoDecimals((1 + p.bonusAfter) / (1 + p.bonusBefore))}` : null,
+    jump: repeat && p.canChange ? jumpText((1 + p.bonusAfter) / (1 + p.bonusBefore)) : null,
     ...moneyTexts(p),
     staysHeader: `STAYS ${era(p.from).phrase.in.toUpperCase()}`,
+    fresh: repeat ? `You start fresh in the next ${era(p.to).name}!` : "You won't come back here. You start fresh with new vehicles!",
     confirm: repeat ? "JUMP!" : "GET MOVING!",
     price: formatMoney(p.cost, "up"),
     missing: p.canChange ? null : `You need ${formatMoney(p.missingCoins, "up")} more${p.etaSeconds === null ? "" : ` (about ${formatTime(p.etaSeconds)})`}`,
@@ -65,9 +69,10 @@ export function moveTexts(p: EraChangePreview): MoveTexts {
 }
 
 /** The deposit level that opens there; the last era has none. */
-function newsText(to: EraRef): string {
+function newsText(to: EraRef, capHours: number): string | null {
   const level = CONTENT.deposit.capLevels.find((l) => l.era === to.id);
-  return level ? `New here: deposit up to ${level.hours}h` : "The last stop. Or is it?";
+  if (!level) return "The last stop. Or is it?";
+  return level.hours > capHours ? `New here: deposit up to ${level.hours}h` : null;
 }
 
 function waitText(p: EraChangePreview, atMost: boolean): string {
@@ -85,12 +90,16 @@ function moneyTexts(p: EraChangePreview): { money: string; moneyNote: string } {
   const money = formatMoney(p.carried, "down");
   const left = formatMoney(p.leftover, "down");
   if (left === "$0") return { money, moneyNote: room };
-  if (p.carried < p.leftover && left !== money) return { money, moneyNote: `${money} of your ${left} fits in the van` };
+  if (p.carried < p.leftover && left !== money) return { money, moneyNote: `After paying: ${money} of ${left} fits in the van` };
   return { money, moneyNote: `All of it fits in the van (limit ${limit})` };
 }
 
-function twoDecimals(n: number): string {
-  return String(Math.floor(n * 100 + 1e-9) / 100);
+/** What one jump does to the income: "×1.25", and for small steps "+0.7%" (never "×1"). Rounds down. */
+function jumpText(times: number): string | null {
+  const floor = (n: number, perUnit: number): number => Math.floor(n * perUnit + 1e-9) / perUnit;
+  if (times >= 1.1) return `This jump: all income ×${floor(times, 100)}`;
+  const percent = floor((times - 1) * 100, 10);
+  return percent > 0 ? `This jump: all income +${percent}%` : null;
 }
 
 // ---------- Arriving ----------

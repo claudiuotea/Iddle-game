@@ -196,7 +196,9 @@ export class ReturnModal {
     const s = this.scene;
     const cx = W / 2 + ox;
     const cy = NUDGE.y + NUDGE.h / 2 + oy;
-    if (data.full && data.nextCapHours === null) {
+    if (data.nextCapHours === null) {
+      // The largest deposit: nothing to offer, so nothing to tap.
+      if (!data.full) return s.add.container(0, 0);
       return addText(s, cx, cy, `Deposit at max (${formatHours(data.capSeconds)})`, FONT.body, CSS.lightMuted).setOrigin(0.5);
     }
     const row = s.add.container(0, 0);

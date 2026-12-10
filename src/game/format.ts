@@ -58,10 +58,13 @@ export function formatCount(n: number): string {
   return formatMoney(n).slice(1);
 }
 
-/** An income bonus, given as a share (0.3 = +30%): "+30%" up to "+999%", then the multiplier: "×11". Rounds down. */
+/** An income bonus, given as a share (0.3 = +30%): "+30%" up to "+999%", then the multiplier: "×11.3". Rounds down. */
 export function formatBonus(bonus: number): string {
   const percent = Math.floor(bonus * 100 + NOISE);
-  return percent < 1000 ? `+${percent}%` : `×${formatCount(1 + percent / 100)}`;
+  if (percent < 1000) return `+${percent}%`;
+  const times = 1 + percent / 100;
+  // One decimal, so that one more era change (+25% or more) is always visible.
+  return `×${times < 1000 ? Math.floor(times * 10 + NOISE) / 10 : formatCount(times)}`;
 }
 
 /** Income per second: "$1.5/s", "$45/s", "$1.23K/s" (rounds down). */

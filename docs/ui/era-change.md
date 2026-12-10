@@ -1,6 +1,9 @@
 # Era change, Blueprints, stuck-player help and Turbo: M4 screens
 
 Status: v0.2. **Part A is built (M4a); where it differs, §9.5 says how.** Part B is a proposal. Owner: ui-designer.
+
+- **After the M4a checks:** the moving screen says "You won't come back here. You start fresh with new vehicles!" (Galaxy: "You start fresh in the next Galaxy!")
+  under what stays, and "After paying: $150K of $4.61M fits in the van". Large bonuses show one decimal ("×11.3"), and a small jump shows "+0.7%" instead of "×1".
 Read with `style-guide.md`, `garage-screen.md` (§2 zones, §6 goal strip, §10), `deposit-and-return.md` (§5) and `art/STYLE.md` §6.
 All coordinates are game units (gu) on the 720×1280 canvas, origin top-left.
 

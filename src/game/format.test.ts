@@ -64,7 +64,7 @@ describe("formatCount and formatBonus", () => {
 
   it("show the income bonus as a percentage up to +999%, then as a multiplier", () => {
     expect([0, 0.05 * 6, 0.05 * 7, 9.95, 9.99].map(formatBonus)).toEqual(["+0%", "+30%", "+35%", "+995%", "+999%"]);
-    expect([10, 10.05, 19, 50_000].map(formatBonus)).toEqual(["×11", "×11", "×20", "×50K"]);
+    expect([10, 10.05, 10.3, 19, 998.95, 50_000].map(formatBonus)).toEqual(["×11", "×11", "×11.3", "×20", "×999.9", "×50K"]);
   });
 });
 

@@ -7,7 +7,8 @@ import { SaveWriteError, parseSave, serializeSave } from "../core/save";
 
 export interface SaveStorage {
   read(): string | null;
-  write(data: string): void;
+  /** Returns false if the device didn't store it (storage full or blocked). */
+  write(data: string): boolean;
   /**
    * Keeps a save that failed to load, so it can be inspected or recovered later. Several backups are
    * kept (oldest dropped first), so a second failed load doesn't destroy the first backup.
@@ -36,11 +37,13 @@ export class LocalStorageSaveStorage implements SaveStorage {
       return null;
     }
   }
-  write(data: string): void {
+  write(data: string): boolean {
     try {
       localStorage.setItem(SAVE_KEY, data);
+      return true;
     } catch (e) {
       console.warn("Could not write the save", e);
+      return false;
     }
   }
   backup(data: string): void {
@@ -73,8 +76,9 @@ export class MemorySaveStorage implements SaveStorage {
   read(): string | null {
     return this.data;
   }
-  write(data: string): void {
+  write(data: string): boolean {
     this.data = data;
+    return true;
   }
   backup(data: string): void {
     this.backups = addBackup(this.backups, data);
@@ -101,12 +105,11 @@ export function loadGame(storage: SaveStorage, newGameSeed: number): { state: Ga
   return { state: createInitialState(newGameSeed), outcome, error: result.error };
 }
 
-/** Writes the state. Returns false (and writes nothing) if the state can't be serialized. */
+/** Writes the state. Returns false (and keeps the last good save) if it can't be serialized or stored. */
 export function saveGame(storage: SaveStorage, state: GameState): boolean {
   const data = trySerialize(state);
   if (data === null) return false;
-  storage.write(data);
-  return true;
+  return storage.write(data);
 }
 
 function trySerialize(state: GameState): string | null {
@@ -142,7 +145,7 @@ export class SaveSlot {
 
   /**
    * Writes the state. Returns false (and writes nothing) if the save was changed outside this
-   * session, if the loaded save is from a newer game version, or if the state can't be serialized.
+   * session, if the loaded save is from a newer game version, or if the state can't be serialized or stored.
    */
   save(state: GameState): boolean {
     if (this.newerVersion) return false;
@@ -157,7 +160,8 @@ export class SaveSlot {
   overwrite(state: GameState): boolean {
     const data = trySerialize(state);
     if (data === null) return false;
-    this.storage.write(data);
+    // Not stored: lastSeen stays what is really there, so the next save tries again instead of suspecting another tab.
+    if (!this.storage.write(data)) return false;
     this.lastSeen = data;
     this.externalChange = false;
     this.newerVersion = false;

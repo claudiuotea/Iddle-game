@@ -89,7 +89,8 @@ export class GameSession {
   }
 
   /**
-   * Moves to the next era and saves at once, before any animation, so closing the game in the middle loses nothing.
+   * Moves to the next era and saves at once, before any animation, so a reload or closing the game in the middle loses nothing.
+   * (A crash of the whole browser can still lose its last minute: localStorage reaches the disk later. M10 uses native storage.)
    * Refused when another tab has taken over the save: this tab's era change would never be stored.
    */
   changeEra(): { ok: true; change: EraChanged } | { ok: false; reason: ActionFailure | "otherTab" } {

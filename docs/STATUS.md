@@ -3,9 +3,13 @@
 Last updated: 2026-12-10 (end of M3). Updated at the end of every milestone.
 
 ## Resume here
-M3 is finished and merged into `main`. **M4a is being built** on branch `m4-eras` from the approved plan
-`docs/milestones/M4a.md` (decisions in §12). The Android
-ad test waits until just before M8. Old saves are far too rich for the new prices: Settings → Reset save.
+**M4a (six eras, the era change, Blueprints, 6-era simulator) is built, checked and fixed** on branch `m4-eras` (plan and decisions:
+`docs/milestones/M4a.md`). Left, in this order:
+1. The architect's final review, `docs/milestones/M4a-review.md` (if the file is missing, run it), and any fixes from it.
+2. The user's playtest at http://localhost:5173 (`npm run dev`). To start in any era: `npm run sim -- --save-eras <folder>` and README.md. An easy way to jump to an
+   era for the user is still to be made.
+3. Merge into `main`, then put the built game (`dist/`) on Cloudflare with the user (see "Next milestones").
+4. Plan M4b (help for stuck players, Turbo meter); the user approves the plan before any code.
 
 ## Dependencies (checked 2026-12-10, start of M4)
 0 known vulnerabilities. Phaser 4.3.0 came out today: wait about two weeks, then look at it (and at the flicker). TypeScript 7: wait. `@types/node`: tiny, no need.
@@ -43,6 +47,13 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   rising by 15% of the first one, and later give each Galaxy its own twist that is shown before the jump. Design the twists after M6.
 - **M4b (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
 - **M10:** full design pass over every screen, with the final art: all items in "Small UI follow-ups" below and in the UI reviews, and the simpler bicycle.
+- **M10, saving:** use native storage and wait for the write after an era change (later also after purchases). Today a crash of the whole browser can lose the
+  last minute, including an era change; nothing is doubled. **Must be fixed before real purchases exist.** Also tell the player when the
+  device can't store the save.
+- **M10, from the M4a screen check:** the flying "+25%" starts on top of the coins; the message "Next: the Workshop!" covers a Level up button; the message for a
+  locked deposit level covers its button; "New letters!" comes after letters are already visible in prices; waiting times like "51d 11h" early in an era
+  are discouraging; empty space on the moving screen; the ✓ marks on the deposit ladder are faint; "van" is also said for rockets and Galaxy jumps;
+  two fingers on two vehicles count as one tap.
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)
