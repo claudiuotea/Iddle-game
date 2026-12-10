@@ -36,6 +36,15 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
   options (a big-number format, or a design that slows the growth) to the user before the later eras are tuned.
 - **M10:** a setting "Scientific numbers" (1.4e15), off by default, used on every screen.
 
+## Art and sound (user decisions, 2026-12-10)
+- **Images:** the user makes them with their own image generator. The main session writes the prompts (one shared style text plus one
+  line per picture) and sends them only when needed. The user puts the results in `art/inbox/`; we cut them out, match colours and sizes, and
+  animate them in code. `art/SOURCES.md` records for each file the generator, plan, date and prompt, and that its terms allow
+  commercial use.
+- **After M3:** a style test with the bicycle, compared in the game with a version drawn in code. The user picks the style; the full set
+  (18 vehicles, 6 backgrounds, raiders, app icon, store picture) comes in M10.
+- **Sound (proposal, not decided yet):** free packs with clear commercial licences; the user picks from a short list.
+
 ## Next milestones
 | # | Milestone |
 |---|---|
