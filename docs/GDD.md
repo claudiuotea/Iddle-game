@@ -88,6 +88,19 @@ About 8–12 items per era. Its job is to give the player a goal between line un
 - Once you reach the Galaxy era, you can prestige again inside it, as many times as you like.
 - **Kept on prestige:** Blueprints, energy, shields, the deposit cap upgrade, purchases, and daily login and mission progress.
 
+**Deposit on era change (decided 2026-12-10, built in M4):** the uncollected deposit is collected, counted toward
+Blueprints, and **carried into the new era's starting coins**, so no money is lost. Rules the M4 plan must include,
+each with a test:
+1. **One single core action** does it all (collect, Blueprints, reset, carry). It is never split into separate
+   actions in `src/game`, so no save can capture a half-finished era change. The game saves right after it; if the
+   app is killed before that save, the old save (old era, deposit intact) is still there.
+2. **Time away is credited before the era change is possible** (the return is applied when the game opens or becomes
+   visible, before any input), so absence earnings never land in the new era at its lower income.
+3. **No era change while the "Welcome back" screen is open:** the era button is part of the input guard, and every
+   exit from that screen collects first.
+4. **A stale second tab can't change era:** the another-tab guard stops it from saving.
+5. **Raids (M6) are applied on return, before any input,** so no raid can happen between collect and era change.
+
 Pacing targets:
 
 | Era | Target time to finish |
