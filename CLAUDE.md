@@ -74,6 +74,8 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   briefly, show their message in English, and answer in English (the user asked for this).
 - **Stay inside this folder:** the main session and all agents read and write only inside the project folder.
   Temporary files go in `.tmp/`, not in `/tmp` or a scratchpad. This comes on top of the Chrome privacy rule above.
+- **Only stop processes you started yourself, by their process id.** Never `pkill`, `killall` or anything else that matches by name: on 2026-12-11 an
+  agent's `pkill -x -f "cat"` also hit two helper processes of the user's Chrome.
 - **All project agents use Opus 5.5 at medium effort** (`model` and `effort` in each `.claude/agents/*.md` file).
   New agents get the same two lines; don't override them when starting an agent.
 - Marketing work starts after the game is done; only the automation research (features the game needs and

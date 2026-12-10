@@ -9,7 +9,7 @@ import * as Phaser from "phaser";
 import { formatHours, formatMoney, formatTimeMinutes } from "../format";
 import { playSfx } from "../sound";
 import { Button } from "./Button";
-import { COLOR, CSS, DEPTH, FONT, H, JAR_MIN_FILL, MEANING, T, W, addText, drawCoin, drawJar } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, H, JAR_MIN_FILL, MEANING, T, W, addText, drawCoin, drawJar, getLook } from "./theme";
 
 const BOX = { x: 60, y: 300, w: 600, h: 700 };
 const JAR = { cx: 360, cy: 490, w: 160, h: 140 };
@@ -105,7 +105,7 @@ export class ReturnModal {
     const panel = s.add.graphics();
     panel.fillStyle(COLOR.shadow, 0.35);
     panel.fillRoundedRect(-BOX.w / 2, -BOX.h / 2 + 6, BOX.w, BOX.h, 20);
-    panel.fillStyle(COLOR.bgSlate, 1);
+    panel.fillStyle(getLook().panel, 1);
     panel.fillRoundedRect(-BOX.w / 2, -BOX.h / 2, BOX.w, BOX.h, 20);
     panel.lineStyle(4, COLOR.outline, 1);
     panel.strokeRoundedRect(-BOX.w / 2, -BOX.h / 2, BOX.w, BOX.h, 20);

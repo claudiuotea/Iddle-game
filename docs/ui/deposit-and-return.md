@@ -7,6 +7,8 @@ Read with `docs/ui/style-guide.md`, `docs/ui/garage-screen.md` (HUD §4, reserve
 
 > **Update 2026-12-10 (user decision, docs/milestones/M2.md §7):** the return screen appears after **30 minutes** away, not 5. Under 1 minute, money goes straight into coins; 1–30 minutes goes into the deposit without the screen (§4.4 applies to that range).
 
+> **Update M4a (as built):** some deposit levels open in a later era, see §5.3.
+
 Numbers marked **(rule)** are proposals that belong to core / the balance-designer, not to `src/game/`.
 The UI only displays values that core provides (§8).
 
@@ -304,8 +306,22 @@ visible above, so the chip's "+" badge and the coins are in view while buying.
 | Max (8h) | Button replaced by a chip "Max deposit: 8h ✓"; reserved below it: M8+ "Vault +2h" purchase if the user approves it (GDD §16) | — |
 
 - Prices round **up** (style guide §7.1).
+- Closed by ✕ or a tap outside. Dragging it down is not built.
 - The sheet does not show or collect the current deposit (the chip does that), keeping one job per place.
 - **Goal strip:** the deposit upgrade is not a goal in M2 (it would compete with unlocking lines). Question §10.
+
+### 5.3 Levels of a later era (M4a)
+
+| Place | Level of a later era |
+|---|---|
+| Ladder node | `disabled` fill with a small padlock above the hours; only the first locked one has its era's name under it |
+| Holds / At your income | Only the current value, no arrow |
+| Button | Padlock and "4h opens in the Workshop": no price, no fill. Tap: nope shake and the message "Move to the Workshop to get the 4h deposit" |
+| HUD chip "+" | Never for a closed level |
+| "Welcome back", full | "A bigger deposit opens in the Workshop", muted, not a button |
+| "Welcome back", not full | No line |
+
+Skipped levels stay open. Which level opens where is content; whether it is open comes from core.
 
 ## 6. Feedback list for M2
 

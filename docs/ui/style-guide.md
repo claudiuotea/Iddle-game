@@ -25,8 +25,9 @@ which is smaller than the platform guidelines (44 pt iOS, 48 dp Android). See "T
 
 | Token | Hex | Use |
 |---|---|---|
-| `bg.deep` | `#1B1F3A` | Page / letterbox background (already set in `index.html` and `main.ts`) |
-| `bg.slate` | `#2B2F55` | Backdrop panels: HUD bar, goal strip, bottom nav |
+| era `mood` | per era, §2.3 | Background of the screen |
+| era `panel` | per era, §2.3 | Panels: goal strip, bottom nav, chips, modals (replaces the single `bg.slate` of M1–M3) |
+| era `edge` | per era, §2.3 | Page around the game (replaces `bg.deep`) |
 | `card` | `#FFF6E5` | Line cards, shop rows, sheets |
 | `card.dim` | `#D9CFBE` | Locked card body |
 | `outline` | `#2A1E2E` | All outlines (4 gu), text strokes, shadows |
@@ -61,6 +62,14 @@ Rules:
   happened to you.
 - Color is never the only signal: every state also changes an icon, a label, or a shape (color-blind players).
 
+### 2.3 Era looks (M4a)
+
+Four things change per era: background, panels, page edge and light, plus the pale box behind the vehicles. The table is
+`ERA_LOOK` in `src/game/ui/eraLook.ts` (design: `era-change.md` §4.2). Components ask `getLook()` while they are built; the scene is
+rebuilt on an era change, so nothing has to be recolored. Repeated runs keep the era's colors and take another era's light in turn.
+
+Purple text: `#B79CFF` on dark panels, `#5B32B8` on cream; never the fill `#8E5CF7`.
+
 ## 3. Fonts
 
 - **Final font (proposal):** **Fredoka** (SIL Open Font License, rounded, cartoon, weights 400–700). Bundle the
@@ -86,7 +95,7 @@ Rules:
   (prices, effects) is **22 gu or more**.
 - Numbers that change often (coins, income, timers) must not make the layout jump: anchor them on a fixed
   point (left, right or center origin) and reserve the width of the longest expected string
-  (e.g. `$999.99Qa/s`).
+  (`$99.9am`, and as a rate `+$99.9am/s`).
 - Text on colored buttons or on art always has a stroke in `outline`.
 
 ## 4. Spacing, shapes, layers
@@ -109,8 +118,9 @@ Draw order (Phaser depth), low to high:
 | 20 | Floating feedback (coin pops, sparks, "+1 Lv") |
 | 30 | HUD, goal strip, Turbo meter, bottom nav |
 | 40 | Sheets (Shop) and their dim backdrop |
-| 50 | Modals (return screen M2, era change M4) |
+| 50 | Modals (return screen, moving screen) |
 | 60 | Toasts and hints |
+| 70 | Era change animation: covers everything |
 
 ## 5. Touch targets
 
@@ -176,15 +186,13 @@ One function for the whole game (`formatCoins`, `formatRate`, `formatTime` in `s
 | ≥ 1,000 | **3 significant digits** + suffix | `$1.23K`, `$12.3K`, `$123K`, `$1.50M` → shown `$1.5M` |
 | Trailing zeros | Dropped | `$1.5M`, `$2K`, `$10K` |
 
-Suffixes: `K` 10³, `M` 10⁶, `B` 10⁹, `T` 10¹², `Qa` 10¹⁵, `Qi` 10¹⁸, `Sx` 10²¹, `Sp` 10²⁴, `Oc` 10²⁷,
-`No` 10³⁰, `Dc` 10³³, then two letters `aa` 10³⁶, `ab` 10³⁹, … `az`, `ba`, … (endless, for repeated Galaxy prestige).
+Suffixes: `K` 10³, `M` 10⁶, `B` 10⁹, `T` 10¹², then two letters: `aa` 10¹⁵, `ab` 10¹⁸, `ac` 10²¹, … `az`, `ba`, … (user decision).
 
 **Rounding direction (important):**
 - Amounts you **have** (coins, deposit) round **down**: 1,239 → `$1.23K`.
 - Amounts you **must pay** (prices) round **up**: 1,231 → `$1.24K`.
 - So the screen never shows "$1.24K" coins next to a "$1.24K" price on a button that's still disabled.
-- **Changes in M4 (user decision, 2026-12-10):** letters come right after `T`: `aa` 10¹⁵, `ab` 10¹⁸, `ac` 10²¹, … instead of `Qa` to `Dc`.
-  M10 adds an optional "Scientific numbers" setting (`$1.4e15`), off by default.
+- M10 adds an optional "Scientific numbers" setting (`$1.4e15`), off by default.
 - Rounding across a suffix boundary moves to the next suffix: 999,999 owned → `$999K`, as a price → `$1M`.
 
 ### 7.2 Rates and small values
@@ -260,4 +268,8 @@ only has to add files. M1 may ship silent or with simple synthesized blips.
 | `sfx.collect` | Deposit collected, coin cascade (M2) |
 | `sfx.capUp` | Deposit cap upgraded (M2, with `sfx.buy`) |
 | `sfx.warning` | Another-tab banner appears (M2) |
+| `sfx.goalReady` | The era goal can be paid (M4a) |
+| `sfx.van` | The moving van, or the star streak of later jumps (M4a) |
+| `sfx.eraStart` | Title of the new era (M4a) |
+| `sfx.blueprint` | The blueprint sheet unrolls (M4a) |
 | `sfx.stolen` / `sfx.bonus` | Reserved: theft in the return modal (M6), ad ×2 collect (M8) |

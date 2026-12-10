@@ -3,6 +3,7 @@
  * 720×1280 logical layout. Presentation only; no game rules or balance numbers.
  */
 import * as Phaser from "phaser";
+import { ERA_LOOK, type EraLook } from "./eraLook";
 
 /** Logical canvas size in game units (gu). */
 export const W = 720;
@@ -21,9 +22,16 @@ export function getRenderScale(): number {
   return renderScale;
 }
 
+/** The current era's colors. Set before the screen is built; components read it when they are built. */
+let look: EraLook = ERA_LOOK.garage!;
+export function setLook(next: EraLook): void {
+  look = next;
+}
+export function getLook(): EraLook {
+  return look;
+}
+
 export const COLOR = {
-  bgDeep: 0x1b1f3a,
-  bgSlate: 0x2b2f55,
   card: 0xfff6e5,
   cardDim: 0xd9cfbe,
   outline: 0x2a1e2e,
@@ -46,6 +54,7 @@ export const MEANING = {
   disabled: { fill: 0xb8b3a8, edge: 0x8c877d },
   progress: { fill: 0x7cf08a, edge: 0x2e8b3a },
   danger: { fill: 0xe5484d, edge: 0xa3262b },
+  era: { fill: 0x8e5cf7, edge: 0x5b32b8 },
 } as const satisfies Record<string, ColorPair>;
 
 /** CSS color strings for text. */
@@ -58,15 +67,10 @@ export const CSS = {
   coin: "#FFC83D",
   outline: "#2A1E2E",
   goal: "#FF8A3D",
+  /** Purple text: light on dark panels, dark on cream (the fill color itself is too weak as text). */
+  eraLight: "#B79CFF",
+  eraDark: "#5B32B8",
 } as const;
-
-/** Placeholder art colors per vehicle line (replaced by real art in M10). */
-export const LINE_ART: Record<string, number> = {
-  bicycle: 0x66c7d9,
-  scooter: 0xe88bc4,
-  motorbike: 0x9fb4d0,
-};
-export const LINE_ART_DEFAULT = 0xa0a0c0;
 
 export const FONT_FAMILY = "Fredoka, system-ui, sans-serif";
 
@@ -97,6 +101,8 @@ export const DEPTH = {
   sheet: 40,
   modal: 50,
   toast: 60,
+  /** The era change covers everything. */
+  curtain: 70,
 } as const;
 
 /** Motion tokens (ms). */
@@ -152,6 +158,11 @@ export function styleText(t: Phaser.GameObjects.Text, color: string, strokeThick
   if (t.style.strokeThickness !== strokeThickness) t.setStroke(CSS.outline, strokeThickness);
 }
 
+/** Scales a text down to fit a width (Text.width is the unscaled width). */
+export function fitWidth(t: Phaser.GameObjects.Text, maxWidth: number): void {
+  t.setScale(Math.min(1, maxWidth / Math.max(1, t.width)));
+}
+
 /** Lighter version of a color, for progress fills on disabled buttons. */
 export function lighten(color: number, amount: number): number {
   const c = Phaser.Display.Color.IntegerToColor(color);
@@ -195,6 +206,8 @@ export function drawPadlock(g: Phaser.GameObjects.Graphics, cx: number, cy: numb
 /** Smallest jar fill drawn for a deposit > 0, so a short absence doesn't look like an empty jar (deposit-and-return.md §11 #6). */
 export const JAR_MIN_FILL = 0.15;
 
+const JAR_GLASS = 0x1b1f3a;
+
 /**
  * Draws the coin jar (deposit icon), centered at (cx, cy), filled with coin color from the bottom
  * (`fill` 0..1, measured from the inner edge of the outline). `overflow` draws coins heaped over the
@@ -207,7 +220,7 @@ export function drawJar(g: Phaser.GameObjects.Graphics, cx: number, cy: number, 
   const r = Math.min(w * 0.22, 24);
   const stroke = w < 60 ? 3 : 5;
   // Glass: the empty part is a dark tint (deposit-and-return.md §11 #6).
-  g.fillStyle(COLOR.bgDeep, glassAlpha);
+  g.fillStyle(JAR_GLASS, glassAlpha);
   g.fillRoundedRect(cx - w / 2, bodyTop, w, bodyH, r);
   // Coins inside, from the bottom.
   const f = Math.max(0, Math.min(1, fill));
@@ -234,4 +247,31 @@ export function drawJar(g: Phaser.GameObjects.Graphics, cx: number, cy: number, 
   g.fillStyle(MEANING.coin.edge, 1);
   g.fillRoundedRect(cx - w * 0.38, cy - h / 2, w * 0.76, lidH, lidH / 3);
   g.strokeRoundedRect(cx - w * 0.38, cy - h / 2, w * 0.76, lidH, lidH / 3);
+}
+
+/** Draws the Blueprint icon: a blue sheet with white lines and a rolled edge, on a purple round (when `round`). */
+export function drawBlueprint(g: Phaser.GameObjects.Graphics, cx: number, cy: number, size: number, round = true): void {
+  const stroke = size < 48 ? 2 : 4;
+  if (round) {
+    g.fillStyle(MEANING.era.fill, 1);
+    g.fillCircle(cx, cy, size / 2);
+    g.lineStyle(stroke, COLOR.outline, 1);
+    g.strokeCircle(cx, cy, size / 2);
+  }
+  const w = size * (round ? 0.6 : 0.9);
+  const h = size * (round ? 0.48 : 0.76);
+  const left = cx - w / 2;
+  const top = cy - h / 2;
+  g.fillStyle(0x3f7fe0, 1);
+  g.fillRect(left, top, w, h);
+  g.lineStyle(stroke, COLOR.outline, 1);
+  g.strokeRect(left, top, w, h);
+  g.lineStyle(Math.max(1.5, size * 0.035), COLOR.white, 1);
+  g.strokeRect(left + w * 0.34, top + h * 0.28, w * 0.5, h * 0.44);
+  g.lineBetween(left + w * 0.34, top + h * 0.5, left + w * 0.84, top + h * 0.5);
+  // The rolled edge.
+  g.fillStyle(0xbcd6ff, 1);
+  g.fillRoundedRect(left - w * 0.08, top - h * 0.1, w * 0.2, h * 1.2, w * 0.08);
+  g.lineStyle(stroke, COLOR.outline, 1);
+  g.strokeRoundedRect(left - w * 0.08, top - h * 0.1, w * 0.2, h * 1.2, w * 0.08);
 }

@@ -6,7 +6,7 @@ import { createAnalytics } from "./game/analytics";
 import { wallClock } from "./game/clock";
 import { GarageScene } from "./game/scenes/GarageScene";
 import { LocalStorageSaveStorage, SaveSlot } from "./game/storage";
-import { COLOR, H, W, setRenderScale } from "./game/ui/theme";
+import { H, W, getLook, setRenderScale } from "./game/ui/theme";
 
 /** Longest wait for the bundled font before starting with the fallback font. */
 const FONT_TIMEOUT_MS = 3000;
@@ -36,7 +36,7 @@ async function start(): Promise<void> {
   new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",
-    backgroundColor: COLOR.bgDeep,
+    backgroundColor: getLook().mood,
     width: W * scale,
     height: H * scale,
     scale: {

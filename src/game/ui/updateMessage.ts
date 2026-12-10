@@ -1,11 +1,11 @@
 import * as Phaser from "phaser";
-import { COLOR, CSS, DEPTH, FONT, H, W, addText } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, H, W, addText, getLook } from "./theme";
 
 /** Shown instead of the garage when the save is from a newer game version. */
 export function showUpdateMessage(scene: Phaser.Scene): void {
   const panel = scene.add.graphics().setDepth(DEPTH.modal);
   const box = { x: 60, y: H / 2 - 200, w: W - 120, h: 400 };
-  panel.fillStyle(COLOR.bgSlate, 1);
+  panel.fillStyle(getLook().panel, 1);
   panel.fillRoundedRect(box.x, box.y, box.w, box.h, 20);
   panel.lineStyle(4, COLOR.outline, 1);
   panel.strokeRoundedRect(box.x, box.y, box.w, box.h, 20);

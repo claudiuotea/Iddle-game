@@ -3,8 +3,9 @@
  * the Phaser scene, so the scene can be rebuilt without touching the state. No game rules here (they are in
  * src/core/) and no Phaser, so it is unit-tested.
  */
-import type { ActionResult } from "../core/actions";
+import type { ActionFailure, ActionResult } from "../core/actions";
 import { toAnalytics, type Analytics } from "../core/analytics";
+import { changeEra } from "../core/eraChange";
 import type { GameEvent } from "../core/events";
 import { noteWallClock, returnFromAway, type AwayReport } from "../core/offline";
 import { tickWithEvents } from "../core/production";
@@ -20,6 +21,9 @@ export interface SessionStart {
   /** What the time since the last save brought; null for a save from a newer game version. */
   report: AwayReport | null;
 }
+
+/** What an era change did: the only source for the moving animation, so it can't show anything else. */
+export type EraChanged = Extract<GameEvent, { type: "eraChanged" }>;
 
 export class GameSession {
   private current!: GameState;
@@ -82,6 +86,17 @@ export class GameSession {
     this.apply(result.state, result.events);
     if (options.save) this.save();
     return result;
+  }
+
+  /**
+   * Moves to the next era and saves at once, before any animation, so closing the game in the middle loses nothing.
+   * Refused when another tab has taken over the save: this tab's era change would never be stored.
+   */
+  changeEra(): { ok: true; change: EraChanged } | { ok: false; reason: ActionFailure | "otherTab" } {
+    if (this.slot.changedOutside()) return { ok: false, reason: "otherTab" };
+    const result = this.run(changeEra);
+    if (!result.ok) return result;
+    return { ok: true, change: result.events.find((e) => e.type === "eraChanged")! };
   }
 
   /** Stamps the wall clock and saves. */

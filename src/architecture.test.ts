@@ -131,3 +131,14 @@ describe("architecture", () => {
     expect(problems).toEqual([]);
   });
 });
+
+describe("logic in src/game that is tested without a screen", () => {
+  const FILES = ["GameSession.ts", "confirmGuard.ts", "eraTexts.ts", "messages.ts", "screenTexts.ts", "viewChanges.ts", "ui/eraLook.ts", "ui/lineArt.ts"];
+
+  it.each(FILES)("%s doesn't load Phaser or touch the page", (file) => {
+    const code = stripComments(readFileSync(join(SRC, "game", file), "utf8"));
+    expect(code).not.toMatch(/import\s+(?!type\b)[^;]*from\s+["']phaser["']/);
+    expect(code).not.toMatch(/\b(window|document|localStorage)\./);
+    expect(code).not.toMatch(/\b(Date|performance)\.now\s*\(|\bMath\.random\s*\(/);
+  });
+});

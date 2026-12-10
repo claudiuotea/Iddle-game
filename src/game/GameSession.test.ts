@@ -143,4 +143,47 @@ describe("GameSession", () => {
     expect(session.state.lines.bicycle!.level).toBe(1);
     expect(session.stoppedByOtherTab).toBe(false);
   });
+
+  describe("changeEra", () => {
+    const rich = (): GameState => ({ ...automated(), coins: 300_000 });
+
+    it("changes the era and saves at once, so a reload in the middle of the animation loses nothing", () => {
+      const { session, storage, clock, analytics } = setup(rich());
+      session.start();
+      const result = session.changeEra();
+      expect(result).toMatchObject({ ok: true, change: { type: "eraChanged", to: { id: "yard" } } });
+      expect(stored(storage)).toEqual(session.state);
+      expect(analytics.events.filter((e) => e.name === "era_changed")).toHaveLength(1);
+
+      const reloaded = new GameSession(new SaveSlot(storage), clock, analytics);
+      reloaded.start();
+      expect(reloaded.state).toEqual(session.state);
+      expect(reloaded.state).toMatchObject({ eraIndex: 1, blueprints: result.ok ? result.change.blueprints : NaN });
+    });
+
+    it("changes nothing without the money, and only once with it", () => {
+      const { session, storage } = setup(automated());
+      session.start();
+      const before = storage.data;
+      expect(session.changeEra()).toEqual({ ok: false, reason: "notEnoughCoins" });
+      expect(storage.data).toBe(before);
+
+      const second = setup(rich()).session;
+      second.start();
+      expect(second.changeEra().ok).toBe(true);
+      expect(second.changeEra().ok).toBe(false);
+      expect(second.state.eraIndex).toBe(1);
+    });
+
+    it("is refused when another tab has taken over the save", () => {
+      const { session, storage } = setup(rich());
+      session.start();
+      const other = serializeSave({ ...automated(), coins: 77 });
+      storage.data = other;
+      const before = session.state;
+      expect(session.changeEra()).toEqual({ ok: false, reason: "otherTab" });
+      expect(session.state).toBe(before);
+      expect(storage.data).toBe(other);
+    });
+  });
 });

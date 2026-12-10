@@ -6,6 +6,8 @@ without the "have" amount (§6), spend feedback moved to the pressed button (§9
 v0.2.1 (2026-12-10, fix review): spend ghost text is white with stroke instead of muted grey (§9 #5).
 v0.3 (2026-12-10, M2 design): deposit chip, return modal and another-tab banner are specified in
 `docs/ui/deposit-and-return.md`; §4, §9 #18 and §10 point there.
+v0.4 (M4a, as built): the screen is the same in all six eras, with each era's colors and vehicles. Era button and two-part
+income (§4), level button text (§5.1), era goal on the strip (§6). Why it is so: `docs/ui/era-change.md`.
 Read with `docs/ui/style-guide.md` (colors, fonts, sizes, number formatting) and `docs/GDD.md` §4, §4.1, §4.3, §10.
 All coordinates are game units (gu) on the 720×1280 canvas, origin top-left.
 
@@ -95,10 +97,10 @@ x 0      160              360              560        720
 
 | Element | Position (center or box) | Size | M1 | Notes |
 |---|---|---|---|---|
-| Era name "GARAGE" | center x 360, y 44 | `font.tiny`, `text.lightMuted`, letter-spaced | yes | Changes per era (M4) |
+| Era button | center x 360, y 24–64, at most 304 wide; hit area y 8–72, at least 240 wide | Name in `font.tiny` in the era's light color, on the panel color with a 3 gu `era` outline; Blueprint icon and count in white (`font.small`); "›" | **M4a** | Opens "Your journey". Until the last Garage line is unlocked only the name, not a button. Repeated runs: "GALAXY 2" |
 | Coin icon | right edge at x = coins text left − 8, y 92 | 48×48 | yes | Placeholder: `coin` circle with `$`. Bounces when coins rise |
-| Coins | origin center, x 384, y 92 | `font.coins` (56), white, stroke 6 | yes | Reserve width for `$999Qa` (~240 gu). Rounds **down** |
-| Income/s | center x 360, y 140 | `font.income` (28), `income` green, stroke 4 | yes | `+$45.6/s`. When 0: "Tap a vehicle to earn!" in `text.lightMuted` |
+| Coins | origin center, x 384, y 92 | `font.coins` (56), white, stroke 6 | yes | Reserve width for `$99.9am` (~256 gu with the icon). Rounds **down** |
+| Income/s | centered as a group on x 360, y 140 | `font.income` (28), `income` green, stroke 4; "by hand" part `font.small`, `text.lightMuted` | yes | `+$45.6/s` (lines with a mechanic) and `by hand +$2.5/s` (lines without one, while kept running). Only the parts that are above 0. Before the first repair: "Tap a vehicle to earn!" |
 | Settings gear | box x 16–80, y 24–88 | 64×64 (rare action) | optional | Only if M1 needs e.g. a dev "reset save" |
 | Deposit chip | box x 16–176, y 96–160 | 160×64 | **M2** | Coin-jar icon (fill = deposit / cap) + amount + "COLLECT"; empty: cap ("2h") and opens the Deposit sheet. Hit area +4 gu up only (gear above). Full spec: `deposit-and-return.md` §4 |
 | Energy chip | box x 544–704, y 32–88 | 160×56 | **M5** | `⚡ 8/10` + small "+" (ad / shop). Refill timer under it when < 10 |
@@ -127,8 +129,8 @@ compute it from game rules. **Request to architect:** a core selector such as `i
  +-------------------------------------------------------------------+  272
 ```
 
-- **Art stage** (x 12–228, y 12–140): the vehicle on a small work-bay floor. Placeholder: rounded rectangle in
-  the line's color with the vehicle name initial and a simple shape. Real art (M10) must fit 216×128 with the
+- **Art stage** (x 12–228, y 12–140): the vehicle on a small work-bay floor. Placeholder: the era's pale box and floor
+  with a simple vehicle in its own paint (`src/game/ui/lineArt.ts`); no letter in the corner since M4a. Real art (M10) must fit 216×128 with the
   vehicle centered and ~12 gu padding; a mechanic character stands at the stage's right edge (≈64×96).
 - **Tap area** = the whole card above its buttons (x 0–688, y 0–180), so a thumb that misses the art on a small
   phone still counts (user decision, 2026-12-10; an extra tap never costs anything). The art stays the thing that
@@ -139,8 +141,9 @@ compute it from game rules. **Request to architect:** a core selector such as `i
   (e.g. Lv 10 → 25 at Lv 18 = 8/15 filled; the label shows `18/25`). After the last milestone (200):
   "All speed bonuses reached" and the bar is hidden.
 - **Repair bar**: full width under the stage. Label at its right end, outside the fill.
-- **Level-up button** (x 12–436): left top "Level up" (`font.button`), left bottom "+$40 / repair" (`font.small`,
-  the pay gain of the next level), right side the price with coin icon (`font.button`, rounds **up**).
+- **Level-up button** (x 12–436): left top "Level up" (`font.button`), left bottom the gain (`font.small`):
+  "+$135/s" on lines with a mechanic, "+$40 / repair" on lines without one, for all levels the button buys. When an
+  automated line reaches a bonus level with it, the text is `coin` gold with the factor ("×2") beside it. Right side the price with coin icon (`font.button`, rounds **up**).
   **Request to architect:** the core should expose the next level's price and pay (and the next milestone
   level) so the UI doesn't re-implement formulas.
 - **Secondary slot** (x 452–676): mechanic in M1; repair button when damaged in M6.
@@ -206,16 +209,16 @@ bar that fills several times per second just flickers. In fast mode:
 - Labels: unlock goal "Next: Unlock Motorbike" / affordable "Unlock Motorbike!"; Shop goal "Next: Buy Tap Gloves"
   / affordable "Buy Tap Gloves!" (always with the verb, a bare item name is not a call to action).
 - Affordable + Shop goal: a small "›" chevron at the right end (x 528–552) shows the strip opens something.
-- **Goal choice (M1, proposal):** the next locked line. When all three lines are unlocked: the cheapest Shop item
-  not yet owned ("Next: Garage Lights"). When the Shop is complete: "All upgrades bought! Saving up…" without a bar.
-  From M4: the era goal "Move to the Workshop" once all lines are unlocked (order to be decided with the architect).
+- **Goal choice (M4a, from core), first match:** the next locked line; the era goal if it can be paid; the cheapest
+  available Shop item that costs less than the era goal; the era goal to save for ("Next: Move to the Workshop").
 - **States:**
   - Saving up: as drawn.
   - Affordable: whole strip fills `goal` orange, text "Unlock Motorbike!" with stroke, glow pulse every 1.5 s.
-  - M4 era goal affordable: strip turns `era` purple, "Move to the Workshop!" — it opens the era-change modal.
+  - Era goal, saving up: `era` purple outline, bar and icon (house; a rocket when the next stop is Orbit or Galaxy).
+  - Era goal affordable: the whole strip turns `era` purple, "Move to the Workshop!", "Tap to see what you get" in place of
+    the bar, "›" at the end.
 - **Tap:** scrolls to and flashes the target (card or Shop item; opens the Shop if the goal is a Shop item).
-  It does not buy directly in M1 (one place to buy each thing). Exception from M4: the era goal has no other
-  button, so the strip is that button (confirmation modal follows).
+  It never buys directly. Era goal: opens the moving screen (`era-change.md` §3), also while it is too expensive (preview).
 - Hit area: whole strip, 552×80 (8 gu dead space to the buy toggle's hit area).
 
 ### 6.1 Buy-amount toggle (y 176–256, x 584–704) — permanent place
@@ -356,8 +359,7 @@ capped at ~60 on screen; sounds of the same hook at most every 50 ms.
 | M2 | Return modal ("Collect" / "Watch ad: collect ×2") | Modal layer (depth 50), x 60–660, bottom anchored at y 1000, grows upward | Designed: `deposit-and-return.md` §3 |
 | M2 | Deposit sheet (cap upgrade) | Half sheet y 600–1280 | Designed: `deposit-and-return.md` §5 |
 | M2 | Another-tab banner | Takes over the goal strip | Designed: `deposit-and-return.md` §9.1 |
-| M4 | Era goal / prestige | Goal strip (§6), `era` purple when affordable | Goal strip must be a reusable component that takes "label, have, price, state" |
-| M4 | Blueprints count | HUD, under the era name or in the era-change modal | — |
+| M4a | Era goal, Blueprints count, "Your journey" | Goal strip (§6), era button (§4) | Built |
 | M5 | Energy chip | HUD right, x 544–704, y 32–88 | — |
 | M5 | Raid button | Bottom nav center, 144×144, raised | Nav must support slots being added without moving Shop |
 | M6 | Shields | HUD right, x 560–704, y 100–148 | — |
@@ -379,7 +381,7 @@ is the one most likely to be forgotten.
 
 | Item | Status after M1 | When |
 |---|---|---|
-| Card list scroll container | 3 cards fit exactly, no scroll | M4 (first era with a 4th line). The list must then be masked between y 304 and 1144 |
+| Card list scroll container | 3 cards fit exactly, no scroll | The first era with a 4th line (none in M4a). The list must then be masked between y 304 and 1144 |
 | Shop list mask | Opaque header/footer drawn over the list; taps under the header don't reach rows (checked) | Replace with a real mask when the sheet gets transparent parts or art (M10) |
 | Render scale on resize / rotation | Chosen once at start; growing the window afterwards is blurry | M10 at the latest (Capacitor portrait lock); earlier if cheap: on resize, if the needed scale grows, save and restart the scene with the new scale |
 | Unlock effect | White flash, card bounce, confetti; no padlock break, no silhouette-to-color tween | M10 with real art |

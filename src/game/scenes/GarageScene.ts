@@ -1,31 +1,40 @@
 /**
- * The Garage screen (docs/ui/garage-screen.md, docs/ui/deposit-and-return.md): wiring, input and rendering. The session
- * (GameSession.ts) holds the state, runs it, saves it and credits time away; the scene renders `getGarageView` and
- * sends the player's actions to core. No game rules here.
+ * The main screen of every era (docs/ui/garage-screen.md, deposit-and-return.md, era-change.md): wiring, input and
+ * rendering. The session (GameSession.ts) holds the state, runs it, saves it and credits time away; the scene renders
+ * `getGarageView` and sends the player's actions to core. No game rules here. An era change rebuilds the whole scene
+ * behind the moving animation's curtain, so every component is built for one era and never swaps its lines or colors.
  */
 import * as Phaser from "phaser";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine, type ActionResult } from "../../core/actions";
 import { buyDepositCap, collectDeposit } from "../../core/deposit";
-import type { GameEvent } from "../../core/events";
-import { clockNoteDue, returnScreenDue, type AwayReport } from "../../core/offline";
-import type { GameState } from "../../core/state";
-import { getGarageView, type BuyAmount, type GarageView, type LineView } from "../../core/view";
-import type { GameSession } from "../GameSession";
+import { previewEraChange } from "../../core/eraChange";
+import { currentEra, eraRun, type GameState } from "../../core/state";
+import { eraGoalName, getDepositView, getGarageView, type BuyAmount, type GarageView, type LineView } from "../../core/view";
+import type { EraChanged, GameSession } from "../GameSession";
+import { oneTimeMessages } from "../messages";
+import { goalStripData } from "../screenTexts";
 import { playSfx } from "../sound";
 import { BottomNav } from "../ui/BottomNav";
 import { BuyToggle } from "../ui/BuyToggle";
+import { CardFeedback } from "../ui/CardFeedback";
 import { CoinFx } from "../ui/CoinFx";
 import { DepositChip } from "../ui/DepositChip";
 import { DepositSheet } from "../ui/DepositSheet";
 import { CARD_H, LineCard } from "../ui/LineCard";
-import { GoalStrip, type GoalStripData } from "../ui/GoalStrip";
+import { EraArrival, playDeparture } from "../ui/EraMove";
+import { GoalStrip } from "../ui/GoalStrip";
 import { Hud } from "../ui/Hud";
+import { JourneySheet } from "../ui/JourneySheet";
+import { MoveScreen } from "../ui/MoveScreen";
+import { ReturnFlow } from "../ui/ReturnFlow";
 import { ReturnModal } from "../ui/ReturnModal";
 import { SettingsPanel } from "../ui/SettingsPanel";
 import { ShopSheet } from "../ui/ShopSheet";
 import { TabBanner } from "../ui/TabBanner";
 import { Toast } from "../ui/Toast";
-import { COLOR, DEPTH, FAST_MODE_SECONDS, T, getRenderScale } from "../ui/theme";
+import { drawBackdrop } from "../ui/backdrop";
+import { cssColor, eraLook } from "../ui/eraLook";
+import { DEPTH, T, getLook, getRenderScale, setLook } from "../ui/theme";
 import { showUpdateMessage } from "../ui/updateMessage";
 
 /** Longest frame step (a stalled frame); time while hidden or closed is credited by returnFromAway. */
@@ -42,13 +51,19 @@ const COLLECT_COINS_MODAL = 16;
 const COLLECT_COINS_CHIP = 8;
 /** HUD roll-up starts when the modal is gone. */
 const COLLECT_ROLL_DELAY_MS = 200;
-/** Garage input is ignored this long after the return modal closes, so a quick double tap on Collect
- * doesn't hit the card under it. */
+/** Input is ignored this long after a full-screen layer closes (return modal, moving screen, era change), so a quick
+ * double tap doesn't hit the card under it. */
 const MODAL_INPUT_GUARD_MS = 400;
+/** The one-time messages are longer than the usual toasts. */
+const MESSAGE_TOAST_MS = 5000;
+
+/** What scene.restart() passes to create(): null = load the save, otherwise the session goes on in a new era. */
+interface SceneData {
+  arrival: { change: EraChanged; bonusBefore: number } | null;
+}
 
 export class GarageScene extends Phaser.Scene {
   private view!: GarageView;
-  private prevView: GarageView | null = null;
   private buyAmount: BuyAmount = 1;
   private cards: LineCard[] = [];
   private hud!: Hud;
@@ -63,21 +78,24 @@ export class GarageScene extends Phaser.Scene {
   private depositChip!: DepositChip;
   private depositSheet!: DepositSheet;
   private returnModal!: ReturnModal;
+  private moveScreen!: MoveScreen;
+  private journey!: JourneySheet;
   private tabBanner!: TabBanner;
   private fx!: Phaser.GameObjects.Container;
   private coinFx!: CoinFx;
-  /** Repairs finished by ticks and taps since the last render (card "+$" popups). */
-  private pendingRepairs: Extract<GameEvent, { type: "repairsCompleted" }>[] = [];
-  private shownClockNote = false;
-  private shownNoMechanicToast = false;
+  private feedback!: CardFeedback;
+  private returnFlow!: ReturnFlow;
   private tapPitch = 0;
   private lastTapMs = -Infinity;
-  private shownHireToast = false;
   private warnedExternalSave = false;
   /** performance.now() of the previous frame, or null before the first frame. */
   private lastFrameMs: number | null = null;
-  /** this.time.now until which garage input is ignored (after the return modal closes). */
+  /** this.time.now until which input is ignored (after a full-screen layer closed). */
   private inputGuardUntil = -Infinity;
+  /** "leaving": the state is already in the next era, this screen still shows the old one. "arriving": the new era's title is on. */
+  private moving: "leaving" | "arriving" | null = null;
+  /** The state at the last one-time message check. */
+  private messagesUpTo!: GameState;
 
   constructor(private readonly session: GameSession) {
     super("garage");
@@ -87,32 +105,70 @@ export class GarageScene extends Phaser.Scene {
     return this.session.state;
   }
 
-  create(): void {
-    const k = getRenderScale();
-    this.cameras.main.setOrigin(0, 0).setZoom(k).setBackgroundColor(COLOR.bgDeep);
-
-    const started = this.session.start();
-    this.warnedExternalSave = false;
-    this.lastFrameMs = null;
-    this.inputGuardUntil = -Infinity;
-    this.pendingRepairs = [];
-    this.shownClockNote = false;
-    this.shownNoMechanicToast = false;
-    if (started.report === null) {
+  create(data: Partial<SceneData>): void {
+    const arrival = data.arrival ?? null;
+    const started = arrival ? null : this.session.start();
+    this.resetFields();
+    this.applyLook();
+    if (started && started.report === null) {
       console.warn("The save is from a newer version of the game; not loading or saving it.", started.error);
       showUpdateMessage(this);
       return;
     }
     this.view = getGarageView(this.state, this.buyAmount);
-    this.prevView = null;
-    this.cards = [];
-    this.shownHireToast = this.view.lines.some((l) => l.status === "automated");
+    this.messagesUpTo = this.state;
+    this.build();
 
+    if (arrival) {
+      this.arrive(arrival);
+    } else if (started) {
+      let modal = false;
+      if (started.outcome === "corrupt") {
+        console.warn("Save could not be loaded; started a new game. The old save is kept as a backup (g2g.save.bad, .bad.2, .bad.3).", started.error);
+        this.toast.show("Your save couldn't be loaded. New game started.");
+      } else {
+        modal = this.returnFlow.show(started.report!);
+      }
+      // The return modal's collect roll-up is the big moment; otherwise coins count up on load.
+      if (!modal && (started.outcome === "loaded" || started.outcome === "migrated")) this.hud.countUpOnLoad(this.time.now);
+    }
+    this.listenToPage();
+    this.render(0, this.time.now);
+  }
+
+  /** The same scene object is used again after every restart. */
+  private resetFields(): void {
+    this.cards = [];
+    this.buyAmount = 1;
+    this.lastFrameMs = null;
+    this.inputGuardUntil = -Infinity;
+    this.moving = null;
+    this.shopToast = null;
+    this.warnedExternalSave = false;
+  }
+
+  /** The era's colors: for all components built from now on, the camera and the page around the game. */
+  private applyLook(): void {
+    setLook(eraLook(currentEra(this.state).id, eraRun(this.state)));
+    const { mood, edge } = getLook();
+    const k = getRenderScale();
+    this.cameras.main.setOrigin(0, 0).setZoom(k).setBackgroundColor(mood);
+    document.body.style.background = cssColor(edge);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cssColor(edge));
+  }
+
+  private build(): void {
+    drawBackdrop(this, currentEra(this.state).id);
     this.fx = this.add.container(0, 0).setDepth(DEPTH.feedback);
-    this.hud = new Hud(this, () => {
-      if (!this.inputGuarded()) this.settings.show();
-    });
-    this.hud.setEraName(this.view.era.name);
+    this.hud = new Hud(
+      this,
+      () => {
+        if (!this.inputGuarded()) this.settings.show();
+      },
+      () => {
+        if (!this.inputGuarded()) this.openJourney();
+      },
+    );
     this.coinFx = new CoinFx(this, this.fx, this.hud);
     this.goal = new GoalStrip(this, () => this.onGoalTap());
     this.view.lines.forEach((line, i) => {
@@ -138,8 +194,20 @@ export class GarageScene extends Phaser.Scene {
       onClose: (bought) => this.onShopClosed(bought),
     });
     this.depositChip = new DepositChip(this, () => this.onDepositChipTap());
-    this.depositSheet = new DepositSheet(this, {
+    this.depositSheet = new DepositSheet(this, this.state.eraIndex, {
       onUpgrade: () => this.onBuyDepositCap(),
+      onLockedTap: (message) => {
+        playSfx("sfx.nope", this.time.now);
+        this.depositSheet.nope();
+        this.toast.show(message);
+      },
+      onClose: () => playSfx("sfx.sheetClose", this.time.now),
+    });
+    this.journey = new JourneySheet(this, {
+      onNextStop: () => {
+        this.journey.close();
+        this.openMoveScreen();
+      },
       onClose: () => playSfx("sfx.sheetClose", this.time.now),
     });
     this.tabBanner = new TabBanner(this, () => window.location.reload());
@@ -156,19 +224,26 @@ export class GarageScene extends Phaser.Scene {
         this.openDepositSheet();
       },
     });
+    this.moveScreen = new MoveScreen(this, {
+      onConfirm: () => this.changeEra(),
+      onClose: () => {
+        this.guardInput();
+        playSfx("sfx.sheetClose", this.time.now);
+      },
+    });
     this.toast = new Toast(this);
+    this.feedback = new CardFeedback(this, this.view, { cards: this.cards, hud: this.hud, coinFx: this.coinFx, toast: this.toast });
+    this.returnFlow = new ReturnFlow({
+      modal: this.returnModal,
+      chip: this.depositChip,
+      toast: this.toast,
+      deposit: () => getDepositView(this.state),
+      closeEverythingElse: () => this.closeEverything(),
+    });
+  }
 
-    let modal = false;
-    if (started.outcome === "corrupt") {
-      console.warn("Save could not be loaded; started a new game. The old save is kept as a backup (g2g.save.bad, .bad.2, .bad.3).", started.error);
-      this.toast.show("Your save couldn't be loaded. New game started.");
-    } else {
-      modal = this.returnFeedback(started.report);
-    }
-    // The return modal's collect roll-up is the big moment; otherwise coins count up on load.
-    if (!modal && (started.outcome === "loaded" || started.outcome === "migrated")) this.hud.countUpOnLoad(this.time.now);
-
-    // Hidden or closed: stamp the wall clock and save. Visible again: credit the time away.
+  /** Hidden or closed: stamp the wall clock and save. Visible again: credit the time away. */
+  private listenToPage(): void {
     const onVisibility = () => {
       if (document.visibilityState === "hidden") this.session.save();
       else this.onVisible();
@@ -180,85 +255,31 @@ export class GarageScene extends Phaser.Scene {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
     });
-
-    this.render(0, this.time.now);
   }
 
   /** The tab became visible again: credit the time it was hidden (unless another tab took over). */
   private onVisible(): void {
     this.lastFrameMs = null;
     const report = this.session.comeBack();
-    if (report) this.returnFeedback(report);
+    // While the old era is leaving there is nothing to show: a new era starts with an empty deposit.
+    if (report && this.moving !== "leaving") this.returnFlow.show(report);
   }
 
-  /**
-   * What the player sees after a return (M2.md §7 decision 1, deposit-and-return.md §2, §4.4, §7).
-   * Returns whether the return modal opened.
-   */
-  private returnFeedback(report: AwayReport): boolean {
-    if (clockNoteDue(report)) {
-      if (!this.shownClockNote) {
-        this.shownClockNote = true;
-        this.toast.show("Your device's clock changed. Time away couldn't be counted this time.");
-      }
-      return false;
-    }
-    // The return modal is still open (the tab was hidden meanwhile): show the new total, so the
-    // amount on screen always equals what Collect pays.
-    if (this.returnModal.isOpen && report.mode === "deposit") {
-      this.openReturnModal(report);
-      return true;
-    }
-    if (returnScreenDue(report)) {
-      if (this.state.deposit.amount > 0) {
-        this.openReturnModal(report);
-        return true;
-      }
-      if (!this.shownNoMechanicToast) {
-        this.shownNoMechanicToast = true;
-        this.toast.show("Hire a mechanic to earn while you're away!");
-      }
-      return false;
-    }
-    if (report.mode === "deposit" && report.earned > 0) this.depositChip.filled(report.earned);
-    return false;
-  }
-
-  /** Opens the return modal, or rebuilds it with the new totals if it is still open (away times add up). */
-  private openReturnModal(report: AwayReport): void {
+  private closeEverything(): void {
     if (this.shop.isOpen) this.shop.close();
-    this.depositSheet.close();
     if (this.settings.isOpen) this.settings.hide();
-    const d = getGarageView(this.state, this.buyAmount).deposit;
-    const prev = this.returnModal.shown;
-    this.returnModal.show({
-      amount: d.amount,
-      awaySeconds: report.awaySeconds + (prev?.awaySeconds ?? 0),
-      notStoredSeconds: report.notStoredSeconds + (prev?.notStoredSeconds ?? 0),
-      filledSeconds: d.filledSeconds,
-      capSeconds: d.capSeconds,
-      full: d.full,
-      nextCapHours: d.nextCapHours,
-      nextCapCost: d.nextCapCost,
-      nextCapOpensIn: d.nextCapOpensIn,
-      byMechanics: d.earnsAway,
-    });
+    this.depositSheet.close();
+    this.journey.close();
+    this.moveScreen.close();
   }
 
   private guardInput(): void {
     this.inputGuardUntil = this.time.now + MODAL_INPUT_GUARD_MS;
   }
 
-  /** Whether garage input is ignored right now (just after the return modal closed). */
+  /** Whether input is ignored right now: during an era change, and just after a full-screen layer closed. */
   private inputGuarded(): boolean {
-    return this.time.now < this.inputGuardUntil;
-  }
-
-  /** Keeps tick and tap repairs for the card popups. */
-  private noteRepairs(events: GameEvent[]): void {
-    for (const e of events) {
-      if (e.type === "repairsCompleted" && e.via !== "away") this.pendingRepairs.push(e);
-    }
+    return this.moving !== null || this.time.now < this.inputGuardUntil;
   }
 
   override update(time: number): void {
@@ -273,7 +294,10 @@ export class GarageScene extends Phaser.Scene {
     const now = performance.now();
     const dtMs = this.lastFrameMs === null ? 0 : Math.min(Math.max(0, now - this.lastFrameMs), MAX_FRAME_SECONDS * 1000);
     this.lastFrameMs = now;
-    this.noteRepairs(this.session.tick(dtMs / 1000));
+    const events = this.session.tick(dtMs / 1000);
+    // The old screen can't show the new era's lines; it keeps its last frame until the scene is rebuilt.
+    if (this.moving === "leaving") return;
+    this.feedback.note(events);
     this.render(dtMs, time);
     if (this.session.stoppedByOtherTab) this.onExternalChange();
   }
@@ -282,6 +306,7 @@ export class GarageScene extends Phaser.Scene {
   private onExternalChange(): void {
     if (this.warnedExternalSave) return;
     this.warnedExternalSave = true;
+    this.moveScreen.close();
     console.warn("The save was changed outside this page (another tab or dev tools); this page stops saving. Reload to use that save.");
     this.toast.show("This game is open in another tab. Progress here isn't saved.", EXTERNAL_SAVE_TOAST_MS);
     this.time.delayedCall(EXTERNAL_SAVE_TOAST_MS, () => {
@@ -296,14 +321,11 @@ export class GarageScene extends Phaser.Scene {
   private render(dtMs: number, timeMs: number): void {
     const view = getGarageView(this.state, this.buyAmount);
     this.view = view;
-    if (this.prevView) this.feedbackFromChanges(this.prevView, view);
-
-    this.repairFeedback(view, this.prevView);
-
-    this.hud.update(view.coins, view.incomePerSecond, dtMs, timeMs);
+    this.feedback.show(view);
+    this.hud.update(view, dtMs, timeMs);
     this.depositChip.update(view.deposit, dtMs, timeMs);
     this.depositSheet.update(view.deposit, view.coins);
-    if (!this.tabBanner.isShown) this.goal.update(this.goalData(view), timeMs);
+    if (!this.tabBanner.isShown) this.goal.update(goalStripData(view), timeMs);
     view.lines.forEach((line, i) => {
       this.cards[i]!.update(
         line,
@@ -319,77 +341,12 @@ export class GarageScene extends Phaser.Scene {
     this.nav.update(view.shopAffordableCount);
     this.toggle.update(this.buyAmount);
     this.shop.update(view.shop, view.coins, dtMs);
-    this.prevView = view;
-  }
-
-  private goalData(view: GarageView): GoalStripData {
-    const g = view.goal;
-    const key = `${g.kind}:${g.id}`;
-    if (g.kind === "eraGoal") {
-      // Never shown as affordable: the moving screen doesn't exist yet, so the strip must not look like a button.
-      return { key, label: g.name, have: view.coins, price: g.cost, etaSeconds: g.canBuy ? null : g.etaSeconds, affordable: false, opensSheet: false };
-    }
-    return {
-      key,
-      label: g.kind === "unlockLine" ? `Unlock ${g.name}` : `Buy ${g.name}`,
-      have: view.coins,
-      price: g.cost,
-      etaSeconds: g.etaSeconds,
-      affordable: g.canBuy,
-      opensSheet: g.kind === "shopItem",
-    };
-  }
-
-  /** "+$" popups for the repairs that ticks and taps finished since the last render (their real pay). */
-  private repairFeedback(view: GarageView, prev: GarageView | null): void {
-    if (this.pendingRepairs.length === 0) return;
-    const now = this.time.now;
-    const perLine = new Map<string, { count: number; earned: number }>();
-    for (const e of this.pendingRepairs) {
-      const sum = perLine.get(e.lineId) ?? { count: 0, earned: 0 };
-      perLine.set(e.lineId, { count: sum.count + e.count, earned: sum.earned + e.earned });
-    }
-    this.pendingRepairs = [];
-    view.lines.forEach((line, i) => {
-      const done = perLine.get(line.id);
-      if (!done || line.status === "locked") return;
-      const card = this.cards[i]!;
-      const fast = line.status === "automated" && line.repairSeconds < FAST_MODE_SECONDS;
-      card.repairDone(done.earned, done.count, fast);
-      playSfx("sfx.coin", now);
-      if (line.status === "manual") {
-        playSfx("sfx.repairDone", now);
-        const pay = done.earned / done.count;
-        this.coinFx.fly(card.stageCenter(), Math.min(3, 1 + Math.floor(Math.log10(Math.max(1, pay)))));
-      }
-      if (prev && done.earned > 0.25 * Math.max(1, prev.coins)) this.hud.bigGain();
-    });
-  }
-
-  /** Feedback for things that changed since the last frame (garage-screen.md §9). */
-  private feedbackFromChanges(prev: GarageView, view: GarageView): void {
-    const now = this.time.now;
-    view.lines.forEach((line, i) => {
-      const before = prev.lines[i]!;
-      const card = this.cards[i]!;
-      if (before.nextMilestone !== null && line.level >= before.nextMilestone.level && before.status !== "locked") {
-        // Several milestones at once (×10, MAX) multiply: show the real bonus. With both kinds at once, the speed-up.
-        const speedUp = Math.round(before.repairSeconds / line.repairSeconds);
-        const payUp = Math.round(line.basePayPerRepair / before.basePayPerRepair);
-        card.milestoneFeedback(speedUp > 1 ? `SPEED ×${speedUp}` : `PAY ×${payUp}`);
-        playSfx("sfx.milestone", now);
-      }
-      if (before.status === "locked" && line.status !== "locked") card.unlockFeedback();
-      if (!before.isNextUnlock && line.isNextUnlock && before.status === "locked") card.revealFeedback();
-      if (before.status === "manual" && line.status === "automated") {
-        card.hireFeedback();
-        if (!this.shownHireToast) {
-          this.shownHireToast = true;
-          this.toast.show("Your mechanic repairs this line for you");
-        }
-      }
-    });
-    if (view.incomePerSecond > prev.incomePerSecond + 1e-9) this.hud.incomeUp();
+    if (this.moveScreen.isOpen) this.moveScreen.update(previewEraChange(this.state));
+    if (this.journey.isOpen) this.journey.update(this.journeyGoal());
+    // Messages wait until the moving screen is closed.
+    if (this.moveScreen.isOpen) return;
+    for (const message of oneTimeMessages(this.messagesUpTo, this.state)) this.toast.show(message, MESSAGE_TOAST_MS);
+    this.messagesUpTo = this.state;
   }
 
   // ---------- Deposit ----------
@@ -467,7 +424,7 @@ export class GarageScene extends Phaser.Scene {
       if (result.reason === "rateLimited") card?.tapFeedback(false, x, y);
       return;
     }
-    this.noteRepairs(result.events);
+    this.feedback.note(result.events);
     const now = this.time.now;
     this.tapPitch = now - this.lastTapMs < TAP_PITCH_RESET_MS ? Math.min(MAX_TAP_PITCH, this.tapPitch + 1) : 0;
     this.lastTapMs = now;
@@ -582,10 +539,64 @@ export class GarageScene extends Phaser.Scene {
     const g = this.view.goal;
     if (g.kind === "unlockLine") this.cardFor(g.id)?.highlight();
     else if (g.kind === "shopItem") this.openShop(g.id);
+    else this.openMoveScreen();
+  }
+
+  // ---------- Era change ----------
+
+  private openMoveScreen(): void {
+    const { capHours, capLevel } = this.view.deposit;
+    // A message would cover the buttons (and is often the one that sent the player here).
+    this.toast.hide();
+    this.moveScreen.show(previewEraChange(this.state), eraGoalName(this.state), capHours[capLevel]!);
+  }
+
+  private journeyGoal() {
+    const { cost, canChange } = previewEraChange(this.state);
+    return { name: eraGoalName(this.state), cost, canPay: canChange, progress: Math.min(1, this.state.coins / cost) };
+  }
+
+  private openJourney(): void {
+    if (this.journey.isOpen) return;
+    this.toast.hide();
+    playSfx("sfx.sheetOpen", this.time.now);
+    this.journey.show(this.view, this.journeyGoal());
+  }
+
+  /**
+   * The era changes and is saved here, at the tap. Everything after this is only the animation: it takes the action's
+   * result into the rebuilt scene.
+   */
+  private changeEra(): void {
+    if (this.moving) return;
+    const bonusBefore = this.view.incomeBonus;
+    const result = this.session.changeEra();
+    this.moveScreen.close();
+    if (!result.ok) {
+      // Another tab took over: the next frame shows the message, again if it was already shown.
+      if (result.reason === "otherTab") this.warnedExternalSave = this.tabBanner.isShown;
+      return;
+    }
+    this.moving = "leaving";
+    playSfx("sfx.buy", this.time.now);
+    const data: SceneData = { arrival: { change: result.change, bonusBefore } };
+    playDeparture(this, result.change, this.cards, () => this.scene.restart(data));
+  }
+
+  /** The scene was rebuilt for the new era: its title, the Blueprints, then play goes on. */
+  private arrive({ change, bonusBefore }: NonNullable<SceneData["arrival"]>): void {
+    this.moving = "arriving";
+    const parts = { hud: this.hud, cards: this.cards, coinFx: this.coinFx };
+    new EraArrival(this, change, { before: bonusBefore, after: this.view.incomeBonus }, parts, () => {
+      this.moving = null;
+      this.guardInput();
+    });
   }
 
   private resetSave(): void {
     this.session.reset();
-    this.scene.restart();
+    // The data of the last restart would stay: say that this is not an arrival.
+    const data: SceneData = { arrival: null };
+    this.scene.restart(data);
   }
 }

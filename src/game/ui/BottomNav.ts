@@ -4,7 +4,7 @@
  * the goal strip (BuyToggle.ts).
  */
 import * as Phaser from "phaser";
-import { COLOR, CSS, DEPTH, FONT, H, HIT_PAD, MEANING, T, W, addText } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, H, HIT_PAD, MEANING, T, W, addText, getLook } from "./theme";
 
 const TOP = 1152;
 const SLOT_W = 128;
@@ -33,7 +33,7 @@ export class BottomNav {
 
   constructor(private readonly scene: Phaser.Scene, onShop: () => void) {
     const bar = scene.add.graphics().setDepth(DEPTH.hud);
-    bar.fillStyle(COLOR.bgSlate, 1);
+    bar.fillStyle(getLook().panel, 1);
     bar.fillRect(0, TOP, W, H - TOP);
     bar.fillStyle(COLOR.outline, 1);
     bar.fillRect(0, TOP, W, 4);

@@ -2,7 +2,7 @@
  * Settings modal. M1 has one item: "Reset save", confirmed in-game (no browser dialog).
  */
 import * as Phaser from "phaser";
-import { Button } from "./Button";
+import { Button, closeButton } from "./Button";
 import { COLOR, CSS, DEPTH, FONT, H, MEANING, T, W, addText } from "./theme";
 
 const PANEL = { x: 60, y: 380, w: 600, h: 440 };
@@ -30,14 +30,14 @@ export class SettingsPanel {
     // Main view.
     this.main = scene.add.container(0, 0);
     const title = addText(scene, PANEL.x + 40, PANEL.y + 32, "Settings", FONT.title, CSS.textDark);
-    const close = this.closeButton();
+    const close = closeButton(scene, PANEL.x + PANEL.w - 96, PANEL.y + 16, 80, () => this.hide());
     const reset = this.textButton(PANEL.x + 100, PANEL.y + 200, 400, 96, "Reset save", MEANING.danger, () => this.showConfirm(true));
     this.main.add([title, close, reset]);
 
     // Confirmation view.
     this.confirm = scene.add.container(0, 0).setVisible(false);
     const q = addText(scene, W / 2, PANEL.y + 60, "Reset all progress?", FONT.title, CSS.textDark).setOrigin(0.5, 0);
-    const info = addText(scene, W / 2, PANEL.y + 130, "Coins, levels, mechanics and Shop\nupgrades will be lost for good.", FONT.body, CSS.textMuted)
+    const info = addText(scene, W / 2, PANEL.y + 130, "Coins, vehicles, eras and Blueprints\nwill be lost for good.", FONT.body, CSS.textMuted)
       .setOrigin(0.5, 0)
       .setAlign("center");
     const cancel = this.textButton(PANEL.x + 40, PANEL.y + 300, 240, 88, "Cancel", MEANING.disabled, () => this.showConfirm(false), CSS.textDark);
@@ -48,17 +48,6 @@ export class SettingsPanel {
     this.confirm.add([q, info, cancel, yes]);
 
     this.root.add([this.main, this.confirm]);
-  }
-
-  private closeButton(): Button {
-    const close = new Button(this.scene, PANEL.x + PANEL.w - 96, PANEL.y + 16, 80, 80, { onPress: () => this.hide() });
-    close.setLook({ colors: MEANING.disabled, progress: null });
-    const x = this.scene.add.graphics();
-    x.lineStyle(7, COLOR.outline, 1);
-    x.lineBetween(24, 24, 56, 56);
-    x.lineBetween(56, 24, 24, 56);
-    close.face.add(x);
-    return close;
   }
 
   private textButton(x: number, y: number, w: number, h: number, label: string, colors: { fill: number; edge: number }, onPress: () => void, color: string = CSS.white): Button {

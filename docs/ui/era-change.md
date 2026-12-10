@@ -1,6 +1,6 @@
 # Era change, Blueprints, stuck-player help and Turbo: M4 screens
 
-Status: v0.1 (2026-12-10), design proposal for the **M4** plan. Nothing here is built or approved yet. Owner: ui-designer.
+Status: v0.2. **Part A is built (M4a); where it differs, §9.5 says how.** Part B is a proposal. Owner: ui-designer.
 Read with `style-guide.md`, `garage-screen.md` (§2 zones, §6 goal strip, §10), `deposit-and-return.md` (§5) and `art/STYLE.md` §6.
 All coordinates are game units (gu) on the 720×1280 canvas, origin top-left.
 
@@ -493,6 +493,25 @@ White on `#8E5CF7` is 4.2, so it always has the stroke.
 
 ---
 
+### 9.5 As built (M4a)
+
+The plan (`docs/milestones/M4a.md`) wins over this document; these are the differences on screen.
+
+| Where | Built |
+|---|---|
+| §3.1, §3.3 "Get the 3h deposit first" | Dropped by the plan |
+| §3.3 waiting line | Two texts only: "All Garage Blueprints earned. Time to go!" and "Next Blueprint in about …. Or go now!" with the real time. No 15-minute limit. Without any income: "Earn more for another Blueprint. Or go now!" |
+| §3.4 preview | Shows the Blueprints that are already certain with the money earned so far (at least the minimum), "or more" |
+| §3.4, §9.3 #2 | The button pulses once instead of a shine; the Blueprint number pops instead of counting up |
+| §3.6 stamp | Later moves show both: "+30% → +70% income, forever" |
+| §3.6, §5.3 | Van for the five moves and the first jump (Galaxy 2), star streak from Galaxy 3 on |
+| §4.2 | `ERA_LOOK` is in `src/game/ui/eraLook.ts`, the vehicles in `lineArt.ts`: no Phaser, so tests can check them |
+| §5.2, §6 | The sheets close by ✕ or a tap outside, not by dragging |
+| §7.2 gold text | Only on lines with a mechanic; for bonus levels of speed and of pay |
+| §9.2 saved list of hints | Not needed: both messages hang on a moment that happens once (§2.1, §8). A visible message goes away when the moving screen or "Your journey" opens, and new ones wait until the moving screen is closed |
+
+---
+
 # Part B: M4b (shorter; details when its plan is written)
 
 Rule for everything here: **it waits for the player.** No popup, no countdown, no sound loop, nothing covers a vehicle or a button.
@@ -614,7 +633,7 @@ Each has a recommendation; none is settled. 1-6 belong to M4a, 7 to M4b.
 
 Also to approve as part of the plan, not as a question: the moving van as the picture for the era change, "Your journey" as a name, and numbered galaxies.
 
-## 13. Changes to other documents once this is approved
+## 13. Changes to other documents (the M4a ones are done)
 
 - `garage-screen.md`: §4 (era button, income line), §5.2 and §5.5 (level button text), §6 (goal order, purple states, no "All upgrades bought!"), §10 (M4 rows; Turbo in nav slot 2; row y 264 for running effects), §12 (no scroll container in M4).
 - `deposit-and-return.md`: §3.2 and §5 (locked levels).

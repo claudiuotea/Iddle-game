@@ -1,39 +1,31 @@
 /**
- * Goal strip (docs/ui/garage-screen.md §6): what to buy next, how close it is, roughly how long.
+ * Goal strip (docs/ui/garage-screen.md §6, docs/ui/era-change.md §2): what to buy next, how close it is, roughly how
+ * long. Orange for things to buy; purple for the next era, where the strip is the button that opens the moving screen.
  * x 16–568; the buy-amount toggle sits to its right (BuyToggle.ts).
- * A reusable component: it only takes a label, have, price, ETA and state, so M4's era goal can use it.
  */
 import * as Phaser from "phaser";
-import { formatMoney, formatTime } from "../format";
-import { COLOR, CSS, DEPTH, FONT, MEANING, addText, styleText } from "./theme";
+import { formatMoney } from "../format";
+import type { GoalStripData } from "../screenTexts";
+import { playSfx } from "../sound";
+import { COLOR, CSS, DEPTH, FONT, MEANING, addText, getLook, styleText } from "./theme";
 
 const BOX = { x: 16, y: 176, w: 552, h: 80 };
 const TEXT_X = 88;
 const RIGHT = 552;
 const LABEL_MAX_W = 360;
 const BAR = { x: TEXT_X, y: 224, w: 368, h: 20 };
-
-export interface GoalStripData {
-  /** "Unlock Motorbike", "Buy Tap Gloves", shown as "Next: …" or "…!". Without a price: a message, shown as it is. */
-  label: string;
-  /** Unique id of the goal, to animate when it changes. */
-  key: string;
-  /** Coins the player has: only fills the bar (not shown as a number; the HUD shows coins). */
-  have: number;
-  /** null: no price and no bar. */
-  price: number | null;
-  /** null: no ETA shown (e.g. income is 0). */
-  etaSeconds: number | null;
-  affordable: boolean;
-  /** Tapping the strip opens something (the Shop): a "›" chevron shows it while affordable. */
-  opensSheet: boolean;
-}
+const ICON = { x: BOX.x + 12 + 28, y: BOX.y + BOX.h / 2 };
+const BEAT_MS = 1500;
+/** The purple strip's 3D edge: it looks like a button. */
+const ERA_EDGE = 6;
 
 export class GoalStrip {
   private readonly root: Phaser.GameObjects.Container;
   private readonly box: Phaser.GameObjects.Graphics;
+  private readonly icon: Phaser.GameObjects.Graphics;
   private readonly content: Phaser.GameObjects.Container;
   private readonly label: Phaser.GameObjects.Text;
+  private readonly call: Phaser.GameObjects.Text;
   private readonly price: Phaser.GameObjects.Text;
   private readonly bar: Phaser.GameObjects.Graphics;
   private readonly eta: Phaser.GameObjects.Text;
@@ -41,36 +33,28 @@ export class GoalStrip {
   private key = "";
   private boxKey = "";
   private lastBeat = -1;
+  /** The era goal could not be paid in an earlier frame: the first time it can deserves a small celebration. */
+  private waitedForEra = false;
+  private celebratedEra = false;
   /** Glow pulse factor on top of the fit-to-width scale of the label. */
   private readonly pulse = { s: 1 };
 
   constructor(private readonly scene: Phaser.Scene, onTap: () => void) {
     this.root = scene.add.container(0, 0).setDepth(DEPTH.hud);
     this.box = scene.add.graphics();
-    const icon = scene.add.graphics();
-    const cx = BOX.x + 12 + 28;
-    const cy = BOX.y + BOX.h / 2;
-    icon.fillStyle(COLOR.white, 1);
-    icon.fillCircle(cx, cy, 26);
-    icon.fillStyle(MEANING.goal.fill, 1);
-    icon.fillCircle(cx, cy, 19);
-    icon.fillStyle(COLOR.white, 1);
-    icon.fillCircle(cx, cy, 12);
-    icon.fillStyle(MEANING.goal.fill, 1);
-    icon.fillCircle(cx, cy, 5);
-    icon.lineStyle(3, COLOR.outline, 1);
-    icon.strokeCircle(cx, cy, 26);
+    this.icon = scene.add.graphics();
     this.content = scene.add.container(0, 0);
     this.label = addText(scene, TEXT_X, BOX.y + 10, "", FONT.body, CSS.white, true);
+    this.call = addText(scene, TEXT_X, BOX.y + 43, "", FONT.small, CSS.white, true);
     this.price = addText(scene, RIGHT, BOX.y + 14, "", FONT.small, CSS.white, true).setOrigin(1, 0);
     this.bar = scene.add.graphics();
     this.eta = addText(scene, RIGHT, BAR.y + BAR.h / 2, "", FONT.small, CSS.lightMuted, true).setOrigin(1, 0.5);
-    // "›" at x 528–552: the strip opens the Shop.
+    // "›" at x 528–552: the strip opens something.
     this.chevron = addText(scene, RIGHT - 12, BOX.y + BOX.h / 2, "›", FONT.title, CSS.white, true).setOrigin(0.5);
-    this.content.add([this.label, this.price, this.bar, this.eta, this.chevron]);
+    this.content.add([this.label, this.call, this.price, this.bar, this.eta, this.chevron]);
     const zone = scene.add.zone(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2, BOX.w, BOX.h).setInteractive();
     zone.on("pointerup", onTap);
-    this.root.add([this.box, icon, this.content, zone]);
+    this.root.add([this.box, this.icon, this.content, zone]);
   }
 
   /** Hides the strip (the another-tab banner takes its place); slides out to the right. */
@@ -86,49 +70,133 @@ export class GoalStrip {
       }
       this.key = data.key;
     }
-    const affordable = data.affordable;
-    const boxKey = affordable ? "goal" : "slate";
-    if (boxKey !== this.boxKey) {
-      this.boxKey = boxKey;
-      this.box.clear();
-      this.box.fillStyle(affordable ? MEANING.goal.fill : COLOR.bgSlate, 1);
-      this.box.fillRoundedRect(BOX.x, BOX.y, BOX.w, BOX.h, 20);
-      this.box.lineStyle(4, affordable ? COLOR.outline : MEANING.goal.fill, 1);
-      this.box.strokeRoundedRect(BOX.x, BOX.y, BOX.w, BOX.h, 20);
-    }
+    const { affordable } = data;
+    const era = data.look !== "goal";
+    this.drawBox(data.look, affordable);
+    this.celebrate(era && affordable, timeMs);
+
     // Glow pulse every 1.5 s while affordable.
-    const beat = Math.floor(timeMs / 1500);
+    const beat = Math.floor(timeMs / BEAT_MS);
     if (affordable && beat !== this.lastBeat) {
       this.scene.tweens.add({ targets: this.pulse, s: { from: 1.08, to: 1 }, duration: 300, ease: "Quad.out" });
+      if (era) this.scene.tweens.add({ targets: this.icon, y: -6, duration: 120, yoyo: true, ease: "Quad.out" });
     }
     this.lastBeat = beat;
 
-    this.label.setText(data.price === null ? data.label : affordable ? `${data.label}!` : `Next: ${data.label}`);
+    this.label.setText(data.label);
     styleText(this.label, CSS.white, affordable ? FONT.body.stroke + 4 : 0);
     // Scale down to fit the max width (Text.width is the unscaled width).
     this.label.setScale(Math.min(1, LABEL_MAX_W / this.label.width) * this.pulse.s);
-    const priced = data.price !== null;
+    const call = affordable ? data.call : null;
+    this.call.setVisible(call !== null).setText(call ?? "");
     this.chevron.setVisible(affordable && data.opensSheet);
-    this.price.setVisible(priced && !affordable);
-    this.bar.setVisible(priced);
-    this.eta.setVisible(priced && !affordable && data.etaSeconds !== null);
-    if (data.price === null) {
-      this.label.setY(BOX.y + BOX.h / 2 - this.label.displayHeight / 2);
-      return;
+    this.price.setVisible(!affordable).setText(formatMoney(data.price, "up"));
+    this.eta.setVisible(data.wait !== null).setText(data.wait ?? "");
+    this.bar.setVisible(call === null);
+    if (call === null) this.drawBar(Math.min(1, data.have / data.price), era ? MEANING.era.fill : MEANING.progress.fill);
+  }
+
+  private drawBox(look: GoalStripData["look"], affordable: boolean): void {
+    const key = `${look}|${affordable}`;
+    if (key === this.boxKey) return;
+    this.boxKey = key;
+    const era = look !== "goal";
+    const colors = era ? MEANING.era : MEANING.goal;
+    const g = this.box;
+    g.clear();
+    if (era && affordable) {
+      g.fillStyle(COLOR.outline, 1);
+      g.fillRoundedRect(BOX.x - 2, BOX.y - 2, BOX.w + 4, BOX.h + ERA_EDGE + 4, 22);
+      g.fillStyle(colors.edge, 1);
+      g.fillRoundedRect(BOX.x, BOX.y, BOX.w, BOX.h + ERA_EDGE, 20);
     }
-    this.label.setY(BOX.y + 10);
-    this.price.setText(formatMoney(data.price, "up"));
-    if (data.etaSeconds !== null) this.eta.setText(`~${formatTime(data.etaSeconds)}`);
-    const frac = Math.min(1, data.have / data.price);
+    g.fillStyle(affordable ? colors.fill : getLook().panel, 1);
+    g.fillRoundedRect(BOX.x, BOX.y, BOX.w, BOX.h, 20);
+    g.lineStyle(4, affordable ? COLOR.outline : colors.fill, 1);
+    g.strokeRoundedRect(BOX.x, BOX.y, BOX.w, BOX.h, 20);
+    if (era && affordable) {
+      // Stands out on the violet Galaxy too.
+      g.lineStyle(2, COLOR.white, 0.6);
+      g.strokeRoundedRect(BOX.x + 4, BOX.y + 4, BOX.w - 8, BOX.h - 8, 16);
+    }
+    this.drawIcon(look, colors.fill);
+  }
+
+  private drawIcon(look: GoalStripData["look"], color: number): void {
+    const g = this.icon;
+    const { x, y } = ICON;
+    g.clear();
+    g.fillStyle(COLOR.white, 1);
+    g.fillCircle(x, y, 26);
+    g.fillStyle(color, 1);
+    if (look === "goal") {
+      g.fillCircle(x, y, 19);
+      g.fillStyle(COLOR.white, 1);
+      g.fillCircle(x, y, 12);
+      g.fillStyle(color, 1);
+      g.fillCircle(x, y, 5);
+    } else if (look === "house") {
+      // A house with an arrow up.
+      g.fillTriangle(x - 19, y - 1, x + 19, y - 1, x, y - 19);
+      g.fillRect(x - 13, y - 2, 26, 17);
+      g.fillStyle(COLOR.white, 1);
+      g.fillTriangle(x - 7, y + 3, x + 7, y + 3, x, y - 6);
+      g.fillRect(x - 2.5, y + 2, 5, 9);
+    } else {
+      // A rocket.
+      g.fillTriangle(x - 8, y - 8, x + 8, y - 8, x, y - 21);
+      g.fillRect(x - 8, y - 8, 16, 20);
+      g.fillTriangle(x - 8, y + 1, x - 8, y + 12, x - 16, y + 14);
+      g.fillTriangle(x + 8, y + 1, x + 8, y + 12, x + 16, y + 14);
+      g.fillStyle(MEANING.goal.fill, 1);
+      g.fillTriangle(x - 5, y + 13, x + 5, y + 13, x, y + 21);
+      g.fillStyle(COLOR.white, 1);
+      g.fillCircle(x, y - 3, 4);
+    }
+    g.lineStyle(3, COLOR.outline, 1);
+    g.strokeCircle(x, y, 26);
+  }
+
+  private drawBar(frac: number, color: number): void {
     const g = this.bar;
     g.clear();
     g.fillStyle(COLOR.track, 0.5);
     g.fillRoundedRect(BAR.x, BAR.y, BAR.w, BAR.h, BAR.h / 2);
     if (frac > 0) {
-      g.fillStyle(MEANING.progress.fill, 1);
+      g.fillStyle(color, 1);
       g.fillRoundedRect(BAR.x, BAR.y, Math.max(BAR.h, BAR.w * frac), BAR.h, BAR.h / 2);
     }
     g.lineStyle(3, COLOR.outline, 1);
     g.strokeRoundedRect(BAR.x, BAR.y, BAR.w, BAR.h, BAR.h / 2);
+  }
+
+  /** The next era just came within reach, once per era: a shine across the strip and 12 purple sparks. */
+  private celebrate(eraAffordable: boolean, timeMs: number): void {
+    if (!eraAffordable) {
+      this.waitedForEra = true;
+      return;
+    }
+    if (!this.waitedForEra || this.celebratedEra) return;
+    this.celebratedEra = true;
+    playSfx("sfx.goalReady", timeMs);
+    const shine = this.scene.add.rectangle(BOX.x + 30, BOX.y + BOX.h / 2, 30, BOX.h - 12, COLOR.white, 0.45);
+    this.root.add(shine);
+    this.scene.tweens.add({ targets: shine, x: BOX.x + BOX.w - 30, duration: 450, ease: "Quad.inOut", onComplete: () => shine.destroy() });
+    for (let i = 0; i < 12; i++) {
+      const x = BOX.x + (BOX.w * (i + 0.5)) / 12;
+      const up = i % 2 === 0;
+      const spark = this.scene.add.star(x, up ? BOX.y : BOX.y + BOX.h, 4, 4, 11, MEANING.era.fill).setStrokeStyle(2, COLOR.white);
+      this.root.add(spark);
+      this.scene.tweens.add({
+        targets: spark,
+        x: x + (i - 5.5) * 6,
+        y: spark.y + (up ? -50 : 50),
+        angle: 180,
+        alpha: 0,
+        duration: 700,
+        ease: "Cubic.out",
+        onComplete: () => spark.destroy(),
+      });
+    }
   }
 }
