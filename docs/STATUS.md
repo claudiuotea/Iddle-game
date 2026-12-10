@@ -5,7 +5,7 @@ Last updated: 2026-12-10 (end of M3). Updated at the end of every milestone.
 ## Resume here
 M3 is finished and merged into `main`. Next: the M4 plan (`docs/milestones/M4.md`), starting from `docs/milestones/M3-review.md` §M4. The user's
 answers to its three open decisions are under "Era change" below. The Android
-ad test is approved and also comes now. Old saves are far too rich for the new prices: Settings → Reset save.
+ad test waits until just before M8. Old saves are far too rich for the new prices: Settings → Reset save.
 
 ## Dependencies (checked 2026-12-10, start of M4)
 0 known vulnerabilities. Phaser 4.3.0 came out today: wait about two weeks, then look at it (and at the flicker). TypeScript 7: wait. `@types/node`: tiny, no need.
@@ -108,12 +108,12 @@ other recommendations are **not decided yet**; each is brought to the user befor
 ## Next milestones
 | # | Milestone |
 |---|---|
-| Android ad test (after M3, approved 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer) |
 | M4a | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
 | M4b | Help for stuck players, Turbo meter, short retuning |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
+| Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
 | M8 | Ads and purchases (test mode first) |
 | M9 | Long-run balancing (90-day simulation) |
 | M10 | Art, sound, polish, Android build |
