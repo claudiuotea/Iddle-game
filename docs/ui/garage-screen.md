@@ -3,6 +3,7 @@
 Status: v0.2, design for **M1** (Garage era only), with space reserved for M2–M7.
 v0.2 (2026-12-10, after the M1 build review): buy-amount toggle placed (§6.1), goal strip narrowed and
 without the "have" amount (§6), spend feedback moved to the pressed button (§9 #5), deferred items listed (§12).
+v0.2.1 (2026-12-10, fix review): spend ghost text is white with stroke instead of muted grey (§9 #5).
 Read with `docs/ui/style-guide.md` (colors, fonts, sizes, number formatting) and `docs/GDD.md` §4, §4.1, §4.3, §10.
 All coordinates are game units (gu) on the 720×1280 canvas, origin top-left.
 
@@ -324,7 +325,7 @@ Every action gets a visual **and** a sound hook (see style guide §9). Timings f
 | 2 | Tap vehicle during a repair (manual or automated) | Same squash; bar **jumps** forward with a white flash on the leading edge; small wrench icon at the finger | `sfx.tap`, pitch +1 semitone per fast tap (max +6), resets after 0.5 s | Taps over the 10/s limit: squash only, no spark, no jump (don't show progress that didn't happen) |
 | 3 | Repair finished | Coin pop "+$40" (`font.pop`, `coin` color, stroke) rises 64 gu from the stage and fades (`t.float`); 1–3 coin sprites fly to the HUD coin icon (manual lines only) | `sfx.repairDone` + `sfx.coin` | Automated lines: pop only, no flying coins; fast mode: combined pops every 0.5 s |
 | 4 | Coins go up | Counter rolls up to the new value (`t.count`), never above the real value; HUD coin icon bounces (scale 1.15, 120 ms), at most 4×/s | — | Big jumps (> 25% of balance) also pulse the number 1.08 |
-| 5 | Coins go down (purchase) | Counter rolls down quickly (150 ms); a "−$1.2K" ghost text rises 32 gu from the **pressed button** (above its price) and fades (`t.float`) | — | `text.muted` on cream, `text.lightMuted` on slate, never red. Not under the HUD coins: there it covered the income/s line |
+| 5 | Coins go down (purchase) | Counter rolls down quickly (150 ms); a "−$1.2K" ghost text rises 32 gu from the **pressed button** (above its price) and fades (`t.float`) | — | `font.small`, white with the dark outline stroke (v0.2.1: muted grey was unreadable where it starts, on the grey repair bar and next to the Shop close button), never red. Not under the HUD coins: there it covered the income/s line |
 | 6 | Income/s changes | Label flashes `income` green brighter, a "▲" appears for 1 s | — | Only on increases |
 | 7 | Level up (affordable) | Button press (`t.press`); Lv chip pops (`t.pop`) with new number; "+1 Lv" float from the chip; pay line flashes green with the new value | `sfx.buy` | Hold-to-repeat: same, lighter (no float text after the 3rd repeat, just chip ticks) |
 | 8 | Level up / any buy, too expensive | Button shakes ±6 gu horizontally ×3 (200 ms); price text flashes `text.dark` → `goal` orange | `sfx.nope` | No toast (the price is visible already) |

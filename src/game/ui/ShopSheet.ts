@@ -164,11 +164,13 @@ export class ShopSheet {
     this.scene.tweens.add({ targets: row.ownedChip, scale: { from: 1.6, to: 1 }, angle: { from: -12, to: -4 }, duration: T.pop, ease: "Back.out" });
   }
 
-  /** Where the "−$X" spend text starts for an item: its buy button's top edge, above the price. */
+  /** Where the "−$X" spend text starts for an item: the top edge of its buy button, at the left end. */
   spendAnchor(itemId: string): { x: number; y: number } | null {
     const row = this.rows.find((r) => r.id === itemId);
     if (!row?.button || !row.btnPrice) return null;
-    return row.button.topEdgeAt(row.btnPrice.x + row.btnPrice.displayWidth / 2);
+    // From the button's left edge, not the price centre, so the text rising from the first row stays clear of
+    // the sheet's close button (ui review of the M1 fixes, finding B).
+    return row.button.topEdgeAt(0);
   }
 
   nope(itemId: string): void {

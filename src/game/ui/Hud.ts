@@ -104,11 +104,12 @@ export class Hud {
   /**
    * Coins spent: a "−$1.2K" ghost starts at the pressed button, just above its price (x, y in game
    * units: the price's center x and the button's top edge), rises 32 gu and fades (t.float).
-   * `text.muted`, never red, and never over the HUD's income line (garage-screen.md §9 #5).
+   * White with the dark outline (readable on any card or button), never red, and never over the
+   * HUD's income line (garage-screen.md §9 #5, v0.2.1).
    * `depth` lets Shop purchases draw above the sheet.
    */
   spent(amount: number, x: number, y: number, depth: number = DEPTH.feedback): void {
-    const t = addText(this.scene, x, y, `−${formatMoney(amount, "up")}`, FONT.small, CSS.textMuted).setOrigin(0.5, 1).setDepth(depth);
+    const t = addText(this.scene, x, y, `−${formatMoney(amount, "up")}`, FONT.small, CSS.white, true).setOrigin(0.5, 1).setDepth(depth);
     this.scene.tweens.add({ targets: t, y: y - SPENT_RISE, duration: T.float, ease: "Cubic.out" });
     this.scene.tweens.add({ targets: t, alpha: 0, delay: T.float - FADE_MS, duration: FADE_MS, onComplete: () => t.destroy() });
   }

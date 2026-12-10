@@ -15,6 +15,11 @@ Last updated: 2026-12-10. Updated at the end of every milestone.
   Freezing game time at the limit is not a fix: tap times would never age out and tapping would stay blocked.
   Solve it in M2, where time handling is redesigned. Test: `it.fails` in `src/core/save.exploit.test.ts`.
 
+## Small UI follow-ups (from the M1 reviews)
+- **Another-tab warning (M2):** after the 5 s toast, show a small permanent banner "Not saving: open in another tab · Reload".
+- **"Please update the game" screen (M10):** add an "Update" button once there is a store build.
+- Coin pops of automated lines float into the empty row above the cards, and the "SPEED ×2!" banner covers the milestone label (M7, with the Turbo meter row).
+
 ## Next milestones
 | # | Milestone |
 |---|---|
