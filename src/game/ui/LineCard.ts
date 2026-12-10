@@ -401,12 +401,13 @@ export class LineCard {
 
   private updateMilestone(view: LineView): void {
     if (view.nextMilestone === null) {
-      this.milestoneLabel.setText("All speed bonuses reached");
+      this.milestoneLabel.setText("All bonuses reached");
       return;
     }
-    this.milestoneLabel.setText(`Speed ×2 at Lv ${view.nextMilestone}`);
-    this.milestoneCount.setText(`${view.level}/${view.nextMilestone}`);
-    const span = view.nextMilestone - view.previousMilestone;
+    const { level, stat, multiplier } = view.nextMilestone;
+    this.milestoneLabel.setText(`${stat === "speed" ? "Speed" : "Pay"} ×${multiplier} at Lv ${level}`);
+    this.milestoneCount.setText(`${view.level}/${level}`);
+    const span = level - view.previousMilestone;
     const frac = (view.level - view.previousMilestone) / span;
     const g = this.milestoneBar;
     const b = MILESTONE_BAR;
@@ -697,9 +698,9 @@ export class LineCard {
   }
 
   /** Speed milestone reached: "SPEED ×2!" banner (×4, ×8 when one purchase passes several) stamps over the card, star burst, bar flash. */
-  milestoneFeedback(speedUp: number): void {
+  milestoneFeedback(bonus: string): void {
     const c = this.toWorld(CARD_W / 2, CARD_H / 2 - 20);
-    const banner = addText(this.scene, c.x, c.y, `SPEED ×${speedUp}!`, FONT.hero, CSS.coin, true).setOrigin(0.5).setAngle(-4);
+    const banner = addText(this.scene, c.x, c.y, `${bonus}!`, FONT.hero, CSS.coin, true).setOrigin(0.5).setAngle(-4);
     this.fx.add(banner);
     this.scene.tweens.add({ targets: banner, scale: { from: 1.4, to: 1 }, duration: 300, ease: "Back.out" });
     this.scene.tweens.add({ targets: banner, alpha: 0, delay: T.celebrate - 250, duration: 250, onComplete: () => banner.destroy() });

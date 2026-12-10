@@ -9,7 +9,7 @@ describe("patchContent", () => {
     expect(pay.eras[0]!.lines[2]!.basePay).toBe(7);
     expect(patchContent(CONTENT, "eras.garage.goal.cost", 400_000).eras[0]!.goal.cost).toBe(400_000);
     expect(patchContent(CONTENT, "eras.garage.shop.proWrench.effect.multiplier", 3).eras[0]!.shop[0]!.effect.multiplier).toBe(3);
-    expect(patchContent(CONTENT, "deposit.capLevels.1.cost", 9).deposit.capLevels[1]).toEqual({ hours: 3, cost: 9 });
+    expect(patchContent(CONTENT, "deposit.capLevels.1.cost", 9).deposit.capLevels[1]).toEqual({ hours: 3, cost: 9, era: "garage" });
     expect(patchContent(CONTENT, "taps.progressPerTap", 0.1).taps.progressPerTap).toBe(0.1);
     expect(JSON.stringify(CONTENT)).toBe(before);
     // Nothing else changed.

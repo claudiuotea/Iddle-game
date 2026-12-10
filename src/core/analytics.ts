@@ -7,6 +7,8 @@ import { CONTENT, type Content } from "../content";
 import type { GameEvent } from "./events";
 import type { GameState } from "./state";
 
+const SECONDS_PER_MINUTE = 60;
+
 export type AnalyticsParams = Record<string, string | number | boolean>;
 
 export interface AnalyticsEvent {
@@ -33,10 +35,9 @@ export class RecordingAnalytics implements Analytics {
 
 /**
  * The analytics events for a list of game events, in order. Frequent events (repairs, taps after the
- * first, level buys) are not sent. `state` and `content` are the state after the events; M2's mapping
- * needs neither, they are part of the interface for later events.
+ * first, level buys) are not sent. `state` is the state after the events.
  */
-export function toAnalytics(events: GameEvent[], _state: GameState, _content: Content = CONTENT): AnalyticsEvent[] {
+export function toAnalytics(events: GameEvent[], state: GameState, _content: Content = CONTENT): AnalyticsEvent[] {
   const out: AnalyticsEvent[] = [];
   const add = (name: string, params: AnalyticsParams = {}) => out.push({ name, params });
   for (const e of events) {
@@ -67,7 +68,8 @@ export function toAnalytics(events: GameEvent[], _state: GameState, _content: Co
         break;
       case "mechanicHired":
         add("mechanic_hired", { line: e.lineId });
-        if (e.mechanicsOwned === 1) add("first_mechanic", { line: e.lineId });
+        // Once per player: every later era starts without mechanics again.
+        if (e.mechanicsOwned === 1 && state.eraIndex === 0) add("first_mechanic", { line: e.lineId });
         break;
       case "shopItemBought":
         add("shop_item_bought", { item: e.itemId });
@@ -77,6 +79,15 @@ export function toAnalytics(events: GameEvent[], _state: GameState, _content: Co
         break;
       case "depositCapUpgraded":
         add("deposit_cap_upgraded", { hours: e.hours });
+        break;
+      case "eraChanged":
+        // The era that begins, and how long it took to get there.
+        add("era_changed", {
+          era: e.to.id,
+          run: e.to.run,
+          blueprints: e.blueprints,
+          game_minutes: Math.round(state.elapsedSeconds / SECONDS_PER_MINUTE),
+        });
         break;
       case "repairsCompleted":
       case "levelsBought":

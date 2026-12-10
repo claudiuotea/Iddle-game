@@ -3,18 +3,23 @@
  * (defaulting to this one), so the simulator can pass modified copies.
  */
 import { ECONOMY } from "./constants";
+import { FACTORY } from "./factory";
+import { GALAXY } from "./galaxy";
 import { GARAGE } from "./garage";
+import { LAUNCH_PAD } from "./launchPad";
+import { ORBIT } from "./orbit";
 import type { Content } from "./types";
+import { WORKSHOP } from "./workshop";
 
 export const CONTENT: Content = {
-  eras: [GARAGE],
+  eras: [GARAGE, WORKSHOP, FACTORY, LAUNCH_PAD, ORBIT, GALAXY],
   lines: {
     mechanicLevel: ECONOMY.lines.mechanicLevel,
-    speedMilestones: [...ECONOMY.lines.speedMilestones],
-    milestoneSpeedMultiplier: ECONOMY.lines.milestoneSpeedMultiplier,
+    milestones: ECONOMY.lines.milestones.map((m) => ({ ...m })),
   },
   taps: { ...ECONOMY.taps },
   deposit: { capLevels: ECONOMY.deposit.capLevels.map((l) => ({ ...l })) },
+  prestige: { ...ECONOMY.prestige },
   offline: { ...ECONOMY.offline },
   saveLimits: { ...ECONOMY.saveLimits },
 };

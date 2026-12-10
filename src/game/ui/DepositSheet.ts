@@ -126,11 +126,11 @@ export class DepositSheet {
       this.drawLadder(view);
     }
     const now = `${view.capHours[view.capLevel]}h`;
-    this.holds.setText(view.nextCapHours === null ? now : `${now}  →  ${view.nextCapHours}h`);
+    this.holds.setText(view.nextCapCost === null ? now : `${now}  →  ${view.nextCapHours}h`);
     const earning = view.fillRatePerSecond > 0;
     this.incomeLabel.setVisible(earning);
     if (earning) {
-      const next = view.nextCapAmount === null ? "" : `  →  ${formatMoney(view.nextCapAmount, "down")}`;
+      const next = view.nextCapAmount === null || view.nextCapCost === null ? "" : `  →  ${formatMoney(view.nextCapAmount, "down")}`;
       this.income.setText(`${formatMoney(view.capAmount, "down")}${next}`).setX(VALUE_X);
       styleText(this.income, CSS.textDark, 0);
     } else {
@@ -138,11 +138,13 @@ export class DepositSheet {
       styleText(this.income, CSS.goal, 0);
     }
 
-    const max = view.nextCapCost === null;
-    this.button.setVisible(!max);
-    this.maxChip.setVisible(max);
-    if (max) {
-      this.maxText.setText(`Max deposit: ${view.capHours[view.capLevel]}h ✓`);
+    // Nothing to buy: the top level, or the next one belongs to a later era.
+    const none = view.nextCapCost === null;
+    this.button.setVisible(!none);
+    this.maxChip.setVisible(none);
+    if (none) {
+      const opens = view.nextCapOpensIn === null ? null : `${view.nextCapHours}h opens ${view.nextCapOpensIn}`;
+      this.maxText.setText(opens ?? `Max deposit: ${view.capHours[view.capLevel]}h ✓`);
       return;
     }
     const cost = view.nextCapCost!;
@@ -170,7 +172,7 @@ export class DepositSheet {
     }
     xs.forEach((x, i) => {
       const owned = i <= view.capLevel;
-      const next = i === view.capLevel + 1;
+      const next = i === view.capLevel + 1 && view.nextCapCost !== null;
       g.fillStyle(owned ? MEANING.coin.fill : next ? COLOR.white : MEANING.disabled.fill, 1);
       g.fillCircle(x, NODE_Y, NODE_R);
       g.lineStyle(next ? 5 : 3, next ? MEANING.goal.fill : COLOR.outline, 1);

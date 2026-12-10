@@ -39,21 +39,30 @@ export interface ShopItemDef {
 export interface EraDef {
   id: string;
   name: string;
+  /** The name inside a sentence: "the Workshop", "in the Workshop"; "Orbit", "in Orbit". */
+  phrase: { the: string; in: string };
   /** In unlock order. */
   lines: LineDef[];
   shop: ShopItemDef[];
-  /** What finishing the era costs (GDD §5). Data only in M3: the simulator uses it, the game from M4. */
+  /** What moving on to the next era costs (GDD §5). In the last era: the next run of it, and the price rises per run. */
   goal: { name: string; cost: number };
 }
 
+/** A line level that multiplies the line's repair speed or its pay. */
+export interface Milestone {
+  level: number;
+  stat: "speed" | "pay";
+  multiplier: number;
+}
+
 export interface Content {
+  /** In order. The last one can be repeated forever. Line and Shop ids are unique over all eras. */
   eras: EraDef[];
   lines: {
     /** Level from which a mechanic can be hired. */
     mechanicLevel: number;
-    /** Levels at which the repair speed is multiplied. */
-    speedMilestones: number[];
-    milestoneSpeedMultiplier: number;
+    /** Levels that give a bonus, ascending. */
+    milestones: Milestone[];
   };
   taps: {
     /** At most this many taps are accepted per window (all lines together). */
@@ -63,8 +72,23 @@ export interface Content {
     progressPerTap: number;
   };
   deposit: {
-    /** Index = cap level; level 0 is free. Hours ascending. */
-    capLevels: { hours: number; cost: number }[];
+    /** Index = cap level; level 0 is free. Hours ascending. `era`: id of the era from which the level can be bought. */
+    capLevels: { hours: number; cost: number; era: string }[];
+  };
+  /** The era change (docs/milestones/M4a.md §4.3). */
+  prestige: {
+    /** Extra income per Blueprint, as a share (0.05 = +5%). */
+    incomePerBlueprint: number;
+    /** Blueprints for money earned = goal price: the guaranteed minimum. */
+    blueprintsAtGoal: number;
+    /** Blueprints grow with (money earned / goal price) to this power. */
+    blueprintPower: number;
+    /** Most Blueprints one era change gives (null = no limit). The last era never has a limit. */
+    maxPerChange: number | null;
+    /** Most money that moves along, as a share of the base goal price of the era before the new one. */
+    carryShare: number;
+    /** How much the last era's goal price rises per finished run, as a share of the first price. */
+    repeatGoalGrowth: number;
   };
   offline: {
     /** Absences shorter than this pay coins like online play (no deposit, no return screen). */
@@ -76,7 +100,7 @@ export interface Content {
     /** How far the last-seen wall-clock stamp may stay ahead of the wall clock. */
     maxClockDebtSeconds: number;
   };
-  /** Upper bounds for values loaded from a save; values above them are clamped (game time is rebased). */
+  /** Upper bounds for values loaded from a save (clamped; game time is rebased). Money in play never goes above maxCoins either. */
   saveLimits: {
     /** Highest line level. */
     maxLineLevel: number;
@@ -84,5 +108,7 @@ export interface Content {
     maxCoins: number;
     /** Highest game time in seconds; a save above it is rebased (all game-time stamps shifted down). */
     maxElapsedSeconds: number;
+    /** Highest number of Blueprints. */
+    maxBlueprints: number;
   };
 }

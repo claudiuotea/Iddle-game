@@ -125,7 +125,7 @@ export class GarageScene extends Phaser.Scene {
     this.hud = new Hud(this, () => {
       if (!this.inputGuarded()) this.settings.show();
     });
-    this.hud.setEraName(this.view.eraName);
+    this.hud.setEraName(this.view.era.name);
     this.goal = new GoalStrip(this, () => this.onGoalTap());
     this.view.lines.forEach((line, i) => {
       const card = new LineCard(this, line.id, 16, CARDS_TOP + i * (CARD_H + CARD_GAP), this.fx, {
@@ -264,6 +264,7 @@ export class GarageScene extends Phaser.Scene {
       full: d.full,
       nextCapHours: d.nextCapHours,
       nextCapCost: d.nextCapCost,
+      nextCapOpensIn: d.nextCapOpensIn,
       byMechanics: d.earnsAway,
     });
   }
@@ -382,11 +383,13 @@ export class GarageScene extends Phaser.Scene {
 
   private goalData(view: GarageView): GoalStripData {
     const g = view.goal;
-    if (g.kind === "none") {
-      return { key: "none", label: "All upgrades bought! Saving up…", have: view.coins, price: null, etaSeconds: null, affordable: false, opensSheet: false };
+    const key = `${g.kind}:${g.id}`;
+    if (g.kind === "eraGoal") {
+      // Never shown as affordable: the moving screen doesn't exist yet, so the strip must not look like a button.
+      return { key, label: g.name, have: view.coins, price: g.cost, etaSeconds: g.canBuy ? null : g.etaSeconds, affordable: false, opensSheet: false };
     }
     return {
-      key: `${g.kind}:${g.id}`,
+      key,
       label: g.kind === "unlockLine" ? `Unlock ${g.name}` : `Buy ${g.name}`,
       have: view.coins,
       price: g.cost,
@@ -428,9 +431,11 @@ export class GarageScene extends Phaser.Scene {
     view.lines.forEach((line, i) => {
       const before = prev.lines[i]!;
       const card = this.cards[i]!;
-      if (before.nextMilestone !== null && line.level >= before.nextMilestone && before.status !== "locked") {
-        // Several milestones at once (×10, MAX) multiply: show the real speed-up.
-        card.milestoneFeedback(Math.round(before.repairSeconds / line.repairSeconds));
+      if (before.nextMilestone !== null && line.level >= before.nextMilestone.level && before.status !== "locked") {
+        // Several milestones at once (×10, MAX) multiply: show the real bonus. With both kinds at once, the speed-up.
+        const speedUp = Math.round(before.repairSeconds / line.repairSeconds);
+        const payUp = Math.round(line.basePayPerRepair / before.basePayPerRepair);
+        card.milestoneFeedback(speedUp > 1 ? `SPEED ×${speedUp}` : `PAY ×${payUp}`);
         playSfx("sfx.milestone", now);
       }
       if (before.status === "locked" && line.status !== "locked") card.unlockFeedback();

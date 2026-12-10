@@ -2,9 +2,9 @@
  * Number and time formatting for the whole game (docs/ui/style-guide.md §7). Pure functions.
  */
 
-const NAMED_SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+const NAMED_SUFFIXES = ["", "K", "M", "B", "T"];
 
-/** Suffix for 1000^tier: K, M, … Dc, then aa, ab, … az, ba, … */
+/** Suffix for 1000^tier: K, M, B, T, then aa, ab, … az, ba, … */
 export function suffix(tier: number): string {
   if (tier < NAMED_SUFFIXES.length) return NAMED_SUFFIXES[tier]!;
   const i = tier - NAMED_SUFFIXES.length;
@@ -51,6 +51,17 @@ export function formatMoney(n: number, rounding: Rounding = "down", smallDecimal
   const v = roundTo(scaled, decimals, rounding);
   if (v >= 1000) return "$1" + suffix(tier + 1);
   return "$" + trimZeros(v.toFixed(decimals)) + suffix(tier);
+}
+
+/** Counts (Blueprints): whole numbers below 1,000, then like money without the "$" ("1.23K"). Rounds down. */
+export function formatCount(n: number): string {
+  return formatMoney(n).slice(1);
+}
+
+/** An income bonus, given as a share (0.3 = +30%): "+30%" up to "+999%", then the multiplier: "×11". Rounds down. */
+export function formatBonus(bonus: number): string {
+  const percent = Math.floor(bonus * 100 + NOISE);
+  return percent < 1000 ? `+${percent}%` : `×${formatCount(1 + percent / 100)}`;
 }
 
 /** Income per second: "$1.5/s", "$45/s", "$1.23K/s" (rounds down). */

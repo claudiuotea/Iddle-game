@@ -6,17 +6,17 @@
  */
 export const ECONOMY = {
   /**
-   * Deposit cap levels (GDD §6): index = cap level, level 0 is free. The plan is one upgrade per era: 3 h is the
-   * Garage price (tuned in M3); the others are placeholders above the Garage goal until M4.
+   * Deposit cap levels (GDD §6): index = cap level, level 0 is free. One upgrade per era, about 4% of the era's goal:
+   * a level can be bought from its `era` on. 3 h was tuned in M3, the others are rough until M9 (M4-numbers.md §3.2).
    */
   deposit: {
     capLevels: [
-      { hours: 2, cost: 0 },
-      { hours: 3, cost: 500_000 },
-      { hours: 4, cost: 20_000_000 },
-      { hours: 5, cost: 100_000_000 },
-      { hours: 6, cost: 500_000_000 },
-      { hours: 8, cost: 2_500_000_000 },
+      { hours: 2, cost: 0, era: "garage" },
+      { hours: 3, cost: 500_000, era: "garage" },
+      { hours: 4, cost: 100e9, era: "workshop" },
+      { hours: 5, cost: 3.4e18, era: "factory" },
+      { hours: 6, cost: 1.2e25, era: "launchPad" },
+      { hours: 8, cost: 3.9e32, era: "orbit" },
     ],
   },
   /** Time away (docs/milestones/M2.md §3.5, §7). */
@@ -41,8 +41,32 @@ export const ECONOMY = {
   /** Vehicle lines (GDD §4.1). */
   lines: {
     mechanicLevel: 5,
-    speedMilestones: [10, 25, 50, 100, 200],
-    milestoneSpeedMultiplier: 2,
+    milestones: [
+      { level: 10, stat: "speed", multiplier: 2 },
+      { level: 25, stat: "speed", multiplier: 2 },
+      { level: 50, stat: "speed", multiplier: 2 },
+      { level: 75, stat: "pay", multiplier: 2 },
+      { level: 100, stat: "speed", multiplier: 2 },
+      { level: 125, stat: "pay", multiplier: 2 },
+      { level: 150, stat: "pay", multiplier: 2 },
+      { level: 175, stat: "pay", multiplier: 2 },
+      { level: 200, stat: "speed", multiplier: 2 },
+      { level: 250, stat: "pay", multiplier: 2 },
+      { level: 300, stat: "pay", multiplier: 2 },
+      { level: 350, stat: "pay", multiplier: 2 },
+      { level: 400, stat: "pay", multiplier: 2 },
+      { level: 450, stat: "pay", multiplier: 2 },
+      { level: 500, stat: "pay", multiplier: 2 },
+    ],
+  },
+  /** Era change: Blueprints, money that moves along, repeated runs of the last era (docs/milestones/M4a.md §4.1, §12). */
+  prestige: {
+    incomePerBlueprint: 0.05,
+    blueprintsAtGoal: 5,
+    blueprintPower: 0.5,
+    maxPerChange: 10,
+    carryShare: 0.01,
+    repeatGoalGrowth: 0.15,
   },
   /** Tapping (GDD §4.1, §10). */
   taps: {
@@ -53,10 +77,12 @@ export const ECONOMY = {
   /**
    * Upper bounds for values loaded from a save (GDD §13). Far above anything reachable in play;
    * they keep a tampered save from overflowing the economy to Infinity or breaking the tap window.
+   * maxCoins also limits money in play: infinite money couldn't be saved.
    */
   saveLimits: {
     maxLineLevel: 100_000,
     maxCoins: 1e300,
     maxElapsedSeconds: 1e12,
+    maxBlueprints: 1e6,
   },
 } as const;

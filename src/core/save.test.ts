@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
-import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine } from "./actions";
-import { tick } from "./production";
+import { buyLevels, buyShopItem, eraGoalCost, hireMechanic, tapLine, unlockLine } from "./actions";
+import { changeEra } from "./eraChange";
+import { creditAway, noteWallClock, returnFromAway } from "./offline";
+import { lineStats, tick } from "./production";
 import { SaveWriteError, parseSave, serializeSave } from "./save";
-import { SAVE_VERSION, createInitialState, type GameState } from "./state";
+import { SAVE_VERSION, createInitialState, freshLines, type GameState } from "./state";
 import { ok } from "./testing";
 
 vi.mock("../content", () => import("../content/fixture"));
+
+const { CONTENT: LIVE } = await vi.importActual<typeof import("../content")>("../content");
 
 function playedState(): GameState {
   let s: GameState = { ...createInitialState(1234), coins: 50_000 };
@@ -26,7 +30,7 @@ describe("save", () => {
   it("round-trips a played state exactly (AC 16)", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(3);
+    expect(JSON.parse(json).saveVersion).toBe(4);
     const loaded = parseSave(json);
     expect(loaded).toEqual({ ok: true, state: s });
   });
@@ -194,7 +198,7 @@ describe("save", () => {
     const { deposit: _d, wallClock: _w, ...v2 } = s;
     const loaded = parseSave(JSON.stringify({ ...v2, saveVersion: 2 }));
     expect(loaded).toEqual({ ok: true, state: s, migratedFrom: 2 });
-    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(3);
+    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(4);
     expect(s.deposit).toEqual({ amount: 0, filledSeconds: 0, capLevel: 0 });
     expect(s.wallClock).toEqual({ lastSeenMs: null, firstSeenMs: null });
   });
@@ -230,6 +234,102 @@ describe("save", () => {
     expect(() => serializeSave({ ...s, coins: Number.POSITIVE_INFINITY })).toThrow(SaveWriteError);
     expect(() => serializeSave({ ...s, stats: { ...s.stats, coinsEarnedThisRun: Number.NaN } })).toThrow(SaveWriteError);
     expect(() => serializeSave({ ...s, recentTapTimes: [Number.NEGATIVE_INFINITY] })).toThrow(SaveWriteError);
+  });
+
+  it("migrates a v3 (M2, M3) save: everything kept, no Blueprints (M4a AC 13)", () => {
+    const s: GameState = {
+      ...playedState(),
+      deposit: { amount: 1234.5, filledSeconds: 3600.25, capLevel: 4 },
+      wallClock: { lastSeenMs: 1.7e12, firstSeenMs: 1.6e12 },
+    };
+    const { blueprints: _b, lastEraRuns: _l, ...v3 } = s;
+    expect(parseSave(JSON.stringify({ ...v3, saveVersion: 3 }))).toEqual({ ok: true, state: s, migratedFrom: 3 });
+    // A deposit level that today can only be bought in a later era stays owned.
+    const live = parseSave(JSON.stringify({ ...v3, saveVersion: 3 }), LIVE);
+    expect(live).toMatchObject({ ok: true, state: { eraIndex: 0, coins: s.coins, deposit: s.deposit, blueprints: 0, lastEraRuns: 0 } });
+  });
+
+  it.each(LIVE.eras.map((e, i) => [e.name, i] as const))("round-trips a state with every field set, in the %s (M4a AC 13)", (_name, eraIndex) => {
+    const era = LIVE.eras[eraIndex]!;
+    const last = eraIndex === LIVE.eras.length - 1;
+    const s: GameState = {
+      saveVersion: SAVE_VERSION,
+      rngState: 77,
+      elapsedSeconds: 100.25,
+      coins: era.goal.cost * 1.2345,
+      eraIndex,
+      blueprints: 10 * eraIndex + 1,
+      lastEraRuns: last ? 4 : 0,
+      lines: Object.fromEntries(era.lines.map((l, i) => [l.id, { level: 80 - i, hasMechanic: i < 2, repairing: i < 2, progress: i < 2 ? 0.125 : 0, repairsCompleted: 9 + i }])),
+      shopOwned: era.shop.slice(0, 3).map((i) => i.id),
+      recentTapTimes: [99.5, 100],
+      stats: { coinsEarnedThisRun: era.goal.cost * 2.5, totalTaps: 321 },
+      deposit: { amount: era.goal.cost / 3, filledSeconds: 5000.5, capLevel: 1 },
+      wallClock: { lastSeenMs: 1.7e12, firstSeenMs: 1.6e12 },
+    };
+    const start = createInitialState(0, LIVE);
+    for (const key of Object.keys(start) as (keyof GameState)[]) {
+      // Nothing is left at its start value, so a field that isn't read back would show.
+      const same = key === "saveVersion" || (key === "eraIndex" && eraIndex === 0) || (key === "lastEraRuns" && !last);
+      if (!same) expect(s[key], key).not.toEqual(start[key]);
+    }
+    expect(parseSave(serializeSave(s), LIVE)).toEqual({ ok: true, state: s });
+  });
+
+  it("rejects a v4 save without the era change fields, and clamps edited ones (M4a AC 14)", () => {
+    const good = JSON.parse(serializeSave(createInitialState(1, LIVE)));
+    const load = (raw: object): GameState => {
+      const r = parseSave(JSON.stringify(raw), LIVE);
+      if (!r.ok) throw new Error(r.error);
+      return r.state;
+    };
+    for (const field of ["blueprints", "lastEraRuns"]) {
+      expect(parseSave(JSON.stringify({ ...good, [field]: undefined }), LIVE).ok, field).toBe(false);
+      expect(parseSave(JSON.stringify({ ...good, [field]: "9" }), LIVE).ok, field).toBe(false);
+    }
+    const { maxBlueprints, maxLineLevel, maxCoins } = LIVE.saveLimits;
+    expect(load({ ...good, blueprints: 1e300 }).blueprints).toBe(maxBlueprints);
+    expect(load({ ...good, blueprints: -3 }).blueprints).toBe(0);
+    expect(load({ ...good, blueprints: 7.9 }).blueprints).toBe(7);
+    expect(load({ ...good, lastEraRuns: 5 }).lastEraRuns).toBe(0);
+    expect(load({ ...good, eraIndex: 4, lastEraRuns: 5 }).lastEraRuns).toBe(0);
+    expect(load({ ...good, eraIndex: 5, lastEraRuns: 5.5 }).lastEraRuns).toBe(5);
+    expect(load({ ...good, eraIndex: 5, lastEraRuns: -5 }).lastEraRuns).toBe(0);
+    // Lines and Shop items of another era are dropped; the era's own lines start fresh.
+    const moved = load({ ...good, eraIndex: 2, shopOwned: ["proWrench", "comfySeats"] });
+    expect(moved.lines).toEqual(freshLines(2, LIVE));
+    expect(moved.shopOwned).toEqual(["comfySeats"]);
+    // Everything at its highest: pay and money stay finite, and the game can still save.
+    const lines = Object.fromEntries(LIVE.eras[5]!.lines.map((l) => [l.id, { level: 1e300, hasMechanic: true, repairing: true, progress: 0, repairsCompleted: 0 }]));
+    const shopOwned = LIVE.eras[5]!.shop.map((i) => i.id);
+    let s = load({ ...good, eraIndex: 5, lines, shopOwned, coins: 1e308, blueprints: 1e300, lastEraRuns: 1e300 });
+    expect(s.lines.shuttle!.level).toBe(maxLineLevel);
+    for (const { id } of LIVE.eras[5]!.lines) expect(Number.isFinite(lineStats(s, id, LIVE).incomePerSecond)).toBe(true);
+    expect(Number.isFinite(eraGoalCost(s, LIVE))).toBe(true);
+    s = returnFromAway(noteWallClock(tick(s, 1e9, LIVE), 1.7e12, LIVE), 1.8e12, LIVE).state;
+    expect(s.coins).toBe(maxCoins);
+    s = ok(changeEra(s, LIVE));
+    expect(s.blueprints).toBe(maxBlueprints);
+    expect(Number.isFinite(s.coins)).toBe(true);
+    expect(() => serializeSave(s)).not.toThrow();
+  });
+
+  it("money in play never goes above the limit, so the game can always save (M4a AC 15)", () => {
+    const { maxCoins } = CONTENT.saveLimits;
+    const rich = createInitialState(1);
+    rich.lines.bicycle = { level: 1e5, hasMechanic: true, repairing: true, progress: 0, repairsCompleted: 0 };
+    const s: GameState = { ...rich, coins: maxCoins, stats: { coinsEarnedThisRun: maxCoins, totalTaps: 0 }, deposit: { amount: maxCoins, filledSeconds: 0, capLevel: 0 } };
+    const huge = structuredClone(CONTENT);
+    huge.eras[0]!.lines[0]!.basePay = 1e300;
+    for (const content of [CONTENT, huge]) {
+      const ticked = tick(s, 1e6, content);
+      const tapped = ok(tapLine({ ...s, lines: { ...s.lines, bicycle: { ...s.lines.bicycle!, progress: 0.99 } } }, "bicycle", content));
+      const away = creditAway(s, 1e6, content).state;
+      for (const after of [ticked, tapped, away]) {
+        expect([after.coins, after.stats.coinsEarnedThisRun, after.deposit.amount]).toEqual([maxCoins, maxCoins, maxCoins]);
+        expect(parseSave(serializeSave(after), content).ok).toBe(true);
+      }
+    }
   });
 
   it("writes the current version", () => {

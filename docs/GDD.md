@@ -124,8 +124,8 @@ Pacing guidelines (they can be adapted, see section 14):
 
 - While you are away, automated lines earn into the **deposit**, not into your coins.
 - The deposit stops filling at its **time cap**: 2 h at the start, upgradable with coins to 3 h, 4 h, 5 h, 6 h and 8 h (maximum).
-- **Prices: one upgrade per era** (decided 2026-12-10). Final (M3): 3 h = **$500,000**, in the Garage. Placeholders above the Garage
-  goal until M4 sets them: 4 h $20,000,000 (Workshop), 5 h $100,000,000 (Factory), 6 h $500,000,000 (Launch Pad), 8 h $2,500,000,000 (Orbit).
+- **Prices: one upgrade per era** (decided 2026-12-10). Each level can be bought from its era on; a skipped one stays available.
+  Final (M3): 3 h = **$500,000**, in the Garage. Rough until M9: 4 h $100B (Workshop), 5 h $3.4ab (Factory), 6 h $12ad (Launch Pad), 8 h $390af (Orbit).
 - **The cap counts the fill time since the last Collect,** added up over several absences.
 - **What happens on return depends on the time away:**
   - Under 1 minute: the earnings go straight to coins.

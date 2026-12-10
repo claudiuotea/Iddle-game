@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatHours, formatMoney, formatRate, formatTime, formatTimeMinutes, suffix } from "./format";
+import { formatBonus, formatCount, formatHours, formatMoney, formatRate, formatTime, formatTimeMinutes, suffix } from "./format";
 
 describe("formatMoney", () => {
   it("shows whole numbers below 1,000", () => {
@@ -17,7 +17,7 @@ describe("formatMoney", () => {
     expect(formatMoney(2000)).toBe("$2K");
     expect(formatMoney(10_000)).toBe("$10K");
     expect(formatMoney(4.5e9)).toBe("$4.5B");
-    expect(formatMoney(1e15)).toBe("$1Qa");
+    expect(formatMoney(1e12)).toBe("$1T");
   });
 
   it("rounds amounts you have down and prices up", () => {
@@ -30,12 +30,17 @@ describe("formatMoney", () => {
     expect(formatMoney(999.5, "up")).toBe("$1K");
   });
 
-  it("continues with two-letter suffixes after Dc", () => {
-    expect(suffix(11)).toBe("Dc");
-    expect(suffix(12)).toBe("aa");
-    expect(suffix(13)).toBe("ab");
-    expect(suffix(38)).toBe("ba");
-    expect(formatMoney(1e36)).toBe("$1aa");
+  it("continues with two-letter suffixes after T (M4a AC 15)", () => {
+    expect(suffix(4)).toBe("T");
+    expect(suffix(5)).toBe("aa");
+    expect(suffix(6)).toBe("ab");
+    expect(suffix(31)).toBe("ba");
+    expect(formatMoney(999e12)).toBe("$999T");
+    expect(formatMoney(999.5e12)).toBe("$999T");
+    expect(formatMoney(999.5e12, "up")).toBe("$1aa");
+    expect(formatMoney(1e15)).toBe("$1aa");
+    expect(formatMoney(4.4e41)).toBe("$440ai");
+    expect(formatMoney(1e300)).toBe("$1dr");
   });
 
   it("can show one decimal below $10", () => {
@@ -49,6 +54,17 @@ describe("formatMoney", () => {
   it("handles odd input", () => {
     expect(formatMoney(Number.POSITIVE_INFINITY)).toBe("$∞");
     expect(formatMoney(-1200)).toBe("-$1.2K");
+  });
+});
+
+describe("formatCount and formatBonus", () => {
+  it("show Blueprint counts without a dollar sign", () => {
+    expect([0, 6, 999, 1000, 12_345, 1e6].map(formatCount)).toEqual(["0", "6", "999", "1K", "12.3K", "1M"]);
+  });
+
+  it("show the income bonus as a percentage up to +999%, then as a multiplier", () => {
+    expect([0, 0.05 * 6, 0.05 * 7, 9.95, 9.99].map(formatBonus)).toEqual(["+0%", "+30%", "+35%", "+995%", "+999%"]);
+    expect([10, 10.05, 19, 50_000].map(formatBonus)).toEqual(["×11", "×11", "×20", "×50K"]);
   });
 });
 

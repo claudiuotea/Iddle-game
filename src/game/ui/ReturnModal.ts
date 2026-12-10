@@ -39,6 +39,8 @@ export interface ReturnModalData {
   full: boolean;
   nextCapHours: number | null;
   nextCapCost: number | null;
+  /** The next level belongs to a later era ("in the Workshop"). */
+  nextCapOpensIn: string | null;
   /** Some line has a mechanic: "earned by your mechanics", else "earned while you were away". */
   byMechanics: boolean;
 }
@@ -198,6 +200,11 @@ export class ReturnModal {
       return addText(s, cx, cy, `Deposit at max (${formatHours(data.capSeconds)})`, FONT.body, CSS.lightMuted).setOrigin(0.5);
     }
     const row = s.add.container(0, 0);
+    if (data.nextCapOpensIn !== null) {
+      // Nothing to buy in this era: a note when the deposit was full, otherwise nothing.
+      if (data.full) row.add(addText(s, cx, cy, `A bigger deposit opens ${data.nextCapOpensIn}`, FONT.small, CSS.lightMuted).setOrigin(0.5));
+      return row;
+    }
     if (data.full) {
       const g = s.add.graphics();
       g.lineStyle(4, MEANING.goal.fill, 1);

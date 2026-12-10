@@ -344,8 +344,8 @@ class PlayerRun {
       case "depositCapUpgraded":
         return `cap ${e.hours}h`;
       case "levelsBought": {
-        const reached = this.content.lines.speedMilestones.filter((m) => m <= e.level && m > e.level - e.count);
-        return reached.length > 0 ? `${e.lineId} level ${reached[reached.length - 1]}` : null;
+        const reached = this.content.lines.milestones.filter((m) => m.level <= e.level && m.level > e.level - e.count);
+        return reached.length > 0 ? `${e.lineId} level ${reached[reached.length - 1]!.level}` : null;
       }
       default:
         return null;

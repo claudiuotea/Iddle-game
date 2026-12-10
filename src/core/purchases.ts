@@ -18,7 +18,7 @@ import {
   unlockLine,
   type ActionResult,
 } from "./actions";
-import { buyDepositCap, depositCapCost, nextDepositCapLevel } from "./deposit";
+import { buyDepositCap, depositCapCost, depositCapOpen, nextDepositCapLevel } from "./deposit";
 import { currentEra, type GameState } from "./state";
 
 export type PurchaseOption =
@@ -27,7 +27,10 @@ export type PurchaseOption =
   | { kind: "shopItem"; itemId: ShopItemId; cost: number; affordable: boolean }
   | { kind: "depositCap"; level: number; cost: number; affordable: boolean };
 
-/** Everything the rules allow buying now, affordable or not; one "levels" option (count 1) per unlocked line. */
+/**
+ * Everything the rules allow buying now, affordable or not; one "levels" option (count 1) per unlocked line.
+ * The era change isn't in the list: a simulated player's mistake must never change era.
+ */
 export function purchaseOptions(state: GameState, content: Content = CONTENT): PurchaseOption[] {
   const era = currentEra(state, content);
   const options: PurchaseOption[] = [];
@@ -48,7 +51,9 @@ export function purchaseOptions(state: GameState, content: Content = CONTENT): P
     options.push({ kind: "shopItem", itemId: item.id, ...price(shopItemCost(state, item.id, content)) });
   }
   const capLevel = nextDepositCapLevel(state, content);
-  if (capLevel !== null) options.push({ kind: "depositCap", level: capLevel, ...price(depositCapCost(state, capLevel, content)) });
+  if (capLevel !== null && depositCapOpen(state, capLevel, content)) {
+    options.push({ kind: "depositCap", level: capLevel, ...price(depositCapCost(state, capLevel, content)) });
+  }
   return options;
 }
 

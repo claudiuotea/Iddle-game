@@ -54,7 +54,7 @@ describe("what the simulator reports, measured again (seed 3, live content)", ()
         s = bought.state;
         spent += (bought.events[0] as { cost: number }).cost;
         const levelAfter = option.kind === "levels" ? s.lines[option.lineId]!.level : 0;
-        const meaningful = option.kind !== "levels" || CONTENT.lines.speedMilestones.some((m) => levelBefore < m && m <= levelAfter);
+        const meaningful = option.kind !== "levels" || CONTENT.lines.milestones.some((m) => levelBefore < m.level && m.level <= levelAfter);
         if (option.kind === "mechanic") firstMechanic ??= s.elapsedSeconds;
         if (meaningful) {
           longestStall = Math.max(longestStall, s.elapsedSeconds - lastMeaningful);

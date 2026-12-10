@@ -36,11 +36,28 @@ export function lineStats(state: GameState, lineId: LineId, content: Content = C
   return { repairSeconds, payPerRepair, incomePerSecond: automated ? payPerRepair / repairSeconds : 0 };
 }
 
-/** Exact average income of all automated lines. Manual lines add nothing. */
+/** Exact average income of all automated lines. Manual lines add nothing. This is what fills the deposit. */
 export function incomePerSecond(state: GameState, content: Content = CONTENT): number {
   let total = 0;
   for (const def of currentEra(state, content).lines) total += lineStats(state, def.id, content).incomePerSecond;
   return total;
+}
+
+/** Income "by hand": what the unlocked lines without a mechanic pay while the player keeps them running (no speed-up taps). */
+export function handIncomePerSecond(state: GameState, content: Content = CONTENT): number {
+  let total = 0;
+  for (const def of currentEra(state, content).lines) {
+    const line = state.lines[def.id];
+    if (!line || line.level < 1 || line.hasMechanic) continue;
+    const { payPerRepair, repairSeconds } = lineStats(state, def.id, content);
+    total += payPerRepair / repairSeconds;
+  }
+  return total;
+}
+
+/** Income while playing: automated lines and lines by hand. Every waiting time on screen uses it. */
+export function playIncomePerSecond(state: GameState, content: Content = CONTENT): number {
+  return incomePerSecond(state, content) + handIncomePerSecond(state, content);
 }
 
 /** Repairs one line finished during an advance, and the money they earned. */
@@ -171,7 +188,7 @@ export function tickWithEvents(
 ): { state: GameState; events: GameEvent[] } {
   const { state: next, earned, completed } = advanceProduction(state, dtSeconds, content);
   return {
-    state: addEarnings(advanceGameTime(next, dtSeconds, content), earned),
+    state: addEarnings(advanceGameTime(next, dtSeconds, content), earned, content),
     events: completed.map((c) => ({ type: "repairsCompleted", ...c, via: "tick" })),
   };
 }
@@ -187,7 +204,7 @@ export function tickWithPlay(
   content: Content = CONTENT,
 ): { state: GameState; events: GameEvent[]; tapEarned: number } {
   const { state: next, earned, completed, taps, tapEarned } = advanceProduction(state, dtSeconds, content, play);
-  const after = addEarnings(advanceGameTime(next, dtSeconds, content), earned);
+  const after = addEarnings(advanceGameTime(next, dtSeconds, content), earned, content);
   return {
     state: taps === 0 ? after : { ...after, stats: { ...after.stats, totalTaps: after.stats.totalTaps + taps } },
     events: completed.map((c) => ({ type: "repairsCompleted", ...c, via: "tick" })),
@@ -213,13 +230,14 @@ export function tick(state: GameState, dtSeconds: number, content: Content = CON
   return tickWithEvents(state, dtSeconds, content).state;
 }
 
-/** Adds earned money to coins and to the run's lifetime earnings. */
-export function addEarnings(state: GameState, earned: number): GameState {
+/** Adds earned money to coins and to the run's lifetime earnings, both up to saveLimits.maxCoins. */
+export function addEarnings(state: GameState, earned: number, content: Content = CONTENT): GameState {
   if (earned === 0) return state;
+  const { maxCoins } = content.saveLimits;
   return {
     ...state,
-    coins: state.coins + earned,
-    stats: { ...state.stats, coinsEarnedThisRun: state.stats.coinsEarnedThisRun + earned },
+    coins: Math.min(maxCoins, state.coins + earned),
+    stats: { ...state.stats, coinsEarnedThisRun: Math.min(maxCoins, state.stats.coinsEarnedThisRun + earned) },
   };
 }
 

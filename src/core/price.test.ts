@@ -3,11 +3,11 @@ import { formatMoney } from "../game/format";
 import { roundPrice } from "./price";
 import { createRng } from "./rng";
 
-/** Log-uniform amounts from 0.01 to 1e30, plus amounts around the powers of 10. */
+/** Log-uniform amounts from 0.01 to 1e300, plus amounts around the powers of 10. */
 function amounts(): number[] {
   const rng = createRng(11);
-  const random = Array.from({ length: 20_000 }, () => 10 ** (rng.next() * 32 - 2));
-  const edges = Array.from({ length: 31 }, (_, e) => 10 ** e).flatMap((p) => [p, p * (1 - 1e-12), p * (1 + 1e-12), p * 0.9995, p * 1.0005, p * 9.99, p * 9.991]);
+  const random = Array.from({ length: 40_000 }, (_, i) => 10 ** (rng.next() * (i % 2 === 0 ? 32 : 302) - 2));
+  const edges = Array.from({ length: 301 }, (_, e) => Number(`1e${e}`)).flatMap((p) => [p, p * (1 - 1e-12), p * (1 + 1e-12), p * 0.9995, p * 1.0005, p * 9.99, p * 9.991]);
   return [...random, ...edges];
 }
 
@@ -22,6 +22,13 @@ describe("roundPrice", () => {
     expect(roundPrice(6.0000000000001)).toBe(6);
     expect(roundPrice(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
     expect(roundPrice(Number.NaN)).toBeNaN();
+  });
+
+  it("gives exactly the number its digits say, at every size (M4a AC 15)", () => {
+    for (let e = 1; e <= 305; e++) {
+      for (const digits of [100, 120, 980, 999, 123, 457]) expect(roundPrice(Number(`${digits}e${e}`))).toBe(Number(`${digits}e${e}`));
+    }
+    expect(roundPrice(9.8001e33)).toBe(9.81e33);
   });
 
   it("never lowers a price, raises prices from $1,000 by less than 1%, and rounding twice changes nothing (AC 1)", () => {

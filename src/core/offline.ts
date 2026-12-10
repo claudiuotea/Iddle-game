@@ -75,7 +75,7 @@ export function creditAway(
   const { amount: before, filledSeconds: filled } = state.deposit;
   const creditedSeconds = Math.min(awaySeconds, Math.max(0, depositCapSeconds(state, content) - filled));
   const produced = advanceProduction(state, creditedSeconds, content);
-  const amount = before + produced.earned;
+  const amount = Math.min(content.saveLimits.maxCoins, before + produced.earned);
   // An empty deposit never blocks the next absence, unless a repair that started to fill it is still running.
   const filling = amount > 0 || (creditedSeconds > 0 && Object.values(produced.state.lines).some((l) => l.repairing));
   const deposit = { ...state.deposit, amount, filledSeconds: filling ? filled + creditedSeconds : 0 };

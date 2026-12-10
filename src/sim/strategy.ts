@@ -4,6 +4,7 @@
  */
 import type { Content, LineId } from "../content";
 import { cannotPay, eraGoalCost, levelCost } from "../core/actions";
+import { nextMilestone } from "../core/modifiers";
 import { lineStats, tapProgress, tappedRepairSeconds, type SteadyPlay } from "../core/production";
 import { applyPurchase, purchaseOptions, type PurchaseOption } from "../core/purchases";
 import type { Rng } from "../core/rng";
@@ -207,7 +208,7 @@ export function chooseNext(state: GameState, traits: PlayerTraits, context: Deci
 
 /**
  * The purchase with the lowest waiting time + cost / extra income, or null if none is worth it: everything
- * would delay the goal. Levels up to the next speed milestone count as one purchase, next to single levels.
+ * would delay the goal. Levels up to the next milestone count as one purchase, next to single levels.
  */
 function bestValue(
   state: GameState,
@@ -240,15 +241,14 @@ function bestValue(
   return best;
 }
 
-/** For each line, the levels up to its next speed milestone as one purchase (when that is more than one level). */
+/** For each line, the levels up to its next milestone as one purchase (when that is more than one level). */
 function milestoneOptions(state: GameState, content: Content): PurchaseOption[] {
   const options: PurchaseOption[] = [];
   for (const { id: lineId } of currentEra(state, content).lines) {
     const level = state.lines[lineId]?.level ?? 0;
     if (level < 1) continue;
-    const milestone = content.lines.speedMilestones.find((m) => m > level);
-    if (milestone === undefined || milestone - level < 2) continue;
-    const count = milestone - level;
+    const count = (nextMilestone(level, content)?.level ?? level) - level;
+    if (count < 2) continue;
     const cost = levelCost(state, lineId, count, content);
     options.push({ kind: "levels", lineId, count, cost, affordable: cannotPay(state, cost) === null });
   }
