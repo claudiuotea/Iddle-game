@@ -356,6 +356,19 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | M10 | Art, sound, polish, Android build | Installs and plays on a phone |
 | Later | Real players backend, events, VIP pass, iOS | — |
 
+### 15.1 Marketing-related additions to milestone plans (approved 2026-12-10)
+
+From the early marketing research (`docs/marketing/in-game-features.md`). The architect includes these in the plans:
+
+| Milestone | Addition |
+|---|---|
+| M2 | **Analytics interface** that does nothing yet (no provider). The simulator emits the same events, so real data can later be compared with the simulator's predictions. |
+| M4–M5 | **Highlight log**: stores the seed and player inputs of big moments (era change, raid jackpot, revenge win) so they can be replayed exactly. |
+| M5 | **Director mode**, **development builds only** (never in release builds): loads a scene in 9:16, 1:1 or 16:9 framing without debug text, so a script can record gameplay clips and store screenshots. The exploit-hunter checks that it can't be reached in a release build. |
+| M7 | Rules for when to ask for a store review (after happy moments only, from about day 3, never after a loss), as plain core logic. |
+| M8 | Real analytics provider and remote config, sharing one consent screen with ads. |
+| M10 | Native review dialog, share image cards, install-source tracking, app links. |
+
 ## 16. Open questions
 
 - Paid "Vault" deposit upgrade (+2 h): yes or no?
