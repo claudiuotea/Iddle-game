@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Raider (bust)</title>
+  <defs>
+    <linearGradient id="paint" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#62BFC6"/><stop offset=".45" stop-color="#23788A"/><stop offset="1" stop-color="#174A68"/></linearGradient>
+    <linearGradient id="steel" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".45" stop-color="#CBD0E6"/><stop offset="1" stop-color="#7A80A8"/></linearGradient>
+    <linearGradient id="rubber" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#A79FC6"/><stop offset=".45" stop-color="#655D86"/><stop offset="1" stop-color="#3E3659"/></linearGradient>
+    <linearGradient id="leather" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#DC9C69"/><stop offset=".45" stop-color="#A0613D"/><stop offset="1" stop-color="#673A2E"/></linearGradient>
+    <linearGradient id="skin" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#FFD9B0"/><stop offset=".45" stop-color="#F0A97C"/><stop offset="1" stop-color="#B8655A"/></linearGradient>
+  </defs>
+  <g id="raider" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g id="bust" transform="translate(7.7 3) scale(.94)">
+    <g id="body">
+      <path id="shoulders" fill="url(#leather)" stroke="#2A1E2E" stroke-width="5" d="M14 280C14 232 46 206 84 200H172C210 206 242 232 242 280Z"/>
+      <path id="collar-back" stroke="#2A1E2E" stroke-width="38" stroke-linecap="butt" d="M202 210A74 24 0 0 0 54 210"/><ellipse id="collar-hole" cx="128" cy="210" rx="66" ry="20" fill="#2A1E2E"/><path stroke="#443C5E" stroke-width="28" stroke-linecap="butt" d="M202 210A74 24 0 0 0 54 210"/>
+    </g>
+    <g id="head">
+      <g id="mask-tails">
+        <path fill="url(#paint)" stroke="#2A1E2E" stroke-width="5" d="M186 112C204 100 222 102 234 92 234 108 228 118 214 122 226 124 234 132 236 142 218 144 200 136 186 128Z"/>
+      </g>
+      <path id="skull" fill="url(#skin)" stroke="#2A1E2E" stroke-width="5" d="M70 84H182C190 110 198 134 198 160 198 196 168 212 128 212 88 212 58 196 58 160 58 134 62 110 70 84Z"/>
+      <path id="stubble" fill="#8F5638" fill-opacity=".28" d="M62 168C84 176 172 176 194 166 192 196 162 209 128 209 94 209 66 196 62 168Z"/>
+        <path id="stubble-dots" stroke="#7A4630" stroke-width="3.2" d="M72 164H72.1M68 178H68.1M82 174H82.1M78 189H78.1M92 194H92.1M106 204H106.1M124 206H124.1M144 204H144.1M160 197H160.1M172 186H172.1M186 180H186.1M176 172H176.1M188 166H188.1"/>
+      <path id="mask" fill="url(#paint)" stroke="#2A1E2E" stroke-width="5" d="M63 101C90 90 166 90 189 101 193 113 195 124 196 136 178 146 160 144 146 139 134 134 122 134 108 140 92 146 74 146 60 138 60 124 61 112 63 101Z"/>
+      <g id="pot" transform="rotate(-4 128 84) translate(0 -5)">
+        <path stroke="#2A1E2E" stroke-width="17" d="M60 70C38 66 36 90 58 88M196 70C218 66 220 90 198 88"/><path stroke="#CBD0E6" stroke-width="7" d="M60 70C38 66 36 90 58 88M196 70C218 66 220 90 198 88"/>
+        <path fill="url(#steel)" stroke="#2A1E2E" stroke-width="5" d="M62 84C60 40 86 20 128 20 170 20 196 40 194 84Z"/>
+        <path stroke="#655D86" stroke-width="8" d="M88 52h.1M108 44h.1M130 42h.1M99 66h.1M121 62h.1"/>
+        <path id="dent" stroke="#7A80A8" stroke-width="4" d="M150 33Q154 42 166 43"/>
+        <rect id="rim" x="50" y="76" width="156" height="17" rx="8.5" fill="url(#steel)" stroke="#2A1E2E" stroke-width="5"/>
+        <path stroke="#FFF" stroke-opacity=".9" stroke-width="5.5" d="M76 62Q77 46 89 37M66 83H120M131 83H131.1"/>
+        <g id="plaster" transform="translate(160 60) rotate(20) scale(1.5)">
+          <g fill="#FFDDB0" stroke="#2A1E2E" stroke-width="2.4"><g transform="rotate(90)"><rect x="-12" y="-4.2" width="24" height="8.4" rx="4.2"/></g><rect x="-12" y="-4.2" width="24" height="8.4" rx="4.2"/></g>
+          <rect x="-3.6" y="-3.6" width="7.2" height="7.2" rx="1.5" fill="#FFF6E5"/>
+          <path stroke="#B8714E" stroke-width="2.4" d="M-8.3 0H-8.2M8.2 0H8.3M0-8.3V-8.2M0 8.2V8.3"/>
+        </g>
+      </g>
+      <g id="face-grin">
+        <g id="face-grin-mouth">
+          <path fill="#6B1F35" stroke="#2A1E2E" stroke-width="3.5" d="M96 168Q122 178 164 160 162 192 136 197 106 200 96 168Z"/>
+          <path fill="#FFF6E5" d="M100 171.5Q124 179 160 164.5L158.5 173Q126 187 103 178Z"/>
+          <path fill="#D79A2B" stroke="#2A1E2E" stroke-width="3.5" d="M136 172.5 148 169 149.5 179.5Q144 184 138 182Z"/>
+        </g>
+        <g id="face-grin-eyes">
+          <ellipse cx="97" cy="118" rx="17" ry="18" fill="#FFF6E5" stroke="#2A1E2E" stroke-width="3.5"/><circle cx="91" cy="120" r="7.5" fill="#2A1E2E"/><circle cx="88.5" cy="117" r="2.6" fill="#FFF"/>
+          <path fill="#FFF6E5" stroke="#2A1E2E" stroke-width="3.5" d="M130 119Q146 111 163 119 161 133 147 133 133 133 130 119Z"/><circle cx="142" cy="123" r="6.5" fill="#2A1E2E"/><circle cx="140" cy="120.5" r="2.2" fill="#FFF"/>
+        </g>
+        <g id="face-grin-brows"><path stroke="#2A1E2E" stroke-width="15" d="M78 92Q90 83 108 90M134 106Q152 98 170 108"/><path stroke="#DB4E22" stroke-width="7" d="M78 92Q90 83 108 90M134 106Q152 98 170 108"/></g>
+      </g>
+      <g id="face-shocked" display="none">
+        <g id="face-shocked-mouth">
+          <ellipse cx="128" cy="181" rx="17" ry="17" fill="#6B1F35" stroke="#2A1E2E" stroke-width="3.5"/>
+          <path fill="#FFF6E5" d="M115 172.5Q128 162 141 172.5Q128 177 115 172.5Z"/>
+        </g>
+        <g id="face-shocked-eyes">
+          <ellipse cx="96" cy="118" rx="18" ry="20" fill="#FFF6E5" stroke="#2A1E2E" stroke-width="3.5"/><circle cx="94" cy="120" r="5" fill="#2A1E2E"/><circle cx="92.5" cy="118" r="1.8" fill="#FFF"/>
+          <ellipse cx="148" cy="118" rx="18" ry="20" fill="#FFF6E5" stroke="#2A1E2E" stroke-width="3.5"/><circle cx="146" cy="120" r="5" fill="#2A1E2E"/><circle cx="144.5" cy="118" r="1.8" fill="#FFF"/>
+        </g>
+        <g id="face-shocked-brows"><path stroke="#2A1E2E" stroke-width="15" d="M74 93Q84 80 102 84M142 84Q160 80 170 93"/><path stroke="#DB4E22" stroke-width="7" d="M74 93Q84 80 102 84M142 84Q160 80 170 93"/></g>
+      </g>
+      <path id="nose" fill="url(#skin)" stroke="#2A1E2E" stroke-width="5" d="M120 126C134 124 146 136 146 150 146 163 134 168 121 168 108 168 97 162 97 150 97 137 107 127 120 126Z"/>
+      <path stroke="#FFF" stroke-opacity=".7" stroke-width="5" d="M107 146Q109 137 118 134.5M125.5 134.5H125.6"/>
+    </g>
+    <g id="collar-front" stroke-linecap="butt">
+      <path id="tread" stroke="#2A1E2E" stroke-width="43" stroke-dasharray="21 7" stroke-dashoffset="-3" d="M50 216A79 27 0 0 0 206 216"/>
+      <path stroke="#6A628A" stroke-width="35" stroke-dasharray="11 17" stroke-dashoffset="-8" d="M50 216A79 27 0 0 0 206 216"/>
+      <path stroke="#2A1E2E" stroke-width="38" d="M54 208V210A74 24 0 0 0 202 210V208"/>
+      <path stroke="#443C5E" stroke-width="28" d="M54 207V210A74 24 0 0 0 202 210V207"/>
+      <path stroke="#6A628A" stroke-width="12" stroke-linecap="round" d="M55 219Q74 233.5 128 233.5 182 233.5 201 219"/>
+      <path id="whitewall" stroke="#F4E6C8" stroke-width="5" stroke-linecap="round" d="M66 214Q84 224.5 128 224.5 172 224.5 190 214"/>
+      <path stroke="#FFF" stroke-opacity=".55" stroke-width="5" stroke-linecap="round" d="M50 214Q57 224 74 229.5M85 232H85.1"/>
+    </g>
+    </g>
+  </g>
+</svg>

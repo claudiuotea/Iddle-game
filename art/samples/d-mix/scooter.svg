@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 128" width="216" height="128">
+  <title>Scooter</title>
+  <defs>
+    <linearGradient id="paint" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#9AEFCB"/><stop offset=".45" stop-color="#45C2A4"/><stop offset="1" stop-color="#1F7D84"/></linearGradient>
+    <linearGradient id="steel" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".45" stop-color="#CBD0E6"/><stop offset="1" stop-color="#7A80A8"/></linearGradient>
+    <linearGradient id="rubber" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#A79FC6"/><stop offset=".45" stop-color="#655D86"/><stop offset="1" stop-color="#3E3659"/></linearGradient>
+    <linearGradient id="leather" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#DC9C69"/><stop offset=".45" stop-color="#A0613D"/><stop offset="1" stop-color="#673A2E"/></linearGradient>
+    <linearGradient id="lamp" x1=".2" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".45" stop-color="#FFEFB0"/><stop offset="1" stop-color="#EDB255"/></linearGradient>
+    <radialGradient id="ground"><stop offset=".3" stop-color="#2A1E2E" stop-opacity=".38"/><stop offset="1" stop-color="#2A1E2E" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g id="scooter" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse id="shadow" cx="110" cy="117" rx="98" ry="7" fill="url(#ground)"/>
+    <g id="wheel-back" transform="translate(54 97)">
+      <g id="wheel-back-spin">
+        <path stroke="#8E94B8" stroke-width="2.6" d="M0 -7.9 0 7.9M6.8 -4 -6.8 4M6.8 3.9 -6.8 -3.9"/>
+        <circle r="11.9" stroke="#2A1E2E" stroke-width="15.2"/>
+        <circle r="12.75" stroke="url(#rubber)" stroke-width="7.5"/>
+        <circle r="7.9" stroke="#DDE1F0" stroke-width="2.2"/>
+      </g>
+      <path id="wheel-back-light" stroke="#FFF" stroke-opacity=".5" stroke-width="2.2" d="M-13.7 -3.2A14.1 14.1 0 0 1 -8.7 -11.1M-6.4 -12.6A14.1 14.1 0 0 1 -6.2 -12.7"/>
+    </g>
+    <g id="wheel-front" transform="translate(170 97)">
+      <g id="wheel-front-spin">
+        <path stroke="#8E94B8" stroke-width="2.6" d="M0 -7.9 0 7.9M6.8 -4 -6.8 4M6.8 3.9 -6.8 -3.9"/>
+        <circle r="11.9" stroke="#2A1E2E" stroke-width="15.2"/>
+        <circle r="12.75" stroke="url(#rubber)" stroke-width="7.5"/>
+        <circle r="7.9" stroke="#DDE1F0" stroke-width="2.2"/>
+      </g>
+      <path id="wheel-front-light" stroke="#FFF" stroke-opacity=".5" stroke-width="2.2" d="M-13.7 -3.2A14.1 14.1 0 0 1 -8.7 -11.1M-6.4 -12.6A14.1 14.1 0 0 1 -6.2 -12.7"/>
+    </g>
+    <g id="body">
+      <g id="exhaust">
+        <path fill="url(#steel)" stroke="#2A1E2E" stroke-width="3" d="M15 90.5Q13 90 13 92.5V103.5Q13 105.5 15 105L32 100H53V95H32Z"/>
+        <path id="rust" stroke="#B5652F" stroke-width="2.8" d="M19 101 23 100.4M28.5 98.5H28.6"/>
+      </g>
+      <circle id="hub-back" cx="54" cy="97" r="5" fill="url(#steel)" stroke="#2A1E2E" stroke-width="2.4"/>
+      <g id="fork">
+        <path stroke="#2A1E2E" stroke-width="12" d="M153 66 170 97"/>
+        <path stroke="#7A80A8" stroke-width="6" d="M153 66 170 97"/>
+        <path stroke="#DDE1F0" stroke-width="4.2" transform="translate(-.7 -1)" d="M153 66 170 97"/>
+        <path stroke="#FFF" stroke-opacity=".7" stroke-width="1.8" d="M157 78 167 95.5"/>
+        <circle cx="170" cy="97" r="5" fill="url(#steel)" stroke="#2A1E2E" stroke-width="2.4"/>
+        <path id="fender-front" fill="url(#paint)" stroke="#2A1E2E" stroke-width="3" d="M143 84C145 71 155 64 170 64 185 64 197 71 200 82 201 87.5 196 89 192 86 186 82 179 80.5 170 80.5 162 80.5 156 82 150 86 146 88.5 142 88 143 84Z"/>
+        <path stroke="#FFF" stroke-opacity=".75" stroke-width="3" d="M151 77Q157 71 167 70M174 70.2H174.1"/>
+      </g>
+      <g id="case">
+        <path stroke="#2A1E2E" stroke-width="8" d="M9 51H44M14 51 34 66"/><path stroke="#CBD0E6" stroke-width="3" d="M9 51H44M14 51 34 66"/>
+        <path stroke="#2A1E2E" stroke-width="3" d="M19 24Q19 18.5 24 18.5 29 18.5 29 24"/>
+        <rect x="6" y="23" width="35" height="26" rx="6" fill="url(#leather)" stroke="#2A1E2E" stroke-width="3"/>
+        <path stroke="#F4E6C8" stroke-width="4" stroke-linecap="butt" d="M14.5 24.5V47.5M32.5 24.5V47.5"/>
+        <path stroke="#FFF" stroke-opacity=".6" stroke-width="2.4" d="M20 28H27"/>
+      </g>
+      <g id="shield">
+        <path fill="url(#paint)" stroke="#2A1E2E" stroke-width="3" d="M92 82H116C124 82 128 79 130 72L139 38C140.5 31 146 28 152 29 158.5 30.5 160 36 158.5 42L150 76C146.5 91 139 97 125 97H92Z"/>
+        <path id="floor-mat" stroke="#2A1E2E" stroke-width="8" d="M100 82.5H118"/><path stroke="#655D86" stroke-width="3" d="M100 82.5H118"/>
+        <path stroke="#FFF" stroke-opacity=".75" stroke-width="3" d="M145 41 138 68M136.3 75H136.2"/>
+        <path id="trim" stroke="#F4E6C8" stroke-width="3.5" d="M153.5 43 146 73C143 86 137 91.5 125 91.7H110"/>
+      </g>
+      <g id="tail">
+        <path fill="url(#paint)" stroke="#2A1E2E" stroke-width="3" d="M22 88C13 62 30 51 52 51H88C103 51 110 64 109 80 108.5 91 104 97 96 97H84C82 82 70 72 54 72 41 72 32 79 29 90 27 95 23.5 93 22 88Z"/>
+        <path id="stripe" stroke="#F4E6C8" stroke-width="4" d="M83 68Q96 69 103 78"/>
+        <path stroke="#FFF" stroke-opacity=".75" stroke-width="3.4" d="M27.5 67Q32 59.5 43 58.5M50 58H50.1"/>
+        <path id="taillight" fill="#DB4E22" stroke="#2A1E2E" stroke-width="2.4" d="M23 62C15 60 11.5 64 12 68.5 12.5 73 17 74.5 21 73Z"/>
+        <g id="plaster" transform="translate(88 83) rotate(20) scale(0.72)">
+          <g fill="#FFDDB0" stroke="#2A1E2E" stroke-width="2"><g transform="rotate(90)"><rect x="-12" y="-4.2" width="24" height="8.4" rx="4.2"/></g><rect x="-12" y="-4.2" width="24" height="8.4" rx="4.2"/></g>
+          <rect x="-3.6" y="-3.6" width="7.2" height="7.2" rx="1.5" fill="#FFF6E5"/>
+          <path stroke="#B8714E" stroke-width="2" d="M-8.3 0H-8.2M8.2 0H8.3M0-8.3V-8.2M0 8.2V8.3"/>
+        </g>
+      </g>
+      <g id="seat">
+        <path fill="url(#leather)" stroke="#2A1E2E" stroke-width="3" d="M44 45C43 37 49 33.5 56 36 64 39 70 41 79 40 90 38.5 100 40 101 47.5 101.5 54 96 56 89 56H56C48 56 44.5 52 44 45Z"/>
+        <path stroke="#FFF" stroke-opacity=".75" stroke-width="3" d="M51.5 41.5Q60 46 70 46.5M77.5 46.2H77.6"/>
+      </g>
+      <g id="mirror">
+        <path stroke="#2A1E2E" stroke-width="3" d="M146 17 138 9"/><ellipse cx="135.5" cy="7.5" rx="6" ry="4.8" transform="rotate(-25 135.5 7.5)" fill="url(#steel)" stroke="#2A1E2E" stroke-width="2.4"/>
+      </g>
+      <g id="handlebar">
+        <path stroke="#2A1E2E" stroke-width="12.5" d="M136 23 125 26"/>
+        <path stroke="#673A2E" stroke-width="6.5" d="M136 23 125 26"/>
+        <path stroke="#A0613D" stroke-width="4.5" transform="translate(-.7 -1)" d="M136 23 125 26"/>
+        <path stroke="#FFF" stroke-opacity=".7" stroke-width="1.8" d="M134 21 126 23.3"/>
+        <path fill="url(#paint)" stroke="#2A1E2E" stroke-width="3" d="M134 22C135 15 142 12 152 12 164 12 168 18 168 26 168 35 162 40 152 40 141 40 133 31 134 22Z"/>
+        <ellipse id="headlight" cx="163" cy="26" rx="9" ry="12.5" fill="url(#lamp)" stroke="#2A1E2E" stroke-width="3"/>
+        <path stroke="#FFF" stroke-opacity=".75" stroke-width="2.8" d="M141.5 20Q144 17.5 149 17.2"/>
+      </g>
+    </g>
+  </g>
+</svg>
