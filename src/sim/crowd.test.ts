@@ -8,7 +8,7 @@ import type { SimOptions } from "./simulate";
 import { bandOf, judge } from "./targets";
 import { slowed } from "./testing";
 
-const OPTIONS: SimOptions = { content: slowed(CONTENT), seed: 1, mode: "fast", until: { kind: "goal" } };
+const OPTIONS: SimOptions = { content: slowed(CONTENT), seed: 1, mode: "fast", until: { kind: "era", era: "garage" } };
 
 describe("runCrowd", () => {
   it("gives identical results, in player order, for any number of workers (M3 AC 10)", async () => {

@@ -28,7 +28,7 @@ const play = (preset: string, content: Content): Summary =>
   summarize(
     preset,
     preset,
-    playedEras(presetJobs(preset, PLAYERS, { content, seed: 1, mode: "fast", until: { kind: "goal" } }).map(runJob), "garage"),
+    playedEras(presetJobs(preset, PLAYERS, { content, seed: 1, mode: "fast", until: { kind: "era", era: "garage" } }).map(runJob), "garage"),
     bandOf,
     eraPurchases(content.eras[0]!),
   );

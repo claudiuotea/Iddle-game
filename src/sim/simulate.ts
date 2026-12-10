@@ -1,24 +1,25 @@
 /**
- * One simulated player (docs/milestones/M3.md §3.6). The player looks at the screen every few seconds, buys what they
+ * One simulated player (docs/milestones/M3.md §3.6, M4a.md §5.2), through one era or several. The player looks at the screen every few seconds, buys what they
  * decided on, starts idle manual lines and taps in bursts; between visits the real offline rules run.
  *
- * Exact mode makes every tap a real tapLine call. Fast mode does the same until the first mechanic, then jumps to the
+ * Exact mode makes every tap a real tapLine call. Fast mode does the same until the era's first mechanic, then jumps to the
  * first look at which something happens, with averaged taps and restarts (tickWithPlay). Both use the same decisions
- * and the same random numbers. Purchases, starts at looks, collecting and absences are always real core calls.
+ * and the same random numbers. Purchases, starts at looks, collecting, absences and era changes are always real core calls.
  */
 import type { Content, LineId } from "../content";
 import { cannotPay, eraGoalCost, tapLine } from "../core/actions";
 import { toAnalytics } from "../core/analytics";
 import { collectDeposit } from "../core/deposit";
-import { previewEraChange } from "../core/eraChange";
+import { changeEra, previewEraChange } from "../core/eraChange";
 import type { GameEvent } from "../core/events";
 import { noteWallClock, returnFromAway } from "../core/offline";
 import { lineStats, tapProgress, tickWithEvents, tickWithPlay } from "../core/production";
 import { applyPurchase, type PurchaseOption } from "../core/purchases";
 import type { Rng } from "../core/rng";
 import { createInitialState, currentEra, type GameState } from "../core/state";
-import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RunMetrics, type RunTotals, type TimelineEntry } from "./metrics";
+import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RepeatRun, type RunMetrics, type RunTotals } from "./metrics";
 import { VARIATION, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
+import { eraIndexOf, startState, type EraStart } from "./start";
 import {
   cheapestCost,
   chooseNext,
@@ -36,8 +37,10 @@ export interface SimOptions {
   content: Content;
   seed: number;
   mode: "fast" | "exact";
-  /** "goal": stop when the goal is affordable (or at the limit). "days": note the goal and play on. */
-  until: { kind: "goal" } | { kind: "days"; days: number };
+  /** "era": stop when the goal of this era is affordable (or at the limit). "days": play on for this many days, also through repeated runs of the last era. */
+  until: { kind: "era"; era: string } | { kind: "days"; days: number };
+  /** Start at the beginning of this era. Default: a new game. */
+  start?: EraStart;
 }
 
 /** A real action of an exact run, at its game time (for the replay test). */
@@ -50,11 +53,19 @@ const WALL_START_MS = 1_700_000_000_000;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_DAY = 24 * 3600;
-/** A run until the goal gives up after this; a first visit "until the goal" also ends after the active limit. */
+/** A run until an era's goal gives up in the Garage after this; a first visit "until the goal" also ends after the active limit. */
 const MAX_ACTIVE_SECONDS = 3 * 3600;
 const MAX_ELAPSED_SECONDS = 7 * SECONDS_PER_DAY;
+/** The same for each later era, which is played in visits: only the calendar counts. */
+export const MAX_LATER_ERA_SECONDS = 30 * SECONDS_PER_DAY;
+/** Players stay at least this long in a new era before they leave. */
+const MIN_NEW_ERA_SECONDS = 3 * SECONDS_PER_MINUTE;
+/** Fast mode plays the start of a later era exactly: until the first mechanic, but at most this much active time. */
+export const EXACT_START_SECONDS = 10 * SECONDS_PER_MINUTE;
 /** The end of the run counts as reached this close to it (wall-clock milliseconds are rounded). */
 const END_TOLERANCE_SECONDS = 1;
+/** Largest relative error in the sums of money: float noise of many additions. */
+const MONEY_TOLERANCE = 1e-6;
 
 const canPay = (state: GameState, cost: number): boolean => cannotPay(state, cost) === null;
 
@@ -63,17 +74,42 @@ export function simulatePlayer(traits: PlayerTraits, options: SimOptions, record
   return new PlayerRun(traits, options, record).play();
 }
 
+/** Running totals of the era being played; everything starts over with a new era. */
+const newEraTally = (active: number, state: GameState) => ({
+  start: { active, elapsed: state.elapsedSeconds, coins: state.coins },
+  timeline: [] as EraMetrics["timeline"],
+  firstPurchase: null as number | null,
+  /** Active time in the era of the last meaningful purchase. */
+  lastMeaningful: 0,
+  longestBroke: 0,
+  visits: 0,
+  visitsWithPurchase: 0,
+  /** Visits without a meaningful purchase in a row: up to now, and the most. */
+  emptyRun: 0,
+  longestEmptyRun: 0,
+  income: [] as number[],
+  tapEarned: 0,
+  depositEarned: 0,
+  returns: { count: 0, countLost: 0, lostSeconds: 0 },
+  analytics: {} as Record<string, number>,
+  earned: 0,
+  spent: 0,
+});
+
 class PlayerRun {
   private readonly content: Content;
   private readonly traits: PlayerTraits;
   private readonly decisions: Rng;
   private readonly visitRng: Rng;
-  private readonly elapsedLimit: number;
+  private readonly savingRng: Rng;
   private state: GameState;
 
   /** Active time at the start of the current visit, and seconds into the visit. */
   private visitStart = 0;
   private visitSeconds = 0;
+  private visitHadPurchase = false;
+  /** In this visit the player keeps the money once the next return will pay the goal. */
+  private savesThisVisit = false;
 
   /** What the player waits for; everything below it is fixed until the next purchase. */
   private choice: Choice = { option: null, cost: Number.POSITIVE_INFINITY };
@@ -84,31 +120,27 @@ class PlayerRun {
   private targetPay = 0;
 
   private lostToCap = false;
-  /** Metrics frozen when the goal was reached. */
-  private atGoal: EraMetrics | null = null;
+  /** Active time since when nothing is affordable, or null. */
+  private brokeSince: number | null = null;
+  /** For players who wait before changing era: the visit in which the goal became affordable. */
+  private waitingSinceVisit: number | null = null;
+  /** The goal of the last era to play is reached. */
+  private done = false;
 
-  // Running totals.
-  private timeline: TimelineEntry[] = [];
-  private firstPurchase: number | null = null;
-  private lastMeaningful = 0;
+  private era: ReturnType<typeof newEraTally>;
+  private readonly eras: EraMetrics[] = [];
+  private readonly repeats: RepeatRun[] = [];
+  private readonly brokenRules = new Set<string>();
+
+  // Totals of the whole run.
+  private readonly startCoins: number;
   private earned = 0;
   private spent = 0;
-  private tapEarned = 0;
-  private depositEarned = 0;
+  private leftBehind = 0;
+  private highestCoins = 0;
   private purchases = 0;
   private decisionCount = 0;
   private visits = 0;
-  private visitsWithPurchase = 0;
-  private visitHadPurchase = false;
-  /** Visits without a meaningful purchase in a row: up to now, and the most. */
-  private emptyRun = 0;
-  private longestEmptyRun = 0;
-  /** Active time since when nothing is affordable, or null. */
-  private brokeSince: number | null = null;
-  private longestBroke = 0;
-  private income: number[] = [];
-  private returns = { count: 0, lostSeconds: 0, countLost: 0 };
-  private analytics: Record<string, number> = {};
 
   constructor(
     private readonly preset: PlayerTraits,
@@ -120,54 +152,90 @@ class PlayerRun {
     this.traits = varyTraits(preset, streams.traits);
     this.decisions = streams.decisions;
     this.visitRng = streams.visits;
-    this.elapsedLimit = options.until.kind === "days" ? options.until.days * SECONDS_PER_DAY : MAX_ELAPSED_SECONDS;
-    this.state = createInitialState(options.seed, options.content);
+    this.savingRng = streams.saving;
+    this.state = options.start ? startState(options.seed, options.start, options.content) : createInitialState(options.seed, options.content);
+    const { until } = options;
+    if (until.kind === "era" && eraIndexOf(until.era, options.content) < this.state.eraIndex) throw new Error(`the run starts after "${until.era}"`);
+    this.startCoins = this.state.coins;
+    this.highestCoins = this.state.coins;
+    this.era = newEraTally(0, this.state);
   }
 
   play(): RunMetrics {
     this.comeBack(0);
     const { perDay, firstMinutes, laterMinutes } = this.preset.visits;
     for (;;) {
-      const minutes = this.visits === 0 ? firstMinutes : laterMinutes;
+      const first = this.visits === 0;
+      const minutes = first && this.state.eraIndex === 0 ? firstMinutes : laterMinutes;
       const length = minutes === null ? MAX_ACTIVE_SECONDS : minutes * SECONDS_PER_MINUTE * vary(this.visitRng, VARIATION.visitLength);
-      this.playVisit(length, minutes === null);
+      // A run that starts in a later era starts right after the era change.
+      this.playVisit(first && this.state.eraIndex > 0 ? Math.max(length, MIN_NEW_ERA_SECONDS) : length, minutes === null);
       if (this.over()) break;
       const gap = (SECONDS_PER_DAY / perDay) * vary(this.visitRng, VARIATION.visitGap);
       this.comeBack(Math.min(gap, this.elapsedLimit - this.state.elapsedSeconds));
       if (this.over()) break;
     }
-    return { preset: this.preset.id, seed: this.options.seed, eras: [this.atGoal ?? this.snapshot(null)], total: this.totals() };
+    if (!this.done) this.endEra(false);
+    const { eras, repeats, options } = this;
+    const gaveUp = !this.done && options.until.kind === "era";
+    this.checkMoney("the whole run", this.startCoins + this.earned, this.state.coins + this.spent + this.leftBehind);
+    return { preset: this.preset.id, seed: options.seed, eras, repeats, gaveUp, brokenRules: [...this.brokenRules], total: this.totals() };
   }
 
   private get activeSeconds(): number {
     return this.visitStart + this.visitSeconds;
   }
 
+  /** Active time since the era began. */
+  private get eraSeconds(): number {
+    return this.activeSeconds - this.era.start.active;
+  }
+
+  /** Until an era: every era has its own limits. */
+  private get elapsedLimit(): number {
+    const { until } = this.options;
+    if (until.kind === "days") return until.days * SECONDS_PER_DAY;
+    return this.state.eraIndex === 0 ? MAX_ELAPSED_SECONDS : this.era.start.elapsed + MAX_LATER_ERA_SECONDS;
+  }
+
+  private get activeLimit(): number {
+    return this.options.until.kind === "era" && this.state.eraIndex === 0 ? MAX_ACTIVE_SECONDS : Number.POSITIVE_INFINITY;
+  }
+
   private over(): boolean {
-    if (this.options.until.kind === "goal" && (this.atGoal !== null || this.activeSeconds >= MAX_ACTIVE_SECONDS)) return true;
-    return this.state.elapsedSeconds >= this.elapsedLimit - END_TOLERANCE_SECONDS;
+    return this.done || this.activeSeconds >= this.activeLimit || this.state.elapsedSeconds >= this.elapsedLimit - END_TOLERANCE_SECONDS;
   }
 
   // ---------- Visits ----------
 
-  private playVisit(length: number, untilGoal: boolean): void {
-    let left = Math.min(length, this.elapsedLimit - this.state.elapsedSeconds);
-    if (this.options.until.kind === "goal") left = Math.min(left, MAX_ACTIVE_SECONDS - this.visitStart);
+  /** `sitting`: the visit lasts until the era goal. */
+  private playVisit(length: number, sitting: boolean): void {
+    const left = () => this.visitSeconds + this.elapsedLimit - this.state.elapsedSeconds;
+    let end = Math.min(length, left(), this.activeLimit - this.visitStart);
     this.visits++;
+    this.era.visits++;
     this.visitHadPurchase = false;
+    this.savesThisVisit = this.savingRng.next() < this.traits.savesBetweenVisits;
     this.decide();
     const { lookSeconds } = this.traits;
     for (let look = 0; ; ) {
-      if (this.checkGoal() && (untilGoal || this.options.until.kind === "goal")) break;
-      if (this.visitSeconds >= left) break;
+      if (this.changesEraNow()) {
+        this.endEra(true);
+        if (this.done) return;
+        this.enterNextEra();
+        const stay = this.visitSeconds + MIN_NEW_ERA_SECONDS;
+        end = Math.min(sitting ? stay : Math.max(end, stay), left());
+        sitting = false;
+      }
+      if (this.visitSeconds >= end || (sitting && this.waitingSinceVisit !== null)) break;
       this.lookAtScreen();
-      look = this.nextLook(look, left);
-      this.playUntil(Math.min(look * lookSeconds, left));
+      look = this.nextLook(look, end);
+      this.playUntil(Math.min(look * lookSeconds, end));
     }
-    // A visit counts as a whole when it ends; the visit that reaches the goal is already counted in the snapshot.
-    if (this.visitHadPurchase) this.visitsWithPurchase++;
-    this.emptyRun = this.visitHadPurchase ? 0 : this.emptyRun + 1;
-    this.longestEmptyRun = Math.max(this.longestEmptyRun, this.emptyRun);
+    // A visit counts as a whole when it ends; the visit that reaches the goal is already counted in its era.
+    if (this.visitHadPurchase) this.era.visitsWithPurchase++;
+    this.era.emptyRun = this.visitHadPurchase ? 0 : this.era.emptyRun + 1;
+    this.era.longestEmptyRun = Math.max(this.era.longestEmptyRun, this.era.emptyRun);
   }
 
   /** Time away: the game's own path (last stamp, return, collect), with a fake wall clock. */
@@ -181,13 +249,13 @@ class PlayerRun {
     this.track(back.events);
     const { mode, notStoredSeconds, earned } = back.report;
     if (mode === "none") return;
-    if (mode === "short") this.earned += earned;
-    this.returns.count++;
+    if (mode === "short") this.addEarned(earned);
+    this.era.returns.count++;
     // Without a mechanic the deposit never fills, so nothing is lost.
     this.lostToCap = notStoredSeconds > 0 && this.state.deposit.amount > 0;
     if (this.lostToCap) {
-      this.returns.countLost++;
-      this.returns.lostSeconds += notStoredSeconds;
+      this.era.returns.countLost++;
+      this.era.returns.lostSeconds += notStoredSeconds;
     }
     const collected = collectDeposit(this.state, this.content);
     if (collected.ok) this.accept(collected.state, collected.events);
@@ -213,14 +281,18 @@ class PlayerRun {
   }
 
   private endBroke(): void {
-    this.longestBroke = Math.max(this.longestBroke, this.activeSeconds - this.brokeSince!);
+    this.era.longestBroke = Math.max(this.era.longestBroke, this.activeSeconds - this.brokeSince!);
     this.brokeSince = null;
   }
 
   /** Picks the next purchase, and caches what stays the same until then. */
   private decide(): void {
-    const context = { goalPending: this.atGoal === null, lostToCap: this.lostToCap };
-    this.choice = chooseNext(this.state, this.traits, context, this.decisions, this.content);
+    const gap = this.savesThisVisit ? SECONDS_PER_DAY / this.preset.visits.perDay : null;
+    const context = { lostToCap: this.lostToCap, savesForReturnAfter: gap };
+    this.choice =
+      this.waitingSinceVisit === null
+        ? chooseNext(this.state, this.traits, context, this.decisions, this.content)
+        : { option: null, cost: Number.POSITIVE_INFINITY };
     this.decisionCount++;
     this.cheapest = cheapestCost(this.state, this.content);
     this.target = tapTarget(this.state, this.content);
@@ -230,27 +302,65 @@ class PlayerRun {
     if (this.choice.option === null) this.brokeSince = null;
   }
 
-  /** Notes the first look at which the goal is affordable. Returns true on that look only. */
-  private checkGoal(): boolean {
-    if (this.atGoal !== null || !canPay(this.state, eraGoalCost(this.state, this.content))) return false;
-    this.brokeSince = null;
-    this.atGoal = this.snapshot(this.activeSeconds);
+  // ---------- Era change ----------
+
+  /** Whether the player changes era at this look: the first one with enough money, or one absence after it. */
+  private changesEraNow(): boolean {
+    if (!canPay(this.state, eraGoalCost(this.state, this.content))) return false;
+    if (this.traits.waitsForReturn === 0) return true;
+    if (this.waitingSinceVisit !== null) return this.visits > this.waitingSinceVisit;
+    this.waitingSinceVisit = this.visits;
     this.decide();
-    return true;
+    return false;
+  }
+
+  /** Stores the results of the era: at its goal (before paying it), or at the end of the run. */
+  private endEra(finished: boolean): void {
+    const { start, earned, spent } = this.era;
+    this.checkMoney(currentEra(this.state, this.content).id, start.coins + earned, this.state.coins + spent);
+    if (this.state.lastEraRuns > 0) this.repeats.push(this.repeatRun(finished));
+    else this.eras.push(this.eraMetrics(finished));
+    const { until } = this.options;
+    this.done = finished && until.kind === "era" && until.era === currentEra(this.state, this.content).id;
+  }
+
+  private enterNextEra(): void {
+    const promised = previewEraChange(this.state, this.content);
+    const changed = changeEra(this.state, this.content);
+    if (!changed.ok) throw new Error(`era change failed: ${changed.reason}`);
+    const { blueprints, coins } = changed.state;
+    if (blueprints !== promised.blueprintsAfter || coins !== promised.carried) this.brokenRules.add("the era change gives what the screen promised");
+    this.state = changed.state;
+    this.era = newEraTally(this.activeSeconds, this.state);
+    this.era.visits = 1;
+    this.visitHadPurchase = false;
+    this.brokeSince = null;
+    this.waitingSinceVisit = null;
+    this.track(changed.events);
+    this.decide();
+  }
+
+  private checkMoney(where: string, came: number, went: number): void {
+    const error = Math.abs(came - went) / Math.max(1, came);
+    if (!(error <= MONEY_TOLERANCE)) this.brokenRules.add(`money adds up in ${where}`);
   }
 
   // ---------- Time ----------
 
-  /** Fast mode jumps from the first mechanic on. Before it, whole taps and waiting times matter most, so it plays exactly. */
+  /**
+   * Fast mode jumps from the era's first mechanic on. Before it, whole taps and waiting times matter most, so it plays
+   * exactly: in the Garage for as long as it takes (M3), later for a limited time.
+   */
   private get jumping(): boolean {
-    return this.options.mode === "fast" && Object.values(this.state.lines).some((l) => l.hasMechanic);
+    if (this.options.mode !== "fast") return false;
+    return (this.state.eraIndex > 0 && this.eraSeconds >= EXACT_START_SECONDS) || Object.values(this.state.lines).some((l) => l.hasMechanic);
   }
 
   /** The next look at which something can happen: the next one, or in fast mode the first one with enough money. */
   private nextLook(look: number, visitLength: number): number {
     if (!this.jumping) return look + 1;
     let cost = this.choice.cost;
-    if (this.atGoal === null) cost = Math.min(cost, eraGoalCost(this.state, this.content));
+    if (this.waitingSinceVisit === null) cost = Math.min(cost, eraGoalCost(this.state, this.content));
     if (this.brokeSince !== null) cost = Math.min(cost, this.cheapest);
     const { lookSeconds } = this.traits;
     const last = Math.ceil(visitLength / lookSeconds);
@@ -275,7 +385,7 @@ class PlayerRun {
     this.sampleIncome(this.visitStart + toSeconds);
     if (this.jumping) {
       const { state, events, tapEarned } = this.jump(toSeconds);
-      this.tapEarned += tapEarned;
+      this.era.tapEarned += tapEarned;
       this.accept(state, events);
     } else {
       const end = tapsBefore(toSeconds, this.traits);
@@ -301,14 +411,15 @@ class PlayerRun {
     if (!tapped.ok) return;
     this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "tap", lineId });
     // Only taps on the target line hit a running repair: the others are starts of idle lines.
-    if (before.repairing) this.tapEarned += (before.hasMechanic ? this.perTap : Math.min(this.perTap, 1 - before.progress)) * this.targetPay;
+    if (before.repairing) this.era.tapEarned += (before.hasMechanic ? this.perTap : Math.min(this.perTap, 1 - before.progress)) * this.targetPay;
     this.accept(tapped.state, tapped.events);
   }
 
   private sampleIncome(activeEnd: number): void {
-    if (this.atGoal !== null) return;
-    while ((this.income.length + 1) * INCOME_SAMPLE_SECONDS <= activeEnd) {
-      this.income.push(estimateIncome(this.state, this.traits, this.content));
+    if (this.state.lastEraRuns > 0) return;
+    const { income, start } = this.era;
+    while ((income.length + 1) * INCOME_SAMPLE_SECONDS <= activeEnd - start.active) {
+      income.push(estimateIncome(this.state, this.traits, this.content));
     }
   }
 
@@ -316,21 +427,34 @@ class PlayerRun {
 
   private accept(state: GameState, events: GameEvent[]): void {
     this.state = state;
+    if (state.coins > this.highestCoins) this.highestCoins = state.coins;
     if (events.length > 0) this.track(events);
   }
 
+  private addEarned(amount: number): void {
+    this.earned += amount;
+    this.era.earned += amount;
+  }
+
   private track(events: GameEvent[]): void {
-    for (const e of toAnalytics(events, this.state, this.content)) this.analytics[e.name] = (this.analytics[e.name] ?? 0) + 1;
+    const { analytics } = this.era;
+    for (const e of toAnalytics(events, this.state, this.content)) analytics[e.name] = (analytics[e.name] ?? 0) + 1;
     for (const e of events) {
       if (e.type === "repairsCompleted") {
-        if (e.via !== "away") this.earned += e.earned;
+        if (e.via !== "away") this.addEarned(e.earned);
       } else if (e.type === "depositCollected") {
-        this.earned += e.amount;
-        this.depositEarned += e.amount;
-      } else if ("cost" in e) {
+        this.addEarned(e.amount);
+        this.era.depositEarned += e.amount;
+      } else if (e.type === "eraChanged") {
+        // Not a purchase of the era. Nothing is in the deposit here: every return collects it.
         this.spent += e.cost;
+        this.leftBehind += e.leftBehind;
+      } else if ("cost" in e) {
+        if (!(e.cost > 0)) this.brokenRules.add("no purchase is free");
+        this.spent += e.cost;
+        this.era.spent += e.cost;
         this.purchases++;
-        this.firstPurchase ??= this.activeSeconds;
+        this.era.firstPurchase ??= this.eraSeconds;
         const what = this.meaningfulName(e);
         if (what !== null) this.noteMeaningful(what);
       }
@@ -359,12 +483,11 @@ class PlayerRun {
 
   private noteMeaningful(what: string): void {
     this.visitHadPurchase = true;
-    // The timeline ends at the goal, so it stays short however long the run is.
-    if (this.atGoal === null) {
-      const active = this.activeSeconds;
-      this.timeline.push({ what, active, elapsed: this.state.elapsedSeconds, visit: this.visits, waited: active - this.lastMeaningful });
-      this.lastMeaningful = active;
-    }
+    if (this.state.lastEraRuns > 0) return;
+    const { timeline, lastMeaningful, start, visits } = this.era;
+    const active = this.eraSeconds;
+    timeline.push({ what, active, elapsed: this.state.elapsedSeconds - start.elapsed, visit: visits, waited: active - lastMeaningful });
+    this.era.lastMeaningful = active;
   }
 
   private totals(): RunTotals {
@@ -378,42 +501,63 @@ class PlayerRun {
       coins: this.state.coins,
       earned: this.earned,
       spent: this.spent,
+      leftBehind: this.leftBehind,
+      blueprints: this.state.blueprints,
+      highestCoins: this.highestCoins,
     };
   }
 
-  /** The metrics up to now: at the goal (goalActive = active seconds), or at the end of an unfinished run (null). */
-  private snapshot(goalActive: number | null): EraMetrics {
-    const finished = goalActive !== null;
-    const stalls = [...this.timeline, { what: finished ? "goal" : "end (goal not reached)", waited: this.activeSeconds - this.lastMeaningful }];
-    const longest = stalls.reduce((a, b) => (b.waited > a.waited ? b : a));
-    const change = previewEraChange(this.state, this.content);
+  private repeatRun(finished: boolean): RepeatRun {
+    const { start, visits, visitsWithPurchase, longestEmptyRun } = this.era;
     return {
-      era: currentEra(this.state, this.content).id,
-      start: { active: 0, elapsed: 0, coins: 0 },
-      elapsed: this.state.elapsedSeconds,
       finished,
-      goalActive,
-      goalElapsed: finished ? this.state.elapsedSeconds : null,
-      firstPurchase: this.firstPurchase,
-      timeline: this.timeline,
+      active: this.eraSeconds,
+      elapsed: this.state.elapsedSeconds - start.elapsed,
+      visits,
+      visitsWithPurchase: visitsWithPurchase + (finished ? 1 : 0),
+      longestEmptyRun,
+      blueprints: finished ? previewEraChange(this.state, this.content).blueprints : 0,
+    };
+  }
+
+  /** The era up to now: at its goal, or at the end of an unfinished run. */
+  private eraMetrics(finished: boolean): EraMetrics {
+    const { era, state } = this;
+    const active = this.eraSeconds;
+    const elapsed = state.elapsedSeconds - era.start.elapsed;
+    const stalls = [...era.timeline, { what: finished ? "goal" : "end (goal not reached)", waited: active - era.lastMeaningful }];
+    const longest = stalls.reduce((a, b) => (b.waited > a.waited ? b : a));
+    // Saving for the goal isn't "nothing affordable", so the time up to the goal doesn't count.
+    const broke = finished || this.brokeSince === null ? 0 : this.activeSeconds - this.brokeSince;
+    const change = previewEraChange(state, this.content);
+    return {
+      era: currentEra(state, this.content).id,
+      start: era.start,
+      active,
+      elapsed,
+      finished,
+      goalActive: finished ? active : null,
+      goalElapsed: finished ? elapsed : null,
+      firstPurchase: era.firstPurchase,
+      timeline: era.timeline,
       longestStall: { seconds: longest.waited, before: longest.what },
-      longestBroke: Math.max(this.longestBroke, this.brokeSince === null ? 0 : this.activeSeconds - this.brokeSince),
-      visits: this.visits,
+      longestBroke: Math.max(era.longestBroke, broke),
+      visits: era.visits,
       // Reaching the goal makes its visit worth it too; an unfinished run has counted all its visits.
-      visitsWithPurchase: this.visitsWithPurchase + (finished ? 1 : 0),
-      longestEmptyRun: this.longestEmptyRun,
-      income: this.income,
-      levels: Object.fromEntries(currentEra(this.state, this.content).lines.map((l) => [l.id, this.state.lines[l.id]!.level])),
-      shopItems: this.state.shopOwned.length,
-      tapEarned: this.tapEarned,
-      depositEarned: this.depositEarned,
-      returns: { ...this.returns },
-      capHours: this.content.deposit.capLevels[this.state.deposit.capLevel]!.hours,
-      analytics: { ...this.analytics },
-      earned: this.earned,
-      spent: this.spent,
-      coins: this.state.coins,
-      earnedPerGoal: this.earned / change.cost,
+      visitsWithPurchase: era.visitsWithPurchase + (finished ? 1 : 0),
+      longestEmptyRun: era.longestEmptyRun,
+      income: era.income,
+      levels: Object.fromEntries(currentEra(state, this.content).lines.map((l) => [l.id, state.lines[l.id]!.level])),
+      shopItems: state.shopOwned.length,
+      tapEarned: era.tapEarned,
+      depositEarned: era.depositEarned,
+      returns: era.returns,
+      capHours: this.content.deposit.capLevels[state.deposit.capLevel]!.hours,
+      analytics: era.analytics,
+      earned: era.earned,
+      spent: era.spent,
+      coins: state.coins,
+      earnedPerGoal: era.earned / change.cost,
       blueprints: finished ? change.blueprints : 0,
       carried: finished ? change.carried : 0,
     };

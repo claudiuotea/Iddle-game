@@ -25,8 +25,24 @@ export interface RunTotals {
   decisions: number;
   taps: number;
   coins: number;
+  /** Over all eras, the goals paid for included: start coins + earned = coins + spent + leftBehind. */
   earned: number;
   spent: number;
+  /** Money that didn't fit when changing era. */
+  leftBehind: number;
+  blueprints: number;
+  highestCoins: number;
+}
+
+/** A repeated run of the last era ("Galaxy 2" and later), kept short so that 90 days stay small. */
+export interface RepeatRun {
+  finished: boolean;
+  active: number;
+  elapsed: number;
+  visits: number;
+  visitsWithPurchase: number;
+  longestEmptyRun: number;
+  blueprints: number;
 }
 
 /**
@@ -38,7 +54,8 @@ export interface EraMetrics {
   era: string;
   /** When the era began in this player's run, and the coins at that moment. */
   start: { active: number; elapsed: number; coins: number };
-  /** Elapsed time in the era up to the goal, or to the end of the run. */
+  /** Time in the era up to the goal, or to the end of the run. */
+  active: number;
   elapsed: number;
   finished: boolean;
   /** When the goal became affordable; null = not reached. */
@@ -83,6 +100,12 @@ export interface RunMetrics {
   preset: string;
   seed: number;
   eras: EraMetrics[];
+  /** Runs of the last era after the first one. */
+  repeats: RepeatRun[];
+  /** The run stopped in its last era because that era took too long (not because the days were over). */
+  gaveUp: boolean;
+  /** Rules of the game that didn't hold (money that doesn't add up, a free purchase, a broken promise). Must stay empty. */
+  brokenRules: string[];
   total: RunTotals;
 }
 

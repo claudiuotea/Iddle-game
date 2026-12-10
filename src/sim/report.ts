@@ -1,6 +1,7 @@
 /** Text and JSON output of the simulator. No clock and no randomness: the same results give the same text. */
 import type { AgreementRow } from "./compare";
-import type { PlayerExample, Quantiles, RunMetrics, Summary, TimelineEntry } from "./metrics";
+import type { EraRow, ProblemCheck, RepeatRow, RunRow } from "./eras";
+import type { EraMetrics, PlayerExample, Quantiles, RunMetrics, Summary, TimelineEntry } from "./metrics";
 import type { TargetResult, Unit } from "./targets";
 
 const MINUTE = 60;
@@ -19,7 +20,12 @@ export function clock(seconds: number): string {
 
 const percent = (share: number): string => (Number.isFinite(share) ? `${(share * 100).toFixed(1)}%` : "never");
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
-const money = (n: number): string => (Number.isFinite(n) ? `$${compact.format(n)}` : "-");
+/** From here on the named suffixes end: "$4.40e41". */
+const LARGE_MONEY = 1e15;
+function money(n: number): string {
+  if (!Number.isFinite(n)) return "-";
+  return n < LARGE_MONEY ? `$${compact.format(n)}` : `$${n.toExponential(2).replace("+", "")}`;
+}
 const count = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
 type Format = (n: number) => string;
@@ -117,21 +123,100 @@ export function detailsText(s: Summary): string {
   ].join("\n");
 }
 
-/** One player: the timeline and the totals of the run (--player). */
-export function playerText(name: string, player: number, run: RunMetrics): string {
-  const t = run.total;
-  const era = run.eras[0]!;
+/** Time, money and levels of one player in one era. */
+function playedEraText(era: EraMetrics): string[] {
   return [
-    `PLAYER ${run.preset}:${player} (${name}, seed ${run.seed})`,
     era.finished
       ? `  Goal after ${clock(era.goalActive!)} active, ${clock(era.goalElapsed!)} elapsed, in visit ${era.visits}`
-      : `  Goal not reached after ${clock(t.activeSeconds)} active, ${clock(t.elapsedSeconds)} elapsed, ${era.visits} visits`,
+      : `  Goal not reached after ${clock(era.active)} active, ${clock(era.elapsed)} elapsed, ${era.visits} visits`,
     `  Longest stall ${clock(era.longestStall.seconds)} before: ${era.longestStall.before}. Longest time with nothing affordable ${clock(era.longestBroke)}`,
     `  Earned ${money(era.earned)} (taps ${percent(era.tapEarned / era.earned)}, deposit ${percent(era.depositEarned / era.earned)}), spent ${money(era.spent)}, coins ${money(era.coins)}`,
     `  Levels ${Object.entries(era.levels).map(([l, n]) => `${l} ${n}`).join(", ")}; ${era.shopItems} shop items; deposit cap ${era.capHours} h`,
-    `  Whole run: ${clock(t.activeSeconds)} active, ${clock(t.elapsedSeconds)} elapsed, ${t.visits} visits, ${t.purchases} purchases, ${t.taps} taps`,
+  ];
+}
+
+/** One player: the totals of the run, and the timeline of every era (--player). */
+export function playerText(name: string, player: number, run: RunMetrics, nameOfEra: (id: string) => string): string {
+  const t = run.total;
+  const header = `PLAYER ${run.preset}:${player} (${name}, seed ${run.seed})`;
+  const whole = `  Whole run: ${clock(t.activeSeconds)} active, ${clock(t.elapsedSeconds)} elapsed, ${t.visits} visits, ${t.purchases} purchases, ${t.taps} taps`;
+  if (run.eras.length === 1) return [header, ...playedEraText(run.eras[0]!), whole, "", timelineText(run.eras[0]!.timeline)].join("\n");
+  const eras = run.eras.flatMap((era) => [
+    "",
+    `${nameOfEra(era.era).toUpperCase()} (from ${clock(era.start.elapsed)} elapsed, with ${money(era.start.coins)})`,
+    ...playedEraText(era),
+    ...(era.finished ? [`  Era change: ${count(era.blueprints)} Blueprints for ${era.earnedPerGoal.toFixed(2)} times the goal, ${money(era.carried)} moved along`] : []),
     "",
     timelineText(era.timeline),
+  ]);
+  const repeats = run.repeats.map((r, i) => [
+    `  run ${i + 2}${r.finished ? "" : " (not finished)"}`, clock(r.elapsed), clock(r.active), String(r.visits), String(r.visits - r.visitsWithPurchase), String(r.blueprints),
+  ]);
+  return [
+    header,
+    `${whole}, ${t.blueprints} Blueprints, highest money ${money(t.highestCoins)}`,
+    ...eras,
+    ...(repeats.length > 0 ? ["", "REPEATED RUNS OF THE LAST ERA", table([["  run", "elapsed", "active", "visits", "without a purchase", "Blueprints"], ...repeats])] : []),
+  ].join("\n");
+}
+
+// ---------- Several eras ----------
+
+const days = (seconds: number): string => {
+  if (!Number.isFinite(seconds)) return "never";
+  return seconds < DAY ? `${(seconds / HOUR).toFixed(1)} h` : `${(seconds / DAY).toFixed(1)} d`;
+};
+
+/** One table per era: lengths, visits and what the era change gives. Three values are p10 / median / p90. */
+export function eraTables(rows: EraRow[], nameOfEra: (id: string) => string): string {
+  const header = ["Player type", "players", "finished", "length (elapsed)", "active, median", "visits", "empty visits", "in a row, p99", "no mechanic in visit 1", "money / goal", "Blueprints"];
+  const eras = [...new Set(rows.map((r) => r.era))];
+  return eras
+    .map((era) => {
+      const lines = rows
+        .filter((r) => r.era === era)
+        .map((r) => [
+          r.who, String(r.players), percent(r.finished), spread(r.elapsed, days), clock(r.active.median), spread(r.visits, count), percent(r.emptyVisits),
+          count(r.emptyInARow.p99), percent(r.noMechanicInFirstVisit), r.earnedPerGoal.median.toFixed(1), count(r.blueprints.median),
+        ]);
+      return `${nameOfEra(era).toUpperCase()} (p10 / median / p90; empty = without a meaningful purchase)\n${table([header, ...lines])}`;
+    })
+    .join("\n\n");
+}
+
+export function repeatTable(rows: RepeatRow[], eraName: string): string {
+  const header = ["Player type", "players", "runs finished", "length of run 2", "all runs", "last run", "visits", "empty visits", "in a row, p99", "Blueprints per run"];
+  return `${eraName.toUpperCase()} 2 AND LATER (p10 / median / p90)\n${table([
+    header,
+    ...rows.map((r) => [
+      r.who, String(r.players), spread(r.runsPerPlayer, count), days(r.elapsed.first.median), spread(r.elapsed.all, days), days(r.elapsed.last.median),
+      spread(r.visits, count), percent(r.emptyVisits), count(r.emptyInARow.p99), spread(r.blueprintsPerRun, count),
+    ]),
+  ])}`;
+}
+
+export function runTable(rows: RunRow[], lastEraName: string): string {
+  return `WHOLE RUN (p10 / median / p90)\n${table([
+    ["Player type", "players", `first ${lastEraName} finished`, "Blueprints at the end", "highest money of any player"],
+    ...rows.map((r) => [r.who, String(r.players), spread(r.allErasDone, days), spread(r.blueprints, count), money(r.highestCoins)]),
+  ])}`;
+}
+
+/** The worst value of each check, and every one that blocks. */
+export function problemTable(checks: ProblemCheck[]): string {
+  const format = (c: ProblemCheck, n: number) => (c.unit === "percent" ? percent(n) : c.unit === "money" ? money(n) : String(n));
+  const row = (c: ProblemCheck) => [c.blocks ? "BLOCKS" : "ok", c.id, c.title, format(c, c.value), `limit ${format(c, c.limit)}`, c.era === "" ? c.who : `${c.who}, ${c.era}`];
+  const worst = new Map<string, ProblemCheck>();
+  for (const c of checks) {
+    const key = `${c.id} ${c.title}`;
+    const known = worst.get(key);
+    if (!c.blocks && (known === undefined || c.value > known.value)) worst.set(key, c);
+  }
+  const blocking = checks.filter((c) => c.blocks);
+  const shown = [...blocking, ...[...worst.values()].filter((c) => !blocking.some((b) => b.id === c.id && b.title === c.title))].sort((a, b) => a.id.localeCompare(b.id));
+  return [
+    `SERIOUS PROBLEMS (docs/milestones/M4a.md §7): ${blocking.length === 0 ? "none" : `${blocking.length} found`}`,
+    table([["", "", "check", "worst", "", "where"], ...shown.map(row)], true),
   ].join("\n");
 }
 

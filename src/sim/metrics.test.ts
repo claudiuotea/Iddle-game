@@ -11,6 +11,7 @@ function run(player: number, minutes: number | null, changes: Partial<PlayedEra>
     seed: player,
     era: "garage",
     start: { active: 0, elapsed: 0, coins: 0 },
+    active: goal ?? 0,
     elapsed: goal ?? 0,
     finished: goal !== null,
     goalActive: goal,

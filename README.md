@@ -14,23 +14,32 @@ Mobile idle tycoon game with raids. Design: [docs/GDD.md](docs/GDD.md). **Status
 
 ### Simulator
 
-Simulated players play the Garage with the real game rules, and the report shows how long they take, where they stall and
-which pacing targets hold. The same arguments always give the same standard output.
+Simulated players play with the real game rules: the Garage, or all six eras with repeated Galaxy runs. The report shows how long
+they take, where they stall and which pacing targets hold. For several or later eras it shows one table per era and the serious problems
+(a stuck player, a trick that pays, nothing to do, a broken rule; `docs/milestones/M4a.md` §7). The same arguments always give the same standard output.
 
 | Command | What it does |
 |---|---|
-| `npm run sim` | Fast mode, 1,000 players of each of the 6 player types plus the mixed crowd, seed 1 |
+| `npm run sim` | The Garage in fast mode, 1,000 players of each of the 6 player types plus the mixed crowd, seed 1 |
 | `npm run sim -- --preset active --runs 500 --seed 2` | One player type (repeatable), other crowd size and seed |
 | `npm run sim -- --mix standard` | Only the mixed crowd of 1,000 |
 | `npm run sim -- --exact` | Simulates every tap (the reference for fast mode) |
-| `npm run sim -- --compare` | Checks fast against exact mode; a failed limit gives exit code 1 |
-| `npm run sim -- --days 90 --mix standard` | Plays on after the goal for 90 days |
+| `npm run sim -- --until galaxy` | From a new game to the goal of the first Galaxy (or of any other era) |
+| `npm run sim -- --days 90 --mix standard --runs 200` | 90 days, with repeated Galaxy runs |
+| `npm run sim -- --until galaxy --preset active --preset activeWaits --preset neverSaves` | Two extra types, played only when named: one waits an absence before every era change (does it pay?), one never saves (does it get stuck?) |
+| `npm run sim -- --era factory` | Starts at the beginning of an era and plays it, with all details. `--blueprints 20` sets the Blueprints; `--until` or `--days` plays on from there |
+| `npm run sim -- --compare` | Checks fast against exact mode in the Garage; a failed limit gives exit code 1 |
+| `npm run sim -- --compare --era orbit` | The same for a later era (200 players per type) |
+| `npm run sim -- --save-eras .tmp/saves` | Only writes a save file for the beginning of each era (see below) |
 | `npm run sim -- --player casual:17` | One player of a crowd, with the timeline of purchases |
 | `npm run sim -- --set eras.garage.goal.cost=400000` | Tries another number without editing the files (repeatable) |
 | `npm run sim -- --sweep eras.garage.goal.cost=250000,400000` | One result per value |
 | `npm run sim -- --workers 4 --json sim-reports/x.json` | Number of worker threads; also writes JSON (git-ignored folder) |
 
 `npm run sim -- --help` lists all options.
+
+**Playing from a save file of `--save-eras`:** open the game, then in the browser's developer tools run
+`localStorage.setItem("g2g.save", '<contents of the file>')` and reload the page. It replaces the saved game at that address.
 
 ## Folders
 

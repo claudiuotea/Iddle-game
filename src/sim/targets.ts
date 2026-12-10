@@ -5,7 +5,7 @@
 import type { Content, EraDef } from "../content";
 import { roundPrice } from "../core/price";
 import type { PlayedEra, Quantiles, Summary } from "./metrics";
-import { PRESETS } from "./players";
+import { EXTRA_PRESETS, PRESETS } from "./players";
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -32,7 +32,8 @@ export const BANDS: Record<string, Band> = {
 
 /** Where a player's finish time lies in the band of their own preset. Unfinished is too slow. */
 export function bandOf(run: Pick<PlayedEra, "preset" | "goalActive" | "goalElapsed" | "visits">): FinishBand {
-  const band = BANDS[run.preset];
+  // The extra types are Active players with one habit changed.
+  const band = BANDS[EXTRA.includes(run.preset) ? "active" : run.preset];
   if (!band) throw new Error(`no finish-time band for preset "${run.preset}"`);
   if (run.goalActive === null || run.goalElapsed === null) return "tooSlow";
   const fast = "activeBefore" in band.fast ? run.goalActive < band.fast.activeBefore : run.visits <= band.fast.withinVisits;
@@ -65,6 +66,7 @@ export interface Target {
 
 /** In `who`: any mixed crowd. */
 const MIX = "mix";
+const EXTRA = EXTRA_PRESETS.map((p) => p.id);
 const ALL = PRESETS.map((p) => p.id);
 const OTHERS = ALL.filter((id) => id !== "active");
 const WITH_VISITS = PRESETS.filter((p) => p.visits.firstMinutes !== null).map((p) => p.id);
@@ -193,7 +195,7 @@ export function judge(summaries: Summary[], content: Content, era: EraDef): Targ
   for (const target of [...TARGETS.filter((t) => t.kind === "rule"), ...TARGETS.filter((t) => t.kind === "guideline")]) {
     for (const { who, checks } of target.groups) {
       for (const s of summaries) {
-        if (!who.includes(ALL.includes(s.id) ? s.id : MIX)) continue;
+        if (EXTRA.includes(s.id) || !who.includes(ALL.includes(s.id) ? s.id : MIX)) continue;
         for (const check of checks) add(target, s.name, check, check.value(s));
       }
     }

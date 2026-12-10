@@ -20,7 +20,7 @@ const options = (preset: string, player: number, mode: SimOptions["mode"]): SimO
   content: CONTENT,
   seed: playerSeed(SEED, preset, player),
   mode,
-  until: { kind: "goal" },
+  until: { kind: "era", era: "garage" },
 });
 
 describe("what the simulator reports, measured again (seed 3, live content)", () => {
