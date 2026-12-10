@@ -43,6 +43,8 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   Chrome driven through the DevTools protocol, with a separate profile per run in the scratchpad, at their own
   address. The implementer never uses a browser.
 - Make a checkpoint commit after the implementer finishes and before checks start, so checker additions stay separate.
+- **Restart the dev server before checks start** (Vite once kept serving a stale file after a large rewrite), and
+  confirm a changed file is served, e.g. `curl -s http://localhost:5173/<changed file> | grep -c <new code>`.
 
 ### Decisions recorded from the user
 - Marketing work starts after the game is done; only the automation research (features the game needs and
