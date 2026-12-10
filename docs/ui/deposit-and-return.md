@@ -423,3 +423,24 @@ Current (`GarageScene.ts:155`): slate box with title and a long sentence over th
    last return showed "full".
 5. Name on screen: "Deposit" (as in the GDD) with a coin-jar icon. Keep "Vault" for the possible paid +2h
    upgrade (GDD §16)?
+
+## 11. Build review notes (2026-12-10, M2 branch)
+
+Corrections to the spec after reviewing the built screens (390×844 and 360×640). They override §4 and §6 where they differ.
+
+1. **Floats must sit above the HUD.** Every float started from the HUD chip ("+$X" after a 1–30 min absence,
+   "+1h" after a cap upgrade) uses depth `hud + 1` and starts on the chip (y ≈ 112), rising 32 gu. A depth below
+   `hud` hides it behind the chip and the goal strip.
+2. **"+$X" after a collect** goes to the **right of the HUD coin amount** (left-aligned, 16 gu after the number,
+   y = coins line), rising 24 gu. Not under the coins: rising from there it covers the coin number.
+3. **Chip text, "has money" and "full" states** (chip-local y): amount `font.small` at y 4–30, "COLLECT"
+   `font.tiny` letter spacing 1 at y 30–50, fill bar 96×6 at y 52. The text keeps 12 gu clear of the right edge.
+4. **"FULL" tab** sits over the jar (centered x 28 chip-local, y −6), not over the amount.
+5. **"+" badge** sits on the chip's top-right corner, centered on (160, 0) chip-local, like the Shop badge, so it
+   never covers "DEPOSIT".
+6. **Jar fill:** the empty part of the jar is a dark glass tint (`bg.deep` at 60%), not the chip fill; any
+   deposit > 0 shows at least 15% fill so a short absence doesn't look like an empty jar.
+7. **Time text:** whole minutes only from 1 minute up ("You were away 45m", "45m / 2h"); seconds only under 1 minute.
+8. Accepted simplifications for M2 (revisit at M10 art/juice pass): ladder node pulse instead of the button shine
+   sweep, a single expanding star on cap-up, Graphics jar, flat tappable AUTO chip with the "Works even while
+   you're away" toast, and taps in the gear/chip overlap (y 92–100) going to the chip.
