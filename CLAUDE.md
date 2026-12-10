@@ -27,6 +27,22 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 
 Give agents the plan file and the requirements, not another agent's reasoning, so their checks stay independent.
 
+### Rules for parallel work
+- Agents run in parallel only when they don't change the same files and don't depend on each other's results.
+  The implementer always works alone; one implementer does all fixes.
+- During checks, every checker only adds its own test files (`*.qa.test.ts`, `*.exploit.test.ts`) or reports.
+  The `ui-designer` reports only (and may update `docs/ui/`); it doesn't edit `src/` during checks.
+- Browser checks share one dev server (started by the main session) but each checker gets its **own address**,
+  so each has its own saved game: qa-tester `http://localhost:5173`, ui-designer `http://127.0.0.1:5173`,
+  exploit-hunter `http://<LAN IP>:5173`. Each agent uses its own tab and closes it when done.
+- Make a checkpoint commit after the implementer finishes and before checks start, so checker additions stay separate.
+
+### Decisions recorded from the user
+- Marketing work starts after the game is done; only the automation research (features the game needs and
+  automation agents) is done earlier. See `docs/marketing/`, which notes what must be re-run before launch.
+- The GitHub repository should be **private** (it holds the agents). If the code ever goes public, move
+  `.claude/` to a private submodule **before** the first public push.
+
 ## Git
 - Commit locally at the end of each milestone and after meaningful fixes. No remote yet (GitHub comes later).
 - One branch per milestone (`m1-garage-economy`, …), merged into `main` after the final review.
