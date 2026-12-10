@@ -27,16 +27,16 @@ player with no mechanic comes back to nothing and must learn why.
 | Situation | What the player sees |
 |---|---|
 | New game, or first start after updating from an M1 save (no "last seen" stamp) | Nothing (normal start) |
-| Away **< 5 min** (rule proposal), deposit got money | **No modal.** The HUD deposit chip fills and shows a "+$1.2K" float (§4.4). Tap the chip to collect |
-| Away **≥ 5 min**, deposit > 0 | **Return modal** (§3) |
-| Away ≥ 5 min, deposit = 0 (no mechanic) | No modal. Toast once: "Hire a mechanic to earn while you're away!" |
+| Away **1–30 min**, deposit got money | **No modal.** The HUD deposit chip fills and shows a "+$1.2K" float (§4.4). Tap the chip to collect |
+| Away **≥ 30 min**, deposit > 0 | **Return modal** (§3) |
+| Away ≥ 30 min, deposit = 0 (no mechanic) | No modal. Toast once: "Hire a mechanic to earn while you're away!" |
 | Device clock went backwards | No earnings for that gap; neutral note (§7) |
-| Away ≥ 5 min with M6 raids, deposit emptied to 0 by raids | Modal still shows (the raid result is the news) |
+| Away ≥ 30 min with M6 raids, deposit emptied to 0 by raids | Modal still shows (the raid result is the news) |
 
 - "Away" covers both a cold start and returning to a hidden tab (`visibilitychange` to visible): same modal.
-- **Why 5 minutes:** shorter than that is an app switch (answering a message). A modal every time would nag, and
-  the amount would be tiny. 5 min is also well inside the 30-minute raid grace period (GDD §9.1), so a short
-  absence can never hide a raid result. Value lives in core or config, not in `src/game/`.
+- **Why 30 minutes:** shorter than that is a short break. A modal every time would nag, and the amount would be
+  small. It equals the 30-minute raid grace period (GDD §9.1), so a short absence can never hide a raid result.
+  The value lives in content, not in `src/game/`. Under 1 minute, earnings go straight to coins with no feedback.
 - On cold start with the modal, the M1 "coins count up from 0" (garage-screen §9 #18) is **skipped**: coins
   show the saved value right away, so the collect roll-up is the one big moment.
 
@@ -238,7 +238,7 @@ HUD left column under the gear, as reserved in garage-screen §4/§10. Top-left 
 acceptable: the main collect path is the return modal (bottom half), the chip is the backup and the entry to the
 upgrade.
 
-### 4.4 Short absence (< 5 min, no modal)
+### 4.4 Short absence (1–30 min, no modal)
 
 On return: the chip pops (`t.pop`), the jar fill rises over 400 ms, a "+$1.2K" float (`font.small`, coin color,
 stroke) rises 32 gu from the chip, one shine sweep. No sound (this happens on every app switch).
@@ -414,8 +414,8 @@ Current (`GarageScene.ts:155`): slate box with title and a long sentence over th
 
 1. **Missed amount wording when full:** show time ("1h 40m not stored", default, gentler) or money
    ("you missed $40.1K", stronger push to upgrade)?
-2. **Threshold:** no return screen for absences under **5 minutes** (money still goes into the deposit and the
-   HUD chip shows it). OK, or another value?
+2. **Threshold:** no return screen for absences under **30 minutes** (money still goes into the deposit and the
+   HUD chip shows it). Decided by the user: 30 minutes (M2.md §7 decision 1).
 3. **Very short absences** (under ~1 min, e.g. a tab switch): keep them in the deposit too (one rule
    everywhere), or add them straight to coins? Recommendation: same rule everywhere (deposit), simpler to
    understand and to test.
@@ -447,7 +447,8 @@ Corrections to the spec after reviewing the built screens (390×844 and 360×640
 
 ### 11.1 Re-check after the fixes (2026-12-10, commits 0d584a5, 1711e84)
 
-All eight §11 points pass in the build. Remaining polish (visual only, no rules):
+All eight §11 points pass in the build. The polish items below (visual only, no rules) were **all fixed before the
+M2 merge**; for item 4 the float's bottom edge starts at y 96:
 
 1. **Shine/glint is not clipped to the chip.** The 24×84 slab sweeps past the chip's rounded edge and
    shows as a grey bar on the dark HUD on the left and right (empty→money shine and the 3 s glint in the full

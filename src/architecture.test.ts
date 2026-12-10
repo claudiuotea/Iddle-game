@@ -33,6 +33,7 @@ function stripComments(code: string): string {
 
 function listTsFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
+    if (name === "node_modules") return [];
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return listTsFiles(path);
     return name.endsWith(".ts") && !name.endsWith(".test.ts") ? [path] : [];
@@ -54,6 +55,13 @@ describe("architecture", () => {
       expect(problems).toEqual([]);
     });
   }
+
+  it("reads the wall clock only in src/game/clock.ts (so server time can replace it there)", () => {
+    const problems = listTsFiles(SRC)
+      .filter((file) => /\bDate\.now\b|\bnew\s+Date\s*\(\s*\)/.test(stripComments(readFileSync(file, "utf8"))))
+      .map((file) => relative(SRC, file));
+    expect(problems).toEqual([join("game", "clock.ts")]);
+  });
 
   it("keeps the Garage balance numbers out of src/core", () => {
     const problems = listTsFiles(join(SRC, "core"))

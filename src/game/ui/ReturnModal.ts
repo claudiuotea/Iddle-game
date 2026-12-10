@@ -2,7 +2,8 @@
  * "Welcome back" return modal (docs/ui/deposit-and-return.md §3, M2 parts only; the M6 raid rows and
  * the M8 ad button are not drawn). Shown after 30 minutes or more away with money in the deposit.
  * There is no close button: every way out collects (M2.md §7 decision 3). A return while it is open
- * rebuilds it with the new data, so the amount shown always equals what Collect pays.
+ * rebuilds it with the new data, so the amount shown always equals what Collect pays; it then counts on
+ * from the amount on screen, without the opening pop and sound (§11.1 #6).
  */
 import * as Phaser from "phaser";
 import { formatHours, formatMoney, formatTimeMinutes } from "../format";
@@ -52,6 +53,12 @@ export class ReturnModal {
   private counting = false;
   private finished = false;
   private readonly counter = { v: 0 };
+  /** Where the count-up starts: zero, or what was on screen before a refresh. */
+  private from = { amount: 0, filledSeconds: 0 };
+  /** What is on screen now. */
+  private now = { amount: 0, filledSeconds: 0 };
+  /** A refresh of a modal that already showed FULL: keep the full look, don't replay it. */
+  private wasFull = false;
   private timers: Phaser.Time.TimerEvent[] = [];
   private data: ReturnModalData | null = null;
   private amountText!: Phaser.GameObjects.Text;
@@ -76,7 +83,10 @@ export class ReturnModal {
 
   /** Opens the modal; if it is already open, rebuilds it with the new data (no collect, no fade). */
   show(data: ReturnModalData): void {
-    if (this.root) this.destroyNow();
+    const refresh = this.root !== null;
+    this.from = refresh ? { ...this.now } : { amount: 0, filledSeconds: 0 };
+    this.wasFull = refresh && this.finished && this.data!.full;
+    if (refresh) this.destroyNow();
     this.data = data;
     this.counting = false;
     this.finished = false;
@@ -105,7 +115,7 @@ export class ReturnModal {
     const title = addText(s, W / 2 + ox, 340 + oy, "WELCOME BACK!", FONT.title, CSS.white, true).setOrigin(0.5);
     const away = addText(s, W / 2 + ox, 384 + oy, `You were away ${formatTimeMinutes(data.awaySeconds)}`, FONT.body, CSS.lightMuted).setOrigin(0.5);
     this.jar = s.add.graphics().setPosition(ox, oy);
-    this.stamp = s.add.container(JAR.cx + 96 + ox, JAR.cy - 40 + oy).setAngle(-8).setVisible(false);
+    this.stamp = s.add.container(JAR.cx + 96 + ox, JAR.cy - 40 + oy).setAngle(-8).setVisible(this.wasFull);
     const stampBg = s.add.graphics();
     stampBg.fillStyle(MEANING.goal.fill, 1);
     stampBg.fillRoundedRect(-60, -26, 120, 52, 10);
@@ -144,11 +154,17 @@ export class ReturnModal {
     this.drawProgress(0);
 
     // Opening sequence (§3.4); input is live from the start.
-    playSfx("sfx.welcome", s.time.now);
-    dim.setAlpha(0);
-    s.tweens.add({ targets: dim, alpha: 1, duration: 150 });
-    s.tweens.add({ targets: box, scale: { from: 0.8, to: 1 }, duration: T.pop, ease: "Back.out" });
-    s.tweens.add({ targets: this.jar, y: { from: oy + 20, to: oy }, delay: 150, duration: T.pop, ease: "Back.out" });
+    if (!refresh) {
+      playSfx("sfx.welcome", s.time.now);
+      dim.setAlpha(0);
+      s.tweens.add({ targets: dim, alpha: 1, duration: 150 });
+      s.tweens.add({ targets: box, scale: { from: 0.8, to: 1 }, duration: T.pop, ease: "Back.out" });
+      s.tweens.add({ targets: this.jar, y: { from: oy + 20, to: oy }, delay: 150, duration: T.pop, ease: "Back.out" });
+    } else if (this.from.amount === data.amount && this.from.filledSeconds === data.filledSeconds) {
+      // Nothing new was stored (already full): only the texts changed, so there is nothing to count.
+      this.finishCount();
+      return;
+    }
     this.counting = true;
     s.tweens.add({
       targets: this.counter,
@@ -201,25 +217,31 @@ export class ReturnModal {
 
   private drawProgress(k: number): void {
     const d = this.data!;
-    const fill = Math.min(1, (d.filledSeconds / d.capSeconds) * k);
-    this.amountText.setText(formatMoney(d.amount * k, "down"));
+    // Exact at the end, so rounding down never shows less than Collect pays.
+    const between = (a: number, b: number) => (k >= 1 ? b : a + (b - a) * k);
+    const amount = between(this.from.amount, d.amount);
+    const filledSeconds = between(this.from.filledSeconds, d.filledSeconds);
+    this.now = { amount, filledSeconds };
+    const full = d.full && (k >= 1 || this.wasFull);
+    const fill = Math.min(1, filledSeconds / d.capSeconds);
+    this.amountText.setText(formatMoney(amount, "down"));
     this.amountCoin.clear();
     drawCoin(this.amountCoin, this.amountText.x - this.amountText.displayWidth / 2 - 40, AMOUNT_Y + OY, 56);
     this.jar.clear();
     // Any deposit > 0 shows at least JAR_MIN_FILL once the count-up starts (deposit-and-return.md §11 #6).
-    drawJar(this.jar, JAR.cx, JAR.cy, JAR.w, JAR.h, k > 0 && d.amount > 0 ? Math.max(JAR_MIN_FILL, fill) : fill, d.full && k >= 1);
+    drawJar(this.jar, JAR.cx, JAR.cy, JAR.w, JAR.h, amount > 0 ? Math.max(JAR_MIN_FILL, fill) : fill, full);
     const g = this.bar;
     g.clear();
     g.fillStyle(COLOR.track, 0.6);
     g.fillRoundedRect(BAR.x, BAR.y, BAR.w, BAR.h, BAR.h / 2);
     const w = BAR.w * fill;
     if (w >= 2) {
-      g.fillStyle(d.full && k >= 1 ? MEANING.goal.fill : MEANING.progress.fill, 1);
+      g.fillStyle(full ? MEANING.goal.fill : MEANING.progress.fill, 1);
       g.fillRoundedRect(BAR.x, BAR.y, w, BAR.h, Math.min(BAR.h / 2, w / 2));
     }
     g.lineStyle(3, COLOR.outline, 1);
     g.strokeRoundedRect(BAR.x, BAR.y, BAR.w, BAR.h, BAR.h / 2);
-    this.barLabel.setText(d.full && k >= 1 ? `FULL · ${formatHours(d.capSeconds)}` : `${formatTimeMinutes(d.filledSeconds * k)} / ${formatHours(d.capSeconds)}`);
+    this.barLabel.setText(full ? `FULL · ${formatHours(d.capSeconds)}` : `${formatTimeMinutes(filledSeconds)} / ${formatHours(d.capSeconds)}`);
   }
 
   /** Ends the count-up (naturally or skipped by a tap): final values, FULL stamp, details, Collect pulse. */
@@ -231,7 +253,7 @@ export class ReturnModal {
     s.tweens.killTweensOf(this.counter);
     this.counter.v = 1;
     this.drawProgress(1);
-    if (this.data!.full) {
+    if (this.data!.full && !this.wasFull) {
       this.stamp.setVisible(true);
       s.tweens.add({ targets: this.stamp, scale: { from: 1.6, to: 1 }, duration: T.pop, ease: "Back.out" });
       playSfx("sfx.depositFull", s.time.now);

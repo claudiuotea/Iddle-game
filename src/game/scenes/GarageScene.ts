@@ -686,7 +686,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private resetSave(): void {
-    this.state = createInitialState(Date.now()); // random seed only, not wall time
+    this.state = createInitialState(wallClock.now()); // random seed only
     this.slot.overwrite(this.state);
     this.scene.restart();
   }

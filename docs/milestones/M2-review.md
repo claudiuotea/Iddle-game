@@ -12,7 +12,7 @@ milestone takes over its section below.
 
 ## Small cleanups (any time; none blocks)
 
-1. `src/game/scenes/GarageScene.ts:689` reads `Date.now()` for the reset seed, outside `src/game/clock.ts`.
+1. **Done before the merge.** `src/game/scenes/GarageScene.ts:689` reads `Date.now()` for the reset seed, outside `src/game/clock.ts`.
    Use `wallClock.now()` (as `create()` already does for `slot.load`), then tighten `src/architecture.test.ts`
    so `Date.now(` is allowed only in `src/game/clock.ts`. Keeps "only that file changes" true for server time.
 2. `GarageScene.ts:258-259,265` derives "not stored seconds" and "any mechanic hired" in the scene. Small
@@ -102,6 +102,8 @@ milestone takes over its section below.
 4. Analytics params `earned`/`amount` are raw floats; round them in `toAnalytics` before a real provider.
 
 ## Doc updates at merge (main session)
+
+All done on 2026-12-10.
 
 - `M2.md` status line: "done, merged into `main` on <date>. Final review: [M2-review.md](M2-review.md)."
 - `STATUS.md`: remove the known issue "Game time at the save limit" (fixed, test flipped to `it`); remove the

@@ -14,17 +14,21 @@ const JAR = { cx: 44 - BOX.x, cy: 128 - BOX.y, w: 40, h: 48 };
 const TEXT_X = 76 - BOX.x;
 /** Text keeps 12 gu clear of the chip's right edge (§11 #3); longer text is scaled down to fit. */
 const TEXT_MAX_W = BOX.w - 12 - TEXT_X;
-/** Fill bar in the money and full states (§11 #3). */
-const BAR = { x: 72 - BOX.x, y: 52, w: 96, h: 6 };
+/** Fill bar in the money and full states (§11 #3); ends before the chip's rounded corner (§11.1 #5). */
+const BAR = { x: 72 - BOX.x, y: 52, w: 88, h: 6 };
 /** Chip-local text rows: [line1 y, line2 y] when empty, and with money (§11 #3: amount y 4, "COLLECT" y 30). */
 const ROWS_EMPTY = [12, 32] as const;
 const ROWS_MONEY = [4, 30] as const;
-/** Floats start on the chip and rise (§11 #1). */
-const FLOAT_Y = BOX.y + 16;
+/** The jar's dark glass on the cream chip (§11.1 #3). */
+const GLASS_ALPHA_ON_CREAM = 0.85;
+/** Floats start with their bottom on the chip's top edge, clear of the amount, and rise (§11.1 #4). */
+const FLOAT_Y = BOX.y;
 const FLOAT_RISE = 32;
 /** Jar fill catches up with the real fill in about this time (rise on return, "slurp" on collect). */
 const FILL_MS = 400;
 const GLINT_EVERY_MS = 3000;
+/** Shine: a slanted band, drawn in rows so it can be cut to the chip's rounded shape (§11.1 #1). */
+const SHINE = { w: 24, slant: 0.36, rowH: 2, ms: 450 };
 
 type ChipState = "empty" | "money" | "full";
 
@@ -37,7 +41,8 @@ export class DepositChip {
   private readonly line1: Phaser.GameObjects.Text;
   private readonly line2: Phaser.GameObjects.Text;
   private readonly bar: Phaser.GameObjects.Graphics;
-  private readonly shine: Phaser.GameObjects.Rectangle;
+  private readonly shine: Phaser.GameObjects.Graphics;
+  private readonly shinePos = { x: 0 };
   private readonly badge: Phaser.GameObjects.Container;
   private readonly fullTab: Phaser.GameObjects.Container;
   private state: ChipState | null = null;
@@ -56,7 +61,7 @@ export class DepositChip {
     this.line1 = addText(scene, TEXT_X, 10, "", FONT.small, CSS.white);
     this.line2 = addText(scene, TEXT_X, 34, "", FONT.tiny, CSS.lightMuted).setLetterSpacing(2);
     this.bar = scene.add.graphics();
-    this.shine = scene.add.rectangle(-40, BOX.h / 2, 24, BOX.h + 20, COLOR.white, 0.45).setAngle(20).setVisible(false);
+    this.shine = scene.add.graphics();
     this.face.add([this.bg, this.jar, this.line1, this.line2, this.bar, this.shine]);
 
     // "FULL" tab over the jar (§11 #4): 56×24, centered at (28, −6).
@@ -168,7 +173,7 @@ export class DepositChip {
       this.bg.strokeRoundedRect(3, 3, BOX.w - 6, BOX.h - 6, RADIUS - 3);
     }
     this.jar.clear();
-    drawJar(this.jar, JAR.cx, JAR.cy, JAR.w, JAR.h, this.fill, state === "full");
+    drawJar(this.jar, JAR.cx, JAR.cy, JAR.w, JAR.h, this.fill, state === "full", empty ? undefined : GLASS_ALPHA_ON_CREAM);
     this.bar.clear();
     if (!empty) {
       this.bar.fillStyle(COLOR.track, 0.35);
@@ -188,8 +193,32 @@ export class DepositChip {
   }
 
   private shineSweep(): void {
-    this.shine.setVisible(true).setX(-30);
-    this.scene.tweens.add({ targets: this.shine, x: BOX.w + 30, duration: 450, ease: "Quad.inOut", onComplete: () => this.shine.setVisible(false) });
+    this.scene.tweens.killTweensOf(this.shinePos);
+    this.shinePos.x = -30;
+    this.scene.tweens.add({
+      targets: this.shinePos,
+      x: BOX.w + 30,
+      duration: SHINE.ms,
+      ease: "Quad.inOut",
+      onUpdate: () => this.drawShine(this.shinePos.x),
+      onComplete: () => this.shine.clear(),
+    });
+  }
+
+  /** Draws the shine band centered at `x`, each row cut to the chip's rounded outline. */
+  private drawShine(x: number): void {
+    const g = this.shine;
+    g.clear();
+    g.fillStyle(COLOR.white, 0.45);
+    for (let y = 0; y < BOX.h; y += SHINE.rowH) {
+      const dy = y + SHINE.rowH / 2 - BOX.h / 2;
+      // The chip's ends are half circles (RADIUS = half the height).
+      const inset = RADIUS - Math.sqrt(Math.max(0, RADIUS * RADIUS - dy * dy));
+      const center = x - dy * SHINE.slant;
+      const left = Math.max(inset, center - SHINE.w / 2);
+      const right = Math.min(BOX.w - inset, center + SHINE.w / 2);
+      if (right > left) g.fillRect(left, y, right - left, SHINE.rowH);
+    }
   }
 
   /** A short absence filled the deposit (§4.4): pop and a "+$X" float rising from the chip. */
@@ -221,7 +250,7 @@ export class DepositChip {
   private float(text: string, color: string): void {
     // Above the HUD (§11 #1): a depth under DEPTH.hud hides it behind the chip and the goal strip.
     const x = BOX.x + BOX.w / 2;
-    const t = addText(this.scene, x, FLOAT_Y, text, FONT.small, color, true).setOrigin(0.5).setDepth(DEPTH.hud + 1);
+    const t = addText(this.scene, x, FLOAT_Y, text, FONT.small, color, true).setOrigin(0.5, 1).setDepth(DEPTH.hud + 1);
     this.scene.tweens.add({ targets: t, y: FLOAT_Y - FLOAT_RISE, duration: T.float, ease: "Cubic.out" });
     this.scene.tweens.add({ targets: t, alpha: 0, delay: T.float - 300, duration: 300, onComplete: () => t.destroy() });
   }

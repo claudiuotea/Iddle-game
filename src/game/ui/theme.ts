@@ -197,21 +197,22 @@ export const JAR_MIN_FILL = 0.15;
 
 /**
  * Draws the coin jar (deposit icon), centered at (cx, cy), filled with coin color from the bottom
- * (`fill` 0..1). `overflow` draws coins heaped over the rim (full deposit).
+ * (`fill` 0..1, measured from the inner edge of the outline). `overflow` draws coins heaped over the
+ * rim (full deposit). `glassAlpha`: darkness of the empty part; light backgrounds need more (§11.1 #3).
  */
-export function drawJar(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number, fill: number, overflow = false): void {
+export function drawJar(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number, fill: number, overflow = false, glassAlpha = 0.6): void {
   const lidH = h * 0.16;
   const bodyTop = cy - h / 2 + lidH;
   const bodyH = h - lidH;
   const r = Math.min(w * 0.22, 24);
   const stroke = w < 60 ? 3 : 5;
   // Glass: the empty part is a dark tint (deposit-and-return.md §11 #6).
-  g.fillStyle(COLOR.bgDeep, 0.6);
+  g.fillStyle(COLOR.bgDeep, glassAlpha);
   g.fillRoundedRect(cx - w / 2, bodyTop, w, bodyH, r);
   // Coins inside, from the bottom.
   const f = Math.max(0, Math.min(1, fill));
   if (f > 0) {
-    const fh = Math.max(r * 0.6, bodyH * f);
+    const fh = Math.max(r * 0.6, stroke / 2 + (bodyH - stroke) * f);
     const rr = Math.min(r, fh / 2);
     const top = f > 0.95 ? rr : Math.min(4, rr);
     g.fillStyle(MEANING.coin.fill, 1);

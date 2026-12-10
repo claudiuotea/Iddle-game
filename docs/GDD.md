@@ -116,7 +116,14 @@ Pacing targets:
 
 - While you are away, automated lines earn into the **deposit**, not into your coins.
 - The deposit stops filling at its **time cap**: 2 h at the start, upgradable with coins to 3 h, 4 h, 5 h, 6 h and 8 h (maximum).
-- Collecting moves the deposit into your coins. Opening the game shows "Collect" and "Watch ad: collect ×2".
+- **The cap counts the fill time since the last Collect,** added up over several absences.
+- **What happens on return depends on the time away:**
+  - Under 1 minute: the earnings go straight to coins.
+  - 1 to 30 minutes: the deposit fills quietly; the deposit chip at the top shows it and collects on tap.
+  - 30 minutes or more: the "Welcome back" screen opens.
+- Collecting moves the deposit into your coins. After 30 minutes or more away, the game shows "Collect" and (from M8)
+  "Watch ad: collect ×2". Every way out of that screen collects.
+- On an era change the deposit is collected automatically and carried over (section 5).
 - **Raids steal from the deposit only.** Coins you have already collected are never at risk.
 - Open question: a paid "Vault" upgrade for +2 h (cap 10 h).
 
@@ -235,7 +242,10 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
   - `game/`: the Phaser scenes and UI, which only read the state and send actions.
   - `sim/`: the balance simulator (section 14).
 - **Save:** saved locally (Capacitor Preferences / localStorage) as a versioned JSON save. Offline progress is worked out from timestamps when the game opens.
-- **Time cheating:** for version 1, accept that changing the phone's clock can cheat offline time (single player, bots). The server check comes with real players.
+- **Time cheating:** for version 1, accept that changing the phone's clock can cheat offline time (single player, bots). The server check comes with real players. Until then:
+  - Setting the clock back earns nothing.
+  - After a rollback, already-counted time has to pass again before time away counts, but never more than 24 h. (This limit protects players whose clock was wrong; it is also what the known clock-rollback trick uses, see `docs/STATUS.md`.)
+  - One return counts at most 30 days.
 - **Ads and purchases:** Capacitor plugins for AdMob and in-app purchases, behind an interface so a fake version can be used in development and in the simulator.
 - **Remote config (later):** economy constants can be changed after release without a new app version.
 - **Real players later:** raids already go through a "target provider" interface. Bots now, a Supabase/Firebase backend later.
