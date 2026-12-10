@@ -25,6 +25,8 @@ milestone takes over its section below.
 
 ## M3: simulator v1 and tuning
 
+(Done in M3, see [M3-review.md](M3-review.md).)
+
 1. **Extract the clock-free part of `returnFromAway`.** Rule 5 (credit `min(away, cap − filled)`, add to deposit,
    advance game time by `away`) should be `creditAway(state, awaySeconds, content)` in `offline.ts`, with
    `returnFromAway` = `acceptWallClock` + (short ? tick : `creditAway`). Reason: the event-jumping simulator

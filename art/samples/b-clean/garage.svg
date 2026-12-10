@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  <title>Garage background</title>
+  <defs>
+    <linearGradient id="b-garage-beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD58A" stop-opacity=".2"/><stop offset="1" stop-color="#FFD58A" stop-opacity="0"/></linearGradient>
+  </defs>
+  <g id="garage" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="wall">
+      <rect width="720" height="1280" fill="#2F3768"/>
+      <path fill="#343D72" d="M0 0H240V1000H0ZM480 0H720V1000H480Z"/>
+      <rect y="760" width="720" height="240" fill="#28305C"/>
+    </g>
+    <g id="roof">
+      <rect width="720" height="22" fill="#222950"/>
+      <path fill="#28305C" d="M0 22H96L0 118ZM720 22H624L720 118Z"/>
+    </g>
+    <g id="lamps">
+      <path fill="url(#b-garage-beam)" d="M96 110H204L340 820H-40ZM516 110H624L760 820H380Z"/>
+      <path stroke="#222950" stroke-width="6" stroke-linecap="butt" d="M150 20V66M570 20V66"/>
+      <path fill="#E8B766" d="M130 110A20 20 0 0 0 170 110ZM550 110A20 20 0 0 0 590 110Z"/>
+      <path fill="#4C8C96" d="M96 110A54 50 0 0 1 204 110ZM516 110A54 50 0 0 1 624 110Z"/>
+      <path fill="#3B737F" d="M150 60A54 50 0 0 1 204 110H150ZM570 60A54 50 0 0 1 624 110H570Z"/>
+    </g>
+
+    <g id="door">
+      <rect x="210" y="330" width="300" height="670" rx="10" fill="#222950"/>
+      <path fill="#3E4781" d="M222 342H498V440H222ZM222 448H498V546H222ZM222 554H498V652H222ZM222 660H498V758H222ZM222 766H498V864H222ZM222 872H498V1000H222Z"/>
+      <path fill="#39427A" d="M360 342H498V440H360ZM360 448H498V546H360ZM360 554H498V652H360ZM360 660H498V758H360ZM360 766H498V864H360ZM360 872H498V1000H360Z"/>
+      <path fill="#E8B766" fill-opacity=".45" d="M246 468H342V526H246ZM378 468H474V526H378Z"/>
+      <rect x="330" y="950" width="60" height="12" rx="6" fill="#6E79B0"/>
+    </g>
+
+    <g id="tools">
+      <rect x="28" y="350" width="158" height="300" rx="10" fill="#465089"/>
+      <path stroke="#7F8BC0" stroke-width="14" d="M66 420V560"/>
+      <path stroke="#7F8BC0" stroke-width="12" d="M50 386A18 18 0 1 0 82 386"/>
+      <path stroke="#A0705A" stroke-width="14" stroke-linecap="butt" d="M134 410V570"/>
+      <rect x="104" y="382" width="62" height="28" rx="6" fill="#7F8BC0"/>
+      <path fill="#39427A" d="M40 600H174V612H40Z"/>
+    </g>
+    <g id="shelves">
+      <path fill="#222950" d="M536 470H692V482H536ZM536 620H692V632H536Z"/>
+      <rect x="550" y="400" width="44" height="70" rx="6" fill="#4C8C96"/><rect x="604" y="424" width="34" height="46" rx="6" fill="#B85F58"/><rect x="646" y="386" width="36" height="84" rx="6" fill="#565FA0"/>
+      <rect x="550" y="556" width="72" height="64" rx="6" fill="#A0705A"/><rect x="634" y="574" width="46" height="46" rx="23" fill="#C08F4E"/>
+      <path fill="#8A5D4B" d="M586 556H616A6 6 0 0 1 622 562V614A6 6 0 0 1 616 620H586Z"/>
+    </g>
+
+    <g id="floor">
+      <rect y="1000" width="720" height="280" fill="#434C86"/>
+      <path fill="#3B447B" d="M222 1000H498L600 1280H120Z"/>
+      <path fill="#343D72" d="M0 1000H720V1012H0Z"/>
+    </g>
+    <g id="bench">
+      <path fill="#222950" fill-opacity=".35" d="M8 1030H198V1044H8Z"/>
+      <path fill="#6B4C50" d="M22 840H40V1036H22ZM164 840H182V1036H164Z"/>
+      <rect x="50" y="848" width="104" height="130" rx="8" fill="#B85F58"/><path fill="#964A4B" d="M102 848H146A8 8 0 0 1 154 856V970A8 8 0 0 1 146 978H102Z"/>
+      <path stroke="#E29B8B" stroke-width="6" d="M88 872H116M88 913H116M88 954H116"/>
+      <rect x="8" y="822" width="190" height="26" rx="6" fill="#A0705A"/>
+    </g>
+    <g id="tyres">
+      <path fill="#222950" fill-opacity=".35" d="M530 1032H706V1046H530Z"/>
+      <rect x="540" y="988" width="156" height="48" rx="24" fill="#222950"/><rect x="546" y="936" width="156" height="48" rx="24" fill="#39427A"/><rect x="536" y="884" width="156" height="48" rx="24" fill="#222950"/>
+      <path stroke="#565FA0" stroke-width="8" d="M584 908H644M594 960H654M588 1012H648"/>
+    </g>
+  </g>
+</svg>

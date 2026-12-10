@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buyLevels, buyShopItem, hireMechanic, levelCost, tapLine, unlockLine } from "./actions";
 import type { GameEvent } from "./events";
 import { advanceProduction, tickWithEvents, tick } from "./production";
 import { createInitialState, type GameState } from "./state";
 import { ok, withLineFields } from "./testing";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const sumEarned = (events: GameEvent[]) =>
   events.reduce((sum, e) => sum + (e.type === "repairsCompleted" ? e.earned : 0), 0);

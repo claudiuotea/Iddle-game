@@ -6,16 +6,17 @@
  */
 export const ECONOMY = {
   /**
-   * Deposit cap levels (GDD §6): index = cap level, level 0 is free. Placeholder prices, tuned in M3/M4.
+   * Deposit cap levels (GDD §6): index = cap level, level 0 is free. The plan is one upgrade per era: 3 h is the
+   * Garage price (tuned in M3); the others are placeholders above the Garage goal until M4.
    */
   deposit: {
     capLevels: [
       { hours: 2, cost: 0 },
-      { hours: 3, cost: 2_000 },
-      { hours: 4, cost: 20_000 },
-      { hours: 5, cost: 100_000 },
-      { hours: 6, cost: 500_000 },
-      { hours: 8, cost: 2_500_000 },
+      { hours: 3, cost: 500_000 },
+      { hours: 4, cost: 20_000_000 },
+      { hours: 5, cost: 100_000_000 },
+      { hours: 6, cost: 500_000_000 },
+      { hours: 8, cost: 2_500_000_000 },
     ],
   },
   /** Time away (docs/milestones/M2.md §3.5, §7). */
@@ -47,7 +48,7 @@ export const ECONOMY = {
   taps: {
     maxPerSecond: 10,
     windowSeconds: 1,
-    progressPerTap: 0.05,
+    progressPerTap: 0.08,
   },
   /**
    * Upper bounds for values loaded from a save (GDD §13). Far above anything reachable in play;

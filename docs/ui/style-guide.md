@@ -119,7 +119,7 @@ Draw order (Phaser depth), low to high:
 | Primary buttons (Level up, Unlock, Buy, Hire) | **80 gu tall**, 160 gu wide | Visual + 8 gu each side |
 | Large call to action (Collect M2, Raid M5, era goal M4) | 96 gu tall, 240 gu wide | Visual + 8 gu |
 | Icon buttons (Shop in nav, settings, close ✕) | 80×80 gu | Visual + 8 gu |
-| Vehicle tap area | 216×128 gu (the whole art stage) | Art stage + repair bar under it |
+| Vehicle tap area | 216×128 gu (the whole art stage) | The whole card above its buttons (688×180 gu) |
 | Bottom nav slots | 128 gu wide × 112 gu tall | Whole slot |
 
 - The brief's 48 gu minimum is too small at FIT scale (48 gu ≈ 26 pt). **80 gu ≈ 43 pt** is our floor for
@@ -183,6 +183,8 @@ Suffixes: `K` 10³, `M` 10⁶, `B` 10⁹, `T` 10¹², `Qa` 10¹⁵, `Qi` 10¹⁸
 - Amounts you **have** (coins, deposit) round **down**: 1,239 → `$1.23K`.
 - Amounts you **must pay** (prices) round **up**: 1,231 → `$1.24K`.
 - So the screen never shows "$1.24K" coins next to a "$1.24K" price on a button that's still disabled.
+- **Changes in M4 (user decision, 2026-12-10):** letters come right after `T`: `aa` 10¹⁵, `ab` 10¹⁸, `ac` 10²¹, … instead of `Qa` to `Dc`.
+  M10 adds an optional "Scientific numbers" setting (`$1.4e15`), off by default.
 - Rounding across a suffix boundary moves to the next suffix: 999,999 owned → `$999K`, as a price → `$1M`.
 
 ### 7.2 Rates and small values

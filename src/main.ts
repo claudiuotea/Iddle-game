@@ -39,6 +39,9 @@ async function start(): Promise<void> {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
+    // With browser antialiasing on, Phaser 4.2 drops whole layers for single frames on some graphics
+    // drivers (seen on NVIDIA with OpenGL, M3 UI review). Check again when Phaser is updated.
+    render: { antialiasGL: false },
     scene: [GarageScene],
   });
 }

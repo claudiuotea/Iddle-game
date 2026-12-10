@@ -10,7 +10,7 @@
 import { CONTENT, type Content } from "../content";
 import { depositCapSeconds } from "./deposit";
 import type { GameEvent } from "./events";
-import { advanceGameTime, advanceProduction, tickWithEvents } from "./production";
+import { advanceGameTime, advanceProduction, tickWithEvents, type LineCompletion } from "./production";
 import type { GameState } from "./state";
 
 export type ClockCheck = "first" | "ok" | "backward" | "forwardCapped";
@@ -22,6 +22,8 @@ export interface AwayReport {
   awaySeconds: number;
   /** Production seconds put into the deposit by this return (0 unless mode is deposit). */
   creditedSeconds: number;
+  /** Seconds away after the deposit was full, which earned nothing (awaySeconds − creditedSeconds in mode deposit, otherwise 0). */
+  notStoredSeconds: number;
   /** Money added: to the deposit, or to coins for "short". */
   earned: number;
   clock: ClockCheck;
@@ -60,9 +62,34 @@ export function noteWallClock(state: GameState, wallNowMs: number, content: Cont
 }
 
 /**
+ * Clock-free part of returnFromAway: fills the deposit up to the cap, advances game time by awaySeconds.
+ * Production runs for at most the deposit's remaining cap time (since the last collect). Additive:
+ * crediting a then b gives the same as a + b, so an absence can be split (M6 raids, M7 boosts).
+ */
+export function creditAway(
+  state: GameState,
+  awaySeconds: number,
+  content: Content = CONTENT,
+): { state: GameState; creditedSeconds: number; earned: number; completed: LineCompletion[] } {
+  if (awaySeconds === 0) return { state, creditedSeconds: 0, earned: 0, completed: [] };
+  const { amount: before, filledSeconds: filled } = state.deposit;
+  const creditedSeconds = Math.min(awaySeconds, Math.max(0, depositCapSeconds(state, content) - filled));
+  const produced = advanceProduction(state, creditedSeconds, content);
+  const amount = before + produced.earned;
+  // An empty deposit never blocks the next absence, unless a repair that started to fill it is still running.
+  const filling = amount > 0 || (creditedSeconds > 0 && Object.values(produced.state.lines).some((l) => l.repairing));
+  const deposit = { ...state.deposit, amount, filledSeconds: filling ? filled + creditedSeconds : 0 };
+  return {
+    state: advanceGameTime({ ...produced.state, deposit }, awaySeconds, content),
+    creditedSeconds,
+    earned: produced.earned,
+    completed: produced.completed,
+  };
+}
+
+/**
  * Credits the time since the last stamp. Under offline.minAwaySeconds it is ticked into coins like
- * online play. Longer, production runs for at most the deposit's remaining cap time (since the last
- * collect) and its money goes into the deposit; game time advances by the full accepted time.
+ * online play. Longer, it goes into the deposit (creditAway); game time advances by the full accepted time.
  */
 export function returnFromAway(
   state: GameState,
@@ -90,17 +117,14 @@ export function returnFromAway(
     }
   } else {
     mode = "deposit";
-    creditedSeconds = Math.min(awaySeconds, Math.max(0, depositCapSeconds(next, content) - next.deposit.filledSeconds));
-    const produced = advanceProduction(next, creditedSeconds, content);
-    earned = produced.earned;
-    const amount = next.deposit.amount + earned;
-    // An empty deposit never blocks the next absence.
-    const filledSeconds = amount > 0 ? next.deposit.filledSeconds + creditedSeconds : 0;
-    next = advanceGameTime({ ...produced.state, deposit: { ...next.deposit, amount, filledSeconds } }, awaySeconds, content);
-    events = produced.completed.map((c) => ({ type: "repairsCompleted", ...c, via: "away" }));
+    const credit = creditAway(next, awaySeconds, content);
+    next = credit.state;
+    ({ creditedSeconds, earned } = credit);
+    events = credit.completed.map((c) => ({ type: "repairsCompleted", ...c, via: "away" }));
   }
 
-  const report: AwayReport = { mode, awaySeconds, creditedSeconds, earned, clock, rawDeltaSeconds };
+  const notStoredSeconds = mode === "deposit" ? awaySeconds - creditedSeconds : 0;
+  const report: AwayReport = { mode, awaySeconds, creditedSeconds, notStoredSeconds, earned, clock, rawDeltaSeconds };
   const firstSeenMs = next.wallClock.firstSeenMs ?? wallNowMs;
   const daysSinceInstall = Math.max(0, Math.floor((wallNowMs - firstSeenMs) / MS_PER_DAY));
   return { state: next, report, events: [{ type: "returned", report, daysSinceInstall }, ...events] };

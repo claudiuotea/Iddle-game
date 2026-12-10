@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 128" width="216" height="128">
+  <title>Motorbike</title>
+  <defs>
+    <clipPath id="b-moto-tank"><path d="M90 60V52A20 20 0 0 1 110 32H130A16 16 0 0 1 146 48Q146 60 134 60Z"/></clipPath>
+  </defs>
+  <g id="motorbike" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse id="shadow" cx="108" cy="116" rx="98" ry="5" fill="#2B2F55" opacity=".16"/>
+
+    <g id="wheel-back" transform="translate(44 87)">
+      <circle r="29" fill="#39406B"/>
+      <circle r="17" fill="#CDD5E6"/>
+      <path fill="#B7C1D8" d="M12-12A17 17 0 0 1-12 12Z"/>
+      <g id="wheel-back-spin">
+        <path stroke="#7F89AD" stroke-width="4.5" d="M0-14.5V14.5M-12.6-7.2 12.6 7.2M12.6-7.2-12.6 7.2"/>
+      </g>
+      <circle r="6" fill="#39406B"/>
+    </g>
+    <g id="wheel-front" transform="translate(172 87)">
+      <circle r="29" fill="#39406B"/>
+      <circle r="17" fill="#CDD5E6"/>
+      <path fill="#B7C1D8" d="M12-12A17 17 0 0 1-12 12Z"/>
+      <g id="wheel-front-spin">
+        <path stroke="#7F89AD" stroke-width="4.5" d="M0-14.5V14.5M-12.6-7.2 12.6 7.2M12.6-7.2-12.6 7.2"/>
+      </g>
+      <circle r="6" fill="#39406B"/>
+    </g>
+
+    <g id="body">
+      <g id="frame">
+        <path stroke="#56609A" stroke-width="8" d="M44 87H98M140 52 124 92"/>
+      </g>
+      <g id="fork">
+        <path id="fender-front" stroke="#F5A22B" stroke-width="9" d="M140.5 74A34 34 0 0 1 199.8 67.5"/>
+        <path stroke="#9AA4C4" stroke-width="7.5" d="M147 36 172 87"/>
+      </g>
+
+      <g id="engine">
+        <rect x="64" y="62" width="26" height="22" rx="5" fill="#39406B"/>
+        <rect x="94" y="56" width="32" height="30" rx="4" fill="#9AA4C4"/>
+        <path stroke="#56609A" stroke-width="3.5" stroke-linecap="butt" d="M94 67H126M94 74H126"/>
+        <rect x="86" y="78" width="46" height="25" rx="12.5" fill="#7F89AD"/>
+        <circle cx="100" cy="90.5" r="7" fill="#CDD5E6"/>
+      </g>
+
+      <g id="exhaust">
+        <path stroke="#A9B4CF" stroke-width="7" d="M124 66H128Q138 66 138 78V88Q138 103 124 103H76"/>
+        <rect x="22" y="96" width="62" height="13" rx="6.5" fill="#B7C1D8"/>
+        <path fill="#8F9BBF" d="M22 102.5H84A6.5 6.5 0 0 1 77.5 109H28.5A6.5 6.5 0 0 1 22 102.5Z"/>
+        <rect x="42" y="96" width="8" height="13" fill="#D98A55"/>
+      </g>
+
+      <g id="tail">
+        <path fill="#F5A22B" d="M14 46H60L96 58V70H66Q52 70 42 60 36 55 22 55H18Q12 55 12 50 12 46 14 46Z"/>
+        <path fill="#D9801C" d="M46 63.5Q60 64 96 62V70H66Q54 70 46 63.5Z"/>
+        <rect x="8" y="45" width="10" height="11" rx="4" fill="#F0624D"/>
+      </g>
+      <g id="seat">
+        <path fill="#39406B" d="M42 38Q50 38 56 43 60 46 68 46H92V58H60Q36 58 36 45 36 38 42 38Z"/>
+        <path fill="#56609A" d="M42 38Q50 38 56 43 60 46 68 46H92V50H64Q54 50 49 46 44 42.5 36.6 42.5 38 38 42 38Z"/>
+      </g>
+      <g id="tank">
+        <path fill="#F5A22B" d="M90 60V52A20 20 0 0 1 110 32H130A16 16 0 0 1 146 48Q146 60 134 60Z"/>
+        <g clip-path="url(#b-moto-tank)">
+          <path fill="#D9801C" d="M88 51H148V62H88Z"/>
+          <path stroke="#FBE3C2" stroke-width="8" stroke-linecap="butt" d="M124 28 112 64"/>
+        </g>
+      </g>
+
+      <g id="handlebar">
+        <path stroke="#7F89AD" stroke-width="6" d="M148 38 141 18H132"/>
+        <path stroke="#39406B" stroke-width="9" d="M134 18H122"/>
+      </g>
+      <g id="headlight">
+        <path stroke="#7F89AD" stroke-width="5" d="M149 40H158"/>
+        <path fill="#39406B" d="M162 27V51A12 12 0 0 1 162 27Z"/>
+        <path fill="#FFE08A" d="M162 27A12 12 0 0 1 162 51Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

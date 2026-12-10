@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 128" width="216" height="128">
+  <title>Bicycle</title>
+  <g id="bicycle" fill="none" stroke-linecap="round" stroke-linejoin="round">
+
+    <g id="wheel-back" transform="translate(51 83)">
+      <g id="wheel-back-spin">
+        <path stroke="#8F8AA3" stroke-width="2.6" d="M0-21V21M-21 0H21M-14.8-14.8 14.8 14.8M14.8-14.8-14.8 14.8"/>
+        <circle r="26.5" stroke="#2A1E2E" stroke-width="13"/>
+        <circle r="27.2" stroke="#6A6280" stroke-width="5.4"/>
+        <circle r="22.6" stroke="#D9DCE8" stroke-width="2.4"/>
+        <path stroke="#F3C9A0" stroke-width="5.4" stroke-linecap="butt" d="M-21.4-16.8A27.2 27.2 0 0 1-14.4-23"/>
+      </g>
+      <path id="wheel-back-light" stroke="#A39BB8" stroke-width="2.4" d="M-27.6-5A28 28 0 0 1-19-20.6"/>
+    </g>
+
+    <g id="wheel-front" transform="translate(159 83)">
+      <g id="wheel-front-spin">
+        <path stroke="#8F8AA3" stroke-width="2.6" d="M0-21V21M-21 0H21M-14.8-14.8 14.8 14.8M14.8-14.8-14.8 14.8"/>
+        <circle r="26.5" stroke="#2A1E2E" stroke-width="13"/>
+        <circle r="27.2" stroke="#6A6280" stroke-width="5.4"/>
+        <circle r="22.6" stroke="#D9DCE8" stroke-width="2.4"/>
+      </g>
+      <path id="wheel-front-light" stroke="#A39BB8" stroke-width="2.4" d="M-27.6-5A28 28 0 0 1-19-20.6"/>
+    </g>
+
+    <g id="body">
+      <g id="pedal-far" transform="translate(98 85)">
+        <path stroke="#2A1E2E" stroke-width="8.5" d="M0 0-13-13M-21-14H-11"/>
+        <path stroke="#8F8AA3" stroke-width="2.6" d="M0 0-13-13M-21-14H-11"/>
+      </g>
+      <g id="frame">
+        <path id="frame-outline" stroke="#2A1E2E" stroke-width="14.5" d="M51 83 84 48M51 83H98M98 85 81 38M86 49 143 44M98 85 146 54M141 34 148 57Q150 72 159 83"/>
+        <path id="frame-stays" stroke="#B93A2B" stroke-width="6.5" d="M51 83 84 48M51 83H98"/>
+        <path id="frame-tubes" stroke="#F0593E" stroke-width="7" d="M98 85 83 44M86 49 143 44M98 85 146 54M141 36 148 57Q150 72 159 83"/>
+        <path id="frame-light" stroke="#FF9C7D" stroke-width="2.2" d="M92 47.2 132 43.6M108 76.8 136 58.4"/>
+        <g id="wear">
+          <path stroke="#9A4A22" stroke-width="3.4" d="M116 73.4 119 71.4M124.5 67.8H124.6"/>
+          <path stroke="#F6EBD2" stroke-width="7" stroke-linecap="butt" d="M107 47.2 117 46.3"/>
+          <path stroke="#C9B795" stroke-width="1.8" stroke-linecap="butt" d="M112 43.4V50"/>
+        </g>
+      </g>
+      <circle id="hub-back" cx="51" cy="83" r="5" fill="#D9DCE8" stroke="#2A1E2E" stroke-width="3.5"/>
+      <circle id="hub-front" cx="159" cy="83" r="5" fill="#D9DCE8" stroke="#2A1E2E" stroke-width="3.5"/>
+
+      <g id="saddle">
+        <path stroke="#2A1E2E" stroke-width="9" d="M80.5 40 79 33"/>
+        <path stroke="#D9DCE8" stroke-width="3" d="M81 41 79 34"/>
+        <path fill="#8A5A3C" stroke="#2A1E2E" stroke-width="4" d="M60 24Q60 19 67 20.5 80 24 97 23.5 102 24 100 28.5 92 30 86 34 78 38.5 68 36 60 33 60 24Z"/>
+        <path stroke="#C08A5E" stroke-width="2.4" d="M66 24.5Q76 27.6 88 27.4"/>
+      </g>
+
+      <g id="basket">
+        <path stroke="#2A1E2E" stroke-width="8" d="M147 46H166"/>
+        <path stroke="#D9DCE8" stroke-width="2.6" d="M150 46H166"/>
+        <path fill="#D9A35B" d="M152 25H190L184 48Q183.5 50 181 50H161Q158.5 50 158 48Z"/>
+        <path stroke="#A06D33" stroke-width="2.6" d="M155 34.5H187M157 42H185M165 26 167 49M177 26 175 49"/>
+        <path stroke="#F3CB8C" stroke-width="3" d="M155 28.6H187"/>
+        <path stroke="#2A1E2E" stroke-width="4" d="M152 25H190L184 48Q183.5 50 181 50H161Q158.5 50 158 48Z"/>
+      </g>
+
+      <g id="handlebar">
+        <path stroke="#2A1E2E" stroke-width="9.5" d="M140.5 31 139 24Q138 17 146 17.5M139 24Q134 19 124 22"/>
+        <path stroke="#D9DCE8" stroke-width="3.4" d="M140.8 32 139 24Q138 17 146 17.5M139 24Q134 19 126 21.5"/>
+        <path stroke="#2A1E2E" stroke-width="12" d="M130 20.5 120 23.5"/>
+        <path stroke="#8A5A3C" stroke-width="5" d="M130 20.5 120 23.5"/>
+      </g>
+    </g>
+
+    <g id="pedal-near" transform="translate(98 85)">
+      <path stroke="#2A1E2E" stroke-width="9" d="M0 0 8 17"/>
+      <path stroke="#D9DCE8" stroke-width="3" d="M0 0 8 17"/>
+      <circle r="9.5" fill="#F7B733" stroke="#2A1E2E" stroke-width="4"/>
+      <circle r="3" fill="#2A1E2E"/>
+      <path stroke="#2A1E2E" stroke-width="8.5" d="M3 18H14"/>
+      <path stroke="#D9DCE8" stroke-width="2.6" d="M3.5 18H13.5"/>
+    </g>
+  </g>
+</svg>

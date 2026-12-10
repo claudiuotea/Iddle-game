@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { tick } from "./production";
 import { PRESTIGE_RULES, SAVE_VERSION, createInitialState, currentEra, findLineDef, rebaseGameTime, shiftGameTime } from "./state";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 /** Dotted paths of a state, descending into objects until a path classified in PRESTIGE_RULES. */
 function statePaths(value: unknown, prefix = ""): string[] {

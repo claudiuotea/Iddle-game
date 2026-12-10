@@ -5,6 +5,8 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CONTENT as LIVE } from "./content";
+import { CONTENT as FIXTURE } from "./content/fixture";
 
 const SRC = join(import.meta.dirname, ".");
 const HEADLESS_DIRS = ["core", "content", "sim"];
@@ -21,11 +23,32 @@ const FORBIDDEN: { pattern: RegExp; reason: string; onlyIn?: string[] }[] = [
   { pattern: /\b(window|document|localStorage)\./, reason: "uses browser APIs" },
 ];
 
-/** Balance numbers of GDD §4.2 that must only appear in src/content (docs/milestones/M1.md AC 20). */
-const BALANCE_NUMBERS = /(?<![\w.])(1\.08|1\.12|1\.13|0\.05|1500|1_500)(?![\w.])/;
+/**
+ * Numbers core may use whatever the content says: whole numbers up to 10, and units (time, rounding).
+ * Everything else that appears in the era, deposit, offline or tap content belongs in src/content only.
+ */
+const SMALL_WHOLE_NUMBER = 10;
+const UNIT_CONSTANTS = new Set([24, 100, 1000, 3600]);
 
-/** Deposit and offline numbers of M2 (cap hours, cap prices, time thresholds) that must only appear in src/content (M2.md AC 19). */
-const DEPOSIT_NUMBERS = /(?<![\w.])(60|1800|1_800|86400|86_400|2592000|2_592_000|2000|2_000|20000|20_000|100000|100_000|500000|500_000|2500000|2_500_000)(?![\w.])/;
+/** Every number inside a value (objects and arrays included). */
+function numbersIn(value: unknown): number[] {
+  if (typeof value === "number") return [value];
+  if (typeof value === "object" && value !== null) return Object.values(value).flatMap(numbersIn);
+  return [];
+}
+
+/** Balance numbers of the live content and of the test fixture. */
+const BALANCE_NUMBERS = new Set(
+  [LIVE, FIXTURE]
+    .flatMap((c) => numbersIn([c.eras, c.deposit, c.offline, c.taps]))
+    .filter((n) => !(Number.isInteger(n) && n <= SMALL_WHOLE_NUMBER) && !UNIT_CONSTANTS.has(n)),
+);
+
+/** The balance numbers a piece of code contains as literals (1500, 1_500 and 1.5e3 are the same number). */
+function balanceNumbersIn(code: string): number[] {
+  const literals = code.match(/(?<![\w.$])(?:\d[\d_]*)?\.?\d[\d_]*(?:e[+-]?\d+)?(?![\w$])/gi) ?? [];
+  return literals.map((l) => Number(l.replaceAll("_", ""))).filter((n) => BALANCE_NUMBERS.has(n));
+}
 
 function stripComments(code: string): string {
   return code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
@@ -63,16 +86,35 @@ describe("architecture", () => {
     expect(problems).toEqual([join("game", "clock.ts")]);
   });
 
-  it("keeps the Garage balance numbers out of src/core", () => {
+  it("keeps the balance numbers of the content out of src/core", () => {
     const problems = listTsFiles(join(SRC, "core"))
-      .filter((file) => BALANCE_NUMBERS.test(stripComments(readFileSync(file, "utf8"))))
+      .map((file) => ({ file: relative(SRC, file), numbers: balanceNumbersIn(stripComments(readFileSync(file, "utf8"))) }))
+      .filter((p) => p.numbers.length > 0);
+    expect(problems).toEqual([]);
+  });
+
+  it("never uses the simulator's averaged play in the game", () => {
+    const problems = [...listTsFiles(join(SRC, "game")), join(SRC, "main.ts")]
+      .filter((file) => /\btickWithPlay\b|\bSteadyPlay\b/.test(stripComments(readFileSync(file, "utf8"))))
       .map((file) => relative(SRC, file));
     expect(problems).toEqual([]);
   });
 
-  it("keeps the deposit and offline numbers out of src/core", () => {
-    const problems = listTsFiles(join(SRC, "core"))
-      .filter((file) => DEPOSIT_NUMBERS.test(stripComments(readFileSync(file, "utf8"))))
+  it("imports the live content into the simulator only in run.ts (everything else gets it passed in)", () => {
+    const problems = listTsFiles(join(SRC, "sim"))
+      .filter((file) => /^import(?! type)[^;]*\bCONTENT\b[^;]*from/m.test(stripComments(readFileSync(file, "utf8"))))
+      .map((file) => relative(SRC, file));
+    expect(problems).toEqual([join("sim", "run.ts")]);
+  });
+
+  it("finds balance numbers however they are written", () => {
+    expect(balanceNumbersIn("x * 1.08 + 1_500 + 86400 + 2.5e6 + .05")).toEqual([1.08, 1500, 86400, 2_500_000, 0.05]);
+    expect(balanceNumbersIn("a1500 + 1000 * 3600 + 15000.5 + 10")).toEqual([]);
+  });
+
+  it("uses the test fixture only in tests", () => {
+    const problems = listTsFiles(SRC)
+      .filter((file) => /["'][^"']*\/fixture["']/.test(stripComments(readFileSync(file, "utf8"))))
       .map((file) => relative(SRC, file));
     expect(problems).toEqual([]);
   });

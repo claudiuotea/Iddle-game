@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine } from "./actions";
 import { tick } from "./production";
 import { SaveWriteError, parseSave, serializeSave } from "./save";
 import { SAVE_VERSION, createInitialState, type GameState } from "./state";
 import { ok } from "./testing";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 function playedState(): GameState {
   let s: GameState = { ...createInitialState(1234), coins: 50_000 };

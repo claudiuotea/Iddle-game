@@ -1,10 +1,14 @@
 # Status and next steps
 
-Last updated: 2026-12-10 (end of M2). Updated at the end of every milestone.
+Last updated: 2026-12-10 (end of M3). Updated at the end of every milestone.
 
 ## Resume here
-M2 is finished and merged into `main`. Next: the `architect` and `balance-designer` plan M3 in `docs/milestones/M3.md`,
-starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves the plan before any code is written.
+M3 is finished and merged into `main`. Next: the M4 plan (`docs/milestones/M4.md`), starting from `docs/milestones/M3-review.md` §M4. Its three
+open decisions (leftover money on an era change, Blueprints from offline money, M4 as one or two milestones) go to the user first. The Android
+ad test is approved and also comes now. Old saves are far too rich for the new prices: Settings → Reset save.
+
+## Dependencies (checked 2026-12-10, start of M4)
+0 known vulnerabilities. Phaser 4.3.0 came out today: wait about two weeks, then look at it (and at the flicker). TypeScript 7: wait. `@types/node`: tiny, no need.
 
 ## Where we are
 - **Done:** M0 project setup. **M1, the Garage economy** (tapping, vehicle lines, mechanics, levels ×1/×10/Max,
@@ -13,9 +17,10 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 - **M2, offline earnings and the deposit** (time away, the "Welcome back" screen, deposit chip and cap upgrades, clock
   rules, analytics interface, another-tab banner), merged into `main` on 2026-12-10. Final review:
   `docs/milestones/M2-review.md`.
-- **Next: M3, simulator v1:** tune the Garage to about 20 minutes.
-- **Play it:** `npm run dev`, then open http://localhost:5173. The Garage pacing is still far too fast on purpose
-  (placeholder numbers, tuned in M3).
+- **M3, simulator v1 and the tuned Garage:** merged into `main` on 2026-12-10. The user played
+  a little and found it not too slow, and chose to merge before a full 20-minute playtest; the stretch after the Motorbike is untested by a person.
+  Final review: `docs/milestones/M3-review.md`.
+- **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
 - **Clock-rollback trick (must fix before real-player raids):** setting the device clock back more than 24 h,
@@ -25,18 +30,82 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
   for real-player raids is built** (the clock is behind `src/game/clock.ts`, so only that file changes).
   Test: `it.fails` in `src/core/offline.exploit.test.ts`.
 
-## Small UI follow-ups (from the M1 reviews)
+## Small UI follow-ups (from the M1 and M3 reviews)
+- **Flicker (fixed in M3):** whole layers vanished for single frames on NVIDIA with OpenGL; `antialiasGL: false` in `src/main.ts` stops it.
+  Check it on a real phone (Android test) and again when Phaser is updated.
+- **M4:** income on screen doesn't move when a line without a mechanic gets better (after unlocking Scooter), so the goal's waiting time
+  is too long as well. Needs a value from core.
+- **M4:** with all upgrades bought nothing pulls the player on until the goal button exists, and the deposit's green "+" invites buying the
+  next era's cap.
+- **M4 or M9:** level buttons can't be compared between lines; "+$X/s" on automated lines would help players who buy the cheapest thing.
+- **M10:** buying in the Shop after a return could feel bigger, if the playtest shows it matters.
 - **"Please update the game" screen (M10):** add an "Update" button once there is a store build.
 - Coin pops of automated lines float into the empty row above the cards, and the "SPEED ×2!" banner covers the milestone label (M7, with the Turbo meter row).
+
+## Large numbers (user decisions, 2026-12-10)
+- **M4:** after trillions, use letters: K, M, B, T, aa, ab, ac, … (replaces Qa, Qi, … Dc in `src/game/format.ts`).
+- **M4:** the game is mostly endless, and normal numbers stop at about 1e308 (then "infinity"). Measure in the 90-day simulation how
+  high money gets, also for the fastest players and repeated Galaxy runs. If it can get close, the `architect` brings the
+  options (a big-number format, or a design that slows the growth) to the user before the later eras are tuned.
+- **M10:** a setting "Scientific numbers" (1.4e15), off by default, used on every screen.
+
+## Art and sound (user decisions, 2026-12-10)
+- **Images:** we draw them ourselves as vector graphics (the `artist` agent, files in `art/`). No image generator or paid MCP for now;
+  Recraft's MCP is the first one to look at if our own drawings aren't good enough (account, cost and licence terms need the user's approval).
+- **Style:** a mix of samples A (chunky cartoon) and C (toy-like), because C is funnier and more appealing. **Suite D is approved** (`art/STYLE.md`,
+  `art/previews/`), with the sleeping cat. The color palette is left to us, to suit every player (so the motorbike is plum, because
+  yellow means coins). To do: a simpler bicycle at phone size. The full set (18 vehicles, 6
+  backgrounds, raiders, app icon, store picture) comes in M10.
+- **Sound (proposal, not decided yet):** free packs with clear commercial licences; the user picks from a short list.
+
+## Language and cheating (user decisions, 2026-12-10)
+- **English only.** No translations and no language system; layouts are made for English text.
+- **Honest players first.** The tap limit stays at 10 per second and nothing is added against auto-clickers while the game is single player.
+- **Before real-player raids** (backend milestone), the plan must cover: the server decides raids, rewards and purchases and uses its own
+  clock; it runs the same `src/core/` rules; it checks whether progress is possible in the time played; and what happens to progress made
+  offline before that, because local saves can be edited. Until then, keep all rules in `src/core/` (no screen or browser code).
+
+## Raids and introducing features (2026-12-10)
+- **User decision: features arrive step by step,** one at a time, so players learn by doing and always have something new. Raids are not in
+  the Garage; they unlock in the Workshop (era 2). The M4 and M5 plans include the full unlock order.
+- **User decision: loot is based on the raider's own income,** never on how rich the target is. Not on coins held (that would reward hoarding).
+- **Why it needs retuning in M5:** GDD §8.2 pays about 16 minutes of income for a Safe raid, close to a whole 20-minute Garage, and 10 energy
+  would give over 2 hours. Proposal to test in the simulator: different minutes per era, a highest payout per raid as a share of the era
+  goal, and temporary boosts don't count toward loot. The numbers go to the user with the M5 plan.
+
+## Tapping (user decision, 2026-12-10)
+- The whole card above its buttons taps that vehicle, so it's easy on small phones. One tap never moves all vehicles: choosing what to
+  speed up is part of the game, and mechanics would be worth less.
+- First playtest impression (short, not the full 20 minutes): not too slow.
+
+## Help for stuck players and the Turbo meter (2026-12-10, both for the M4 plan)
+- **User decision: visible help, the same rules for everyone,** never hidden changes to prices or income. First a hint on the goal strip after
+  about 3 minutes without a meaningful purchase ("Save up: 2 minutes to go!"), then a "rush order": a well-paid repair the player accepts with
+  a tap. It always pays less than waiting on purpose costs, with a pause between orders. Numbers are first guesses to test.
+- The simulator gets a "never saves" player type (about 52 minutes for the M3 Garage, stalls of about 9 minutes) to check this help.
+- **User idea: the Turbo meter (GDD §10) comes earlier, in M4 instead of M7, if it isn't too much.** Our answer: yes, as the last part of
+  M4, so it can move out if M4 gets too big. Its boosts change the pace, so it should exist before the later eras are tuned.
+- **User decision: every era has something of its own,** so the Turbo meter doesn't share the Workshop with raids.
+  Proposed order (not decided, part of the M4 plan): Garage = basics and the deposit; Workshop = raids; Factory = Turbo meter;
+  Launch Pad = being raided, shields and revenge; Orbit = open, needs an idea; Galaxy = endless era changes. Login rewards start early
+  and belong to no era.
+- **Proposals for that plan (not decided):** first cards are
+  double income, a coin bag and a discount; energy and shield cards join in M5 and M6; the GDD's coin bag (5 minutes of income, 3 times
+  an hour) is probably too big for short eras; the discount is short, has a highest value and doesn't work on the era goal.
+
+## Legal research (2026-12-10)
+`docs/legal/legal-research.md`: summary, design options, publishing from Romania, rollout by country, checklist. Research, not legal advice. Its
+other recommendations are **not decided yet**; each is brought to the user before the milestone it affects.
+- **User decision: energy is never sold,** also not in bundles, the starter pack or the ad-free pass (GDD §7). It comes from time, play and ads.
 
 ## Next milestones
 | # | Milestone |
 |---|---|
-| M3 | Simulator v1: tune the Garage to about 20 minutes |
-| M4 | All 6 eras and prestige (Blueprints) |
+| Android ad test (after M3, approved 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer) |
+| M4 | All 6 eras and prestige (Blueprints), help for stuck players, then the Turbo meter as the last part |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log |
-| M7 | Turbo meter, daily login, missions |
+| M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | M8 | Ads and purchases (test mode first) |
 | M9 | Long-run balancing (90-day simulation) |
 | M10 | Art, sound, polish, Android build |
@@ -49,7 +118,7 @@ Run these in a terminal in the project folder.
 |---|---|
 | `npm run dev` | Starts the game. Open http://localhost:5173 in the browser, or `http://<this computer's IP>:5173` on your phone (same Wi-Fi). Stop it with Ctrl+C. |
 | `npm test` | Runs all automated tests |
-| `npm run sim` | Runs the balance simulator and prints pacing (first mechanic, coins at 20 min, …), deposit returns and analytics counts |
+| `npm run sim` | Runs the balance simulator: 1,000 players of each type against the pacing targets (options in `README.md`) |
 | `npm run typecheck` | Checks the TypeScript code for type errors |
 | `npm run build` | Builds the game for release into `dist/` |
 | `git log --oneline` | Shows the saved steps (commits) |
@@ -69,5 +138,5 @@ Testing tips: in the game, **Settings → Reset save** starts over (from M1). In
   `.claude/agents/` files. They are proposals only until then.
 
 ## The team (`.claude/agents/`)
-architect, implementer, qa-tester, ui-designer, balance-designer, exploit-hunter, monetization, marketing-launch.
+architect, implementer, qa-tester, ui-designer, artist, balance-designer, exploit-hunter, monetization, marketing-launch.
 All of them run on Opus 5.5 at medium effort. How they work together: `CLAUDE.md`.

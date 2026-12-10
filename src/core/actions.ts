@@ -2,9 +2,9 @@
  * Player actions. Each returns a new state or a failure reason, and never changes its input.
  */
 import { CONTENT, type Content, type LineId, type ShopItemDef, type ShopItemId } from "../content";
-import { tapPower } from "./modifiers";
-import { PROGRESS_EPSILON, addEarnings, lineStats, splitProgress } from "./production";
+import { PROGRESS_EPSILON, addEarnings, lineStats, splitProgress, tapProgress } from "./production";
 import type { GameEvent } from "./events";
+import { roundPrice } from "./price";
 import { currentEra, findLineDef, type GameState, type LineState } from "./state";
 
 export type ActionFailure =
@@ -49,7 +49,7 @@ export function tapLine(state: GameState, lineId: LineId, content: Content = CON
   if (!findLineDef(state, lineId, content) || !line) return fail("unknownId");
   if (line.level < 1) return fail("locked");
 
-  const { maxPerSecond, windowSeconds, progressPerTap } = content.taps;
+  const { maxPerSecond, windowSeconds } = content.taps;
   const now = state.elapsedSeconds;
   const recent = state.recentTapTimes.filter((t) => t > now - windowSeconds);
   if (recent.length >= maxPerSecond) return fail("rateLimited");
@@ -66,7 +66,7 @@ export function tapLine(state: GameState, lineId: LineId, content: Content = CON
     return { ok: true, state: withLine(next, lineId, { ...line, repairing: true, progress: 0 }), events: [tapped] };
   }
 
-  const total = line.progress + progressPerTap * tapPower(state, content);
+  const total = line.progress + tapProgress(state, content);
   if (total < 1 - PROGRESS_EPSILON) return { ok: true, state: withLine(next, lineId, { ...line, progress: total }), events: [tapped] };
 
   const { payPerRepair } = lineStats(state, lineId, content);
@@ -94,25 +94,32 @@ export function nextLockedLineId(state: GameState, content: Content = CONTENT): 
   return def ? def.id : null;
 }
 
-export function unlockLine(state: GameState, lineId: LineId, content: Content = CONTENT): ActionResult {
+/** Price of unlocking a line (Infinity for an unknown line). */
+export function unlockCost(state: GameState, lineId: LineId, content: Content = CONTENT): number {
   const def = findLineDef(state, lineId, content);
+  return def ? roundPrice(def.unlockCost) : Number.POSITIVE_INFINITY;
+}
+
+export function unlockLine(state: GameState, lineId: LineId, content: Content = CONTENT): ActionResult {
   const line = state.lines[lineId];
-  if (!def || !line) return fail("unknownId");
+  if (!findLineDef(state, lineId, content) || !line) return fail("unknownId");
   if (line.level >= 1) return fail("alreadyOwned");
   if (nextLockedLineId(state, content) !== lineId) return fail("notNextLine");
-  const unpaid = cannotPay(state, def.unlockCost);
+  const cost = unlockCost(state, lineId, content);
+  const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, level: 1, hasMechanic: false, repairing: false, progress: 0 });
   return {
     ok: true,
-    state: { ...next, coins: state.coins - def.unlockCost },
-    events: [{ type: "lineUnlocked", lineId, cost: def.unlockCost }],
+    state: { ...next, coins: state.coins - cost },
+    events: [{ type: "lineUnlocked", lineId, cost }],
   };
 }
 
 /**
  * Price of `count` level-ups starting from the line's current level. The upgrade from level L
- * costs levelCostBase × levelCostGrowth^(L-1), so several levels are a geometric sum.
+ * costs levelCostBase × levelCostGrowth^(L-1), so several levels are a geometric sum. The total is
+ * rounded once, as the button shows it, not per level.
  */
 export function levelCost(state: GameState, lineId: LineId, count: number, content: Content = CONTENT): number {
   const def = findLineDef(state, lineId, content);
@@ -120,7 +127,7 @@ export function levelCost(state: GameState, lineId: LineId, count: number, conte
   if (!def) return Number.POSITIVE_INFINITY;
   const first = def.levelCostBase * def.levelCostGrowth ** (Math.max(level, 1) - 1);
   const g = def.levelCostGrowth;
-  return g === 1 ? first * count : (first * (g ** count - 1)) / (g - 1);
+  return roundPrice(g === 1 ? first * count : (first * (g ** count - 1)) / (g - 1));
 }
 
 /** How many levels the current coins can buy at once (0 if not even one, or the line is locked). */
@@ -129,10 +136,10 @@ export function maxAffordableLevels(state: GameState, lineId: LineId, content: C
   const level = state.lines[lineId]?.level ?? 0;
   if (!def || level < 1) return 0;
   const first = def.levelCostBase * def.levelCostGrowth ** (level - 1);
-  if (!Number.isFinite(state.coins) || !(state.coins >= first)) return 0;
+  if (!Number.isFinite(state.coins) || state.coins < levelCost(state, lineId, 1, content)) return 0;
   const g = def.levelCostGrowth;
   let n = g === 1 ? Math.floor(state.coins / first) : Math.floor(Math.log(1 + (state.coins * (g - 1)) / first) / Math.log(g));
-  // The logarithm can be off by one in floating point; settle on the exact answer with levelCost.
+  // The logarithm ignores price rounding (and can be off in floating point); settle with levelCost.
   n = Math.max(n, 1);
   while (levelCost(state, lineId, n + 1, content) <= state.coins) n++;
   while (n > 0 && levelCost(state, lineId, n, content) > state.coins) n--;
@@ -157,22 +164,34 @@ export function buyLevels(state: GameState, lineId: LineId, count: number, conte
   };
 }
 
+/** Price of a line's mechanic (Infinity for an unknown line). */
+export function mechanicCost(state: GameState, lineId: LineId, content: Content = CONTENT): number {
+  const def = findLineDef(state, lineId, content);
+  return def ? roundPrice(def.mechanicCost) : Number.POSITIVE_INFINITY;
+}
+
+/** Whether the line is unlocked and has the level a mechanic needs (true also once hired). */
+export function mechanicLevelReached(state: GameState, lineId: LineId, content: Content = CONTENT): boolean {
+  const level = state.lines[lineId]?.level ?? 0;
+  return level >= 1 && level >= content.lines.mechanicLevel;
+}
+
 /** Hires the line's mechanic: from then on it repairs on its own. Starts the line if it was idle. */
 export function hireMechanic(state: GameState, lineId: LineId, content: Content = CONTENT): ActionResult {
-  const def = findLineDef(state, lineId, content);
   const line = state.lines[lineId];
-  if (!def || !line) return fail("unknownId");
+  if (!findLineDef(state, lineId, content) || !line) return fail("unknownId");
   if (line.level < 1) return fail("locked");
   if (line.hasMechanic) return fail("alreadyOwned");
-  if (line.level < content.lines.mechanicLevel) return fail("levelTooLow");
-  const unpaid = cannotPay(state, def.mechanicCost);
+  if (!mechanicLevelReached(state, lineId, content)) return fail("levelTooLow");
+  const cost = mechanicCost(state, lineId, content);
+  const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, hasMechanic: true, repairing: true });
   const mechanicsOwned = Object.values(next.lines).filter((l) => l.hasMechanic).length;
   return {
     ok: true,
-    state: { ...next, coins: state.coins - def.mechanicCost },
-    events: [{ type: "mechanicHired", lineId, cost: def.mechanicCost, mechanicsOwned }],
+    state: { ...next, coins: state.coins - cost },
+    events: [{ type: "mechanicHired", lineId, cost, mechanicsOwned }],
   };
 }
 
@@ -188,16 +207,30 @@ export function shopItemLineLocked(state: GameState, item: ShopItemDef): boolean
   return target !== "all" && (state.lines[target]?.level ?? 0) < 1;
 }
 
+/** Price of a Shop item (Infinity for an unknown item). */
+export function shopItemCost(state: GameState, itemId: ShopItemId, content: Content = CONTENT): number {
+  const item = findShopItem(state, itemId, content);
+  return item ? roundPrice(item.cost) : Number.POSITIVE_INFINITY;
+}
+
 export function buyShopItem(state: GameState, itemId: ShopItemId, content: Content = CONTENT): ActionResult {
   const item = findShopItem(state, itemId, content);
   if (!item) return fail("unknownId");
   if (state.shopOwned.includes(itemId)) return fail("alreadyOwned");
   if (shopItemLineLocked(state, item)) return fail("lineLocked");
-  const unpaid = cannotPay(state, item.cost);
+  const cost = shopItemCost(state, itemId, content);
+  const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
   return {
     ok: true,
-    state: { ...state, coins: state.coins - item.cost, shopOwned: [...state.shopOwned, itemId] },
-    events: [{ type: "shopItemBought", itemId, cost: item.cost }],
+    state: { ...state, coins: state.coins - cost, shopOwned: [...state.shopOwned, itemId] },
+    events: [{ type: "shopItemBought", itemId, cost }],
   };
+}
+
+// ---------- Era goal ----------
+
+/** Price of the current era's goal, e.g. "Move to the Workshop" (bought from M4; the simulator plays until it is affordable). */
+export function eraGoalCost(state: Pick<GameState, "eraIndex">, content: Content = CONTENT): number {
+  return roundPrice(currentEra(state, content).goal.cost);
 }

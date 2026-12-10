@@ -65,6 +65,8 @@ export class GarageScene extends Phaser.Scene {
   private shop!: ShopSheet;
   private settings!: SettingsPanel;
   private toast!: Toast;
+  /** The last "Unlock X first" message shown from inside the Shop. */
+  private shopToast: string | null = null;
   private depositChip!: DepositChip;
   private depositSheet!: DepositSheet;
   private returnModal!: ReturnModal;
@@ -143,7 +145,7 @@ export class GarageScene extends Phaser.Scene {
       onBuy: (id) => this.onBuyShopItem(id),
       onLockedTap: (lineName) => {
         playSfx("sfx.nope", this.time.now);
-        this.toast.show(`Unlock ${lineName} first`);
+        this.showShopLockedToast(lineName);
       },
       onClose: (bought) => this.onShopClosed(bought),
     });
@@ -256,13 +258,13 @@ export class GarageScene extends Phaser.Scene {
     this.returnModal.show({
       amount: d.amount,
       awaySeconds: report.awaySeconds + (prev?.awaySeconds ?? 0),
-      notStoredSeconds: Math.max(0, report.awaySeconds - report.creditedSeconds) + (prev?.notStoredSeconds ?? 0),
+      notStoredSeconds: report.notStoredSeconds + (prev?.notStoredSeconds ?? 0),
       filledSeconds: d.filledSeconds,
       capSeconds: d.capSeconds,
       full: d.full,
       nextCapHours: d.nextCapHours,
       nextCapCost: d.nextCapCost,
-      byMechanics: Object.values(this.state.lines).some((l) => l.hasMechanic),
+      byMechanics: d.earnsAway,
     });
   }
 
@@ -381,7 +383,7 @@ export class GarageScene extends Phaser.Scene {
   private goalData(view: GarageView): GoalStripData {
     const g = view.goal;
     if (g.kind === "none") {
-      return { key: "none", label: "max out your lines", have: view.coins, price: null, etaSeconds: null, affordable: false, opensSheet: false };
+      return { key: "none", label: "All upgrades bought! Saving up…", have: view.coins, price: null, etaSeconds: null, affordable: false, opensSheet: false };
     }
     return {
       key: `${g.kind}:${g.id}`,
@@ -427,7 +429,8 @@ export class GarageScene extends Phaser.Scene {
       const before = prev.lines[i]!;
       const card = this.cards[i]!;
       if (before.nextMilestone !== null && line.level >= before.nextMilestone && before.status !== "locked") {
-        card.milestoneFeedback();
+        // Several milestones at once (×10, MAX) multiply: show the real speed-up.
+        card.milestoneFeedback(Math.round(before.repairSeconds / line.repairSeconds));
         playSfx("sfx.milestone", now);
       }
       if (before.status === "locked" && line.status !== "locked") card.unlockFeedback();
@@ -660,12 +663,20 @@ export class GarageScene extends Phaser.Scene {
       return;
     }
     playSfx("sfx.nope", this.time.now);
-    if (!result.ok && result.reason === "lineLocked" && item.lockedLineName) this.toast.show(`Unlock ${item.lockedLineName} first`);
+    if (!result.ok && result.reason === "lineLocked" && item.lockedLineName) this.showShopLockedToast(item.lockedLineName);
     else this.shop.nope(itemId);
+  }
+
+  private showShopLockedToast(lineName: string): void {
+    this.shopToast = `Unlock ${lineName} first`;
+    this.toast.show(this.shopToast);
   }
 
   /** After closing the Shop, the cards affected by new purchases flash (cause and effect). */
   private onShopClosed(bought: string[]): void {
+    // The message would cover the Unlock button it talks about.
+    if (this.shopToast !== null) this.toast.hide(this.shopToast);
+    this.shopToast = null;
     playSfx("sfx.sheetClose", this.time.now);
     const targets = new Set<string>();
     for (const id of bought) {

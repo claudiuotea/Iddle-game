@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 128" width="216" height="128">
+  <title>Bicycle</title>
+  <defs>
+    <linearGradient id="c-bike-tyre" gradientUnits="userSpaceOnUse" x1="-20" y1="-26" x2="16" y2="28"><stop offset="0" stop-color="#8A83A8"/><stop offset=".45" stop-color="#5A5377"/><stop offset="1" stop-color="#352F4C"/></linearGradient>
+    <linearGradient id="c-bike-rim" gradientUnits="userSpaceOnUse" x1="-12" y1="-16" x2="10" y2="18"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9BEDA"/></linearGradient>
+    <radialGradient id="c-bike-saddle" cx=".36" cy=".2" r=".85"><stop offset="0" stop-color="#C98A5E"/><stop offset=".5" stop-color="#95593A"/><stop offset="1" stop-color="#5E3322"/></radialGradient>
+    <linearGradient id="c-bike-basket" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD897"/><stop offset=".5" stop-color="#EBA954"/><stop offset="1" stop-color="#B8742B"/></linearGradient>
+    <radialGradient id="c-bike-gold" cx=".35" cy=".28" r=".8"><stop offset="0" stop-color="#FFF0A8"/><stop offset=".45" stop-color="#FFC43A"/><stop offset="1" stop-color="#C87F12"/></radialGradient>
+    <radialGradient id="c-bike-steel" cx=".35" cy=".28" r=".8"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#8C91B4"/></radialGradient>
+    <radialGradient id="c-bike-shadow"><stop offset="0" stop-color="#3A2440" stop-opacity=".42"/><stop offset="1" stop-color="#3A2440" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g id="bicycle" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse id="shadow" cx="106" cy="116" rx="96" ry="7" fill="url(#c-bike-shadow)"/>
+
+    <g id="wheel-back" transform="translate(51 83)">
+      <g id="wheel-back-spin">
+        <path stroke="#A9AECB" stroke-width="3.6" d="M0-18V18M-15.6-9 15.6 9M15.6-9-15.6 9"/>
+      </g>
+      <circle r="26" stroke="#2C2742" stroke-width="14"/>
+      <circle r="26" stroke="url(#c-bike-tyre)" stroke-width="12"/>
+      <circle r="18.5" stroke="url(#c-bike-rim)" stroke-width="4.5"/>
+      <path stroke="#FFFFFF" stroke-opacity=".55" stroke-width="3.4" d="M-26.7-8A28 28 0 0 1-12-25.2"/>
+      <path stroke="#B9A6E8" stroke-opacity=".5" stroke-width="2" d="M29 9A30 30 0 0 1 12 27.5"/>
+    </g>
+    <g id="wheel-front" transform="translate(159 83)">
+      <g id="wheel-front-spin">
+        <path stroke="#A9AECB" stroke-width="3.6" d="M0-18V18M-15.6-9 15.6 9M15.6-9-15.6 9"/>
+      </g>
+      <circle r="26" stroke="#2C2742" stroke-width="14"/>
+      <circle r="26" stroke="url(#c-bike-tyre)" stroke-width="12"/>
+      <circle r="18.5" stroke="url(#c-bike-rim)" stroke-width="4.5"/>
+      <path stroke="#FFFFFF" stroke-opacity=".55" stroke-width="3.4" d="M-26.7-8A28 28 0 0 1-12-25.2"/>
+      <path stroke="#B9A6E8" stroke-opacity=".5" stroke-width="2" d="M29 9A30 30 0 0 1 12 27.5"/>
+    </g>
+
+    <g id="body">
+      <g id="pedal-far" transform="translate(99 85)">
+        <path stroke="#6E7296" stroke-width="5.5" d="M0 0-13-13M-20-13H-10"/>
+      </g>
+      <g id="frame">
+        <g id="frame-back">
+          <path stroke="#7E1F22" stroke-width="10.5" d="M51 83Q62 60 83 50M51 83H99"/>
+          <path stroke="#C63A33" stroke-width="8.5" d="M51 83Q62 60 83 50M51 83H99"/>
+          <path stroke="#EE7A66" stroke-width="2.6" d="M52 78Q62 59 80 49.5M56 81H88"/>
+        </g>
+        <g id="frame-front">
+          <path stroke="#8E2226" stroke-width="13.5" d="M99 85 83 46M86 51Q116 58 145 45M99 85Q130 80 148 56M142 35 149 56Q152 70 159 83"/>
+          <path stroke="#D93B33" stroke-width="11.5" d="M99 85 83 46M86 51Q116 58 145 45M99 85Q130 80 148 56M142 35 149 56Q152 70 159 83"/>
+          <path stroke="#F4604C" stroke-width="7.5" d="M98.5 84 82.5 45M85.5 49.8Q115.5 56.8 144.5 43.8M98.5 83.8Q129 78.8 147 55M141.2 35 148.2 56Q151 70 158 82"/>
+          <path stroke="#FFC3B0" stroke-width="2.4" d="M93 49.8Q117 54 137 45M110 79.8Q128 74.5 140 62M148.5 63Q150 69 153.5 75.5"/>
+        </g>
+        <g id="plaster" transform="rotate(4 113 54)">
+          <rect x="104" y="48" width="17" height="11" rx="5" fill="#E3BE93"/>
+          <rect x="104" y="48" width="17" height="9" rx="4.5" fill="#FBE3C2"/>
+        </g>
+      </g>
+      <circle cx="51" cy="83" r="7.4" fill="url(#c-bike-steel)" stroke="#666A90" stroke-width="1.5"/>
+      <circle cx="159" cy="83" r="7.4" fill="url(#c-bike-steel)" stroke="#666A90" stroke-width="1.5"/>
+
+      <g id="saddle">
+        <path stroke="#8C91B4" stroke-width="6" d="M81 42 79 33"/>
+        <path stroke="#E8EAF6" stroke-width="2" d="M79.5 42 78 35"/>
+        <path fill="url(#c-bike-saddle)" stroke="#4E2A1D" stroke-width="1.5" d="M57 26C57 18 62 15.5 69 16.5 79 18.5 87 19.5 96 19 102 18.8 105 22 103.5 26.5 101.5 31 94 30 89 32.5 84 36 80 39 72 39 62 39 57 35 57 26Z"/>
+        <path stroke="#FFFFFF" stroke-opacity=".6" stroke-width="3.2" d="M65 21.5Q74 23.5 82 24"/>
+      </g>
+
+      <g id="basket">
+        <path stroke="#7B80A4" stroke-width="6" d="M149 45H166"/>
+        <path stroke="#E8EAF6" stroke-width="2.2" d="M149 44H164"/>
+        <path fill="url(#c-bike-basket)" stroke="#94581D" stroke-width="1.5" d="M156 25H192L187 44Q186 51 179 51H169Q162 51 161 44Z"/>
+        <path stroke="#A5652A" stroke-width="3.6" d="M168 34.5 169 43.5M174.5 34.5V43.5M181 34.5 180 43.5"/>
+        <rect x="151" y="20" width="46" height="9.5" rx="4.75" fill="url(#c-bike-basket)" stroke="#94581D" stroke-width="1.5"/>
+        <path stroke="#FFFFFF" stroke-opacity=".7" stroke-width="2.6" d="M157 23.5H178"/>
+      </g>
+
+      <g id="handlebar">
+        <path stroke="#7B80A4" stroke-width="7" d="M142.5 35 139 21Q134 17 127 20"/>
+        <path stroke="#E8EAF6" stroke-width="2.6" d="M141 33 138 21.5Q134 17.5 128 19"/>
+        <path stroke="#4E2A1D" stroke-width="11.5" d="M130 19.5 121 22"/>
+        <path stroke="#95593A" stroke-width="9" d="M130 19.5 121 22"/>
+        <path stroke="#E2AC82" stroke-width="2.4" d="M128.5 17.5 121 19.7"/>
+      </g>
+    </g>
+
+    <g id="pedal-near" transform="translate(99 85)">
+      <circle r="11" fill="url(#c-bike-gold)" stroke="#9B5E0C" stroke-width="1.5"/>
+      <path stroke="#7B80A4" stroke-width="6.5" d="M0 0 8 17"/>
+      <path stroke="#E8EAF6" stroke-width="2.4" d="M-.5 0 7 16"/>
+      <path stroke="#352F4C" stroke-width="8" d="M4 18H14"/>
+      <path stroke="#8A83A8" stroke-width="2.4" d="M4 16.5H13"/>
+      <circle r="4" fill="url(#c-bike-steel)"/>
+    </g>
+  </g>
+</svg>

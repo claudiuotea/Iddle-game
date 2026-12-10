@@ -14,7 +14,7 @@ const LABEL_MAX_W = 360;
 const BAR = { x: TEXT_X, y: 224, w: 368, h: 20 };
 
 export interface GoalStripData {
-  /** "Unlock Motorbike", "Buy Tap Gloves", or a message when there is no goal. Shown as "Next: …" or "…!". */
+  /** "Unlock Motorbike", "Buy Tap Gloves", shown as "Next: …" or "…!". Without a price: a message, shown as it is. */
   label: string;
   /** Unique id of the goal, to animate when it changes. */
   key: string;
@@ -103,7 +103,7 @@ export class GoalStrip {
     }
     this.lastBeat = beat;
 
-    this.label.setText(affordable ? `${data.label}!` : `Next: ${data.label}`);
+    this.label.setText(data.price === null ? data.label : affordable ? `${data.label}!` : `Next: ${data.label}`);
     styleText(this.label, CSS.white, affordable ? FONT.body.stroke + 4 : 0);
     // Scale down to fit the max width (Text.width is the unscaled width).
     this.label.setScale(Math.min(1, LABEL_MAX_W / this.label.width) * this.pulse.s);

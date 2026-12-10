@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { buyDepositCap, collectDeposit, depositCapSeconds } from "./deposit";
 import { createInitialState, type GameState } from "./state";
 import { deepFreeze, ok } from "./testing";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const withDeposit = (amount: number, filledSeconds = 7200, capLevel = 0, coins = 0): GameState => ({
   ...createInitialState(1),

@@ -5,6 +5,7 @@
 import { CONTENT, type Content } from "../content";
 import { cannotPay, fail, type ActionResult } from "./actions";
 import { addEarnings } from "./production";
+import { roundPrice } from "./price";
 import type { GameState } from "./state";
 
 /** Most production seconds the deposit holds at its current cap level. */
@@ -29,16 +30,28 @@ export function collectDeposit(state: GameState, _content: Content = CONTENT): A
   return { ok: true, state: next, events: [{ type: "depositCollected", amount }] };
 }
 
+/** The cap level that can be bought next, or null at the top level. */
+export function nextDepositCapLevel(state: Pick<GameState, "deposit">, content: Content = CONTENT): number | null {
+  const next = state.deposit.capLevel + 1;
+  return next < content.deposit.capLevels.length ? next : null;
+}
+
+/** Price of a deposit cap level (Infinity for a level that doesn't exist). The same in every era until M4. */
+export function depositCapCost(_state: GameState, level: number, content: Content = CONTENT): number {
+  const def = content.deposit.capLevels[level];
+  return def ? roundPrice(def.cost) : Number.POSITIVE_INFINITY;
+}
+
 /** Buys the next deposit cap level. Fails with "maxLevel" at the top, "notEnoughCoins" without the coins. */
 export function buyDepositCap(state: GameState, content: Content = CONTENT): ActionResult {
-  const capLevel = state.deposit.capLevel + 1;
-  const def = content.deposit.capLevels[capLevel];
-  if (!def) return fail("maxLevel");
-  const unpaid = cannotPay(state, def.cost);
+  const capLevel = nextDepositCapLevel(state, content);
+  if (capLevel === null) return fail("maxLevel");
+  const cost = depositCapCost(state, capLevel, content);
+  const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
   return {
     ok: true,
-    state: { ...state, coins: state.coins - def.cost, deposit: { ...state.deposit, capLevel } },
-    events: [{ type: "depositCapUpgraded", capLevel, hours: def.hours, cost: def.cost }],
+    state: { ...state, coins: state.coins - cost, deposit: { ...state.deposit, capLevel } },
+    events: [{ type: "depositCapUpgraded", capLevel, hours: capLevelDef(capLevel, content).hours, cost }],
   };
 }

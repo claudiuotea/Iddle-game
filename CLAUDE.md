@@ -8,6 +8,7 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 - `qa-tester`: independent checks against the acceptance criteria, extra `*.qa.test.ts` tests, plays the game in Chrome.
 - `balance-designer`: numbers in `src/content/`, simulator in `src/sim/`, keeps `docs/GDD.md` current.
 - `ui-designer`: screens, style guide and game feel in `docs/ui/`, reviews the game in Chrome.
+- `artist`: draws the game's art as SVG in `art/`; the `ui-designer` reviews it. Never edits `src/`.
 - `exploit-hunter`: tries to cheat and break the game (saves, clock, taps, economy; later raids, ads, purchases); adds `*.exploit.test.ts`.
 - `monetization`: researches and proposes in-game ads, offers and events in `docs/monetization/`; never edits code, content or UI files.
 - `marketing-launch`: after the game is done, plans launch, store page, channels, budgets and especially automation in `docs/marketing/`; proposes new automation agents. Nothing is posted, sent or paid without the user's approval each time.
@@ -47,6 +48,13 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   confirm a changed file is served, e.g. `curl -s http://localhost:5173/<changed file> | grep -c <new code>`.
 
 ### Decisions recorded from the user
+- **The user takes the decisions.** Agents may run (research, plans, checks, approved work), but they and the main
+  session only recommend. Before each real decision (architecture, trade-offs, milestone plans, scope, game rules,
+  balance targets), the main session gives the user a short brief and waits for the answer:
+  what is happening now, the options with pros and cons, and a recommendation.
+  Agents report open decisions with their pros and cons; they don't settle them.
+  Routine steps need no question: committing, merging a finished and checked milestone into `main`, and starting
+  to plan the next one.
 - **Stay inside this folder:** the main session and all agents read and write only inside the project folder.
   Temporary files go in `.tmp/`, not in `/tmp` or a scratchpad. This comes on top of the Chrome privacy rule above.
 - **All project agents use Opus 5.5 at medium effort** (`model` and `effort` in each `.claude/agents/*.md` file).
@@ -55,6 +63,13 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   automation agents) is done earlier. See `docs/marketing/`, which notes what must be re-run before launch.
 - The GitHub repository should be **private** (it holds the agents). If the code ever goes public, move
   `.claude/` to a private submodule **before** the first public push.
+
+### Dependency updates
+- Versions stay pinned. At the start of every milestone (after launch: once a month), the main session runs `npm outdated` and
+  `npm audit` and gives the user a short list: what is new, pros and cons, update or wait. Once the Android build exists,
+  this includes the ad plugin, the ad networks' SDKs and Google Play's required Android version.
+- Take only stable releases that have been out for about two weeks, one at a time, with all tests and a test ad passing.
+  Security fixes and Google Play deadlines don't wait.
 
 ## Git
 - Commit locally at the end of each milestone and after meaningful fixes. No remote yet (GitHub comes later).

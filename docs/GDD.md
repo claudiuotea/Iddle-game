@@ -1,7 +1,7 @@
 # Garage to Galaxy — Game Design Document
 
 Status: v0.1, design agreed, before implementation.
-All numbers are **starting values**, to be tuned with the simulator (section 14) and playtests.
+Numbers are **starting values**, to be tuned with the simulator (section 14) and playtests. The Garage numbers (4.2, 4.3 and the 3 h deposit cap) were tuned in M3: see `docs/milestones/M3-balance.md`.
 
 ---
 
@@ -53,30 +53,38 @@ Six eras. Each has 3 vehicle lines (stored as data, so later eras can get 4–5 
 2. **Unlocked, manual.** Tap the vehicle to start a repair. When the repair finishes, you are paid.
 3. **Mechanic hired.** Available once the line reaches **level 5**. Repairs then run automatically, including offline.
 4. **Level.** Can be bought repeatedly. Each level adds income. At levels **10, 25, 50, 100, 200** the repair speed doubles.
-5. **Tapping an automated vehicle** moves its current repair forward (e.g. each tap = 5% of the repair time).
+5. **Tapping an automated vehicle** moves its current repair forward (each tap = 8% of the repair, 16% with Tap Gloves).
 
-### 4.2 Starting numbers (Garage)
+### 4.2 Garage numbers (tuned in M3)
 
 | Line | Unlock cost | Repair time | Pay per repair at level 1 | Level cost growth | Mechanic cost |
 |---|---|---|---|---|---|
-| Bicycle | free | 1.5 s | $2 | ×1.08 per level, base $5 | $50 |
-| Scooter | $100 | 4 s | $40 | ×1.12, base $100 | $800 |
-| Motorbike | $1,500 | 10 s | $500 | ×1.13, base $1,500 | $10,000 |
+| Bicycle | free | 1.5 s | $1 | ×1.28 per level, base $5 | $50 |
+| Scooter | $300 | 4 s | $10 | ×1.17, base $200 | $2,000 |
+| Motorbike | $3,500 | 10 s | $100 | ×1.14, base $2,500 | $10,000 |
 
 - Level cost: the upgrade from level L to L+1 costs `base × growth^(L-1)`, so the first upgrade costs exactly the base
 - Pay per repair: `pay = basePay × level × milestoneMultipliers × shopMultipliers × prestigeBonus`
 - **Prices are charged exactly as shown (decided 2026-12-10, implemented in M3):** every price is rounded up the same way the screen shows it: whole dollars under $1,000, 3 significant digits above (e.g. $12,345 is charged as $12,400). What the player sees is what they pay. Measured effect on the Garage: +0.13–0.16% total cost (about 2 seconds over a 20-minute era); a few early Bicycle upgrades cost up to 11% more (under half a second each). This replaces M1's "show rounded up, charge exact" (M1 acceptance criterion 6: $5.40 becomes $6).
 - Later eras: the same structure with all money values scaled by an era factor (start at ×500 per era; tune).
-- Era goal "Move to the Workshop": $250,000 (tune so the first era change takes **about 20 minutes**).
+- Era goal "Move to the Workshop": **$15,000,000**. A simulated active player can afford it after about 18-19 minutes in one sitting (guideline: 15–30).
 
 ### 4.3 Shop (one-time upgrades)
 
-A list of one-time multipliers in each era, sorted by price, e.g.:
+A list of one-time multipliers in each era, sorted by price. The Garage (tuned in M3):
 
-- "Pro Wrench": Bicycle pay ×2
-- "Fast Pump": Scooter speed ×2
-- "Garage Lights": all lines ×3
-- "Tap Gloves": tap power ×2
+| Item | Effect | Price |
+|---|---|---|
+| Pro Wrench | Bicycle pay ×2 | $1,000 |
+| Tap Gloves | Tap power ×2 | $2,000 |
+| Chain Oil | Bicycle speed ×2 | $12,000 |
+| Fast Pump | Scooter speed ×2 | $15,000 |
+| Scooter Decals | Scooter pay ×2 | $30,000 |
+| Garage Lights | All lines pay ×3 | $100,000 |
+| Moto Toolkit | Motorbike pay ×2 | $200,000 |
+| Impact Driver | Motorbike speed ×2 | $1,000,000 |
+| Air Compressor | All lines speed ×2 | $1,500,000 |
+| Neon Sign | All lines pay ×2 | $6,000,000 |
 
 About 8–12 items per era. Its job is to give the player a goal between line unlocks.
 
@@ -101,11 +109,11 @@ each with a test:
 4. **A stale second tab can't change era:** the another-tab guard stops it from saving.
 5. **Raids (M6) are applied on return, before any input,** so no raid can happen between collect and era change.
 
-Pacing targets:
+Pacing guidelines (they can be adapted, see section 14):
 
 | Era | Target time to finish |
 |---|---|
-| Garage | 15–25 min |
+| Garage | roughly 15–30 min of active play |
 | Workshop | 2–4 h |
 | Factory | about 1 day |
 | Launch Pad | about 3 days |
@@ -116,6 +124,8 @@ Pacing targets:
 
 - While you are away, automated lines earn into the **deposit**, not into your coins.
 - The deposit stops filling at its **time cap**: 2 h at the start, upgradable with coins to 3 h, 4 h, 5 h, 6 h and 8 h (maximum).
+- **Prices: one upgrade per era** (decided 2026-12-10). Final (M3): 3 h = **$500,000**, in the Garage. Placeholders above the Garage
+  goal until M4 sets them: 4 h $20,000,000 (Workshop), 5 h $100,000,000 (Factory), 6 h $500,000,000 (Launch Pad), 8 h $2,500,000,000 (Orbit).
 - **The cap counts the fill time since the last Collect,** added up over several absences.
 - **What happens on return depends on the time away:**
   - Under 1 minute: the earnings go straight to coins.
@@ -130,9 +140,11 @@ Pacing targets:
 ## 7. Energy
 
 - **+1 energy every 20 minutes**, refilling up to **10**.
-- Rewards and purchases can take energy above 10 (overflow, up to 50). Automatic refill stops while you are above 10.
+- Rewards can take energy above 10 (overflow, up to 50). Automatic refill stops while you are above 10.
 - Costs: raid or revenge at Safe = 1, Bold = 2, Reckless = 3.
-- Other sources: rewarded ad (+3, limited per day), Turbo cards, daily login, missions, bundles.
+- Other sources: rewarded ad (+3, limited per day), Turbo cards, daily login, missions.
+- **Energy is never sold** (user decision, 2026-12-10): not alone, not in a bundle or the starter pack, and not through the ad-free pass.
+  Raids have random rewards, so paid energy would be close to a paid loot box (`docs/legal/legal-research.md` §2.1).
 
 ## 8. Raids (attacking)
 
@@ -155,7 +167,7 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
 
 - **Alarm:** the raid ends right away and **all loot from this raid is lost**. You only lose the energy, as agreed.
 - Coins per energy are roughly equal on purpose. Higher risk means bigger swings and a shield chance, not a better average.
-- The odds are always shown. This matters for app store and loot-box rules, because energy can be bought.
+- The odds are always shown, so players know what they risk. Energy can't be bought (§7).
 
 ### 8.3 Revenge
 
@@ -200,6 +212,7 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
   - rare: 1 shield
 - **"Watch ad: take all 3."**
 - The meter can be filled at most **3 times per hour**.
+- Planned for the last part of M4 (was M7), with a **discount** card added (user idea, 2026-12-10). Cards and numbers are settled in the M4 plan; see `docs/STATUS.md`.
 
 ## 11. Daily systems
 
@@ -222,10 +235,10 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
 
 ### 12.2 Purchases (in order of importance)
 
-1. **Starter pack:** offered for 48 h after the first era change. Energy, 2 shields, a permanent 2× income boost.
-2. **Ad-free pass:** a one-time payment. All ad rewards without watching ads.
+1. **Starter pack:** offered for 48 h after the first era change. 2 shields, a permanent 2× income boost.
+2. **Ad-free pass:** a one-time payment. All ad rewards without watching ads, except energy (§7).
 3. **Permanent income boosts:** ×2, ×3.
-4. **Energy and shield bundles.**
+4. **Shield bundles.**
 5. *Later:* VIP or season pass, limited-time events.
 
 ### 12.3 Rules
@@ -276,6 +289,7 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
 
    | Preset | Description |
    |---|---|
+   | *Active* | The reference for the Garage: plays the first visit until the era goal, about 2 taps per second on average, plans half of the purchases and buys the cheapest thing otherwise. Later 6 visits a day |
    | *Impulsive* | Many short visits, taps a lot, buys whatever it can afford, always Reckless, takes every revenge, changes era early, low patience |
    | *Slow and steady* | Few, longer visits, rarely taps, plans purchases, always Safe, often lets energy fill up, high patience |
    | *Optimizer* | Many visits, always buys the best value, changes era at the best moment, picks the best risk level, never makes mistakes |
@@ -286,6 +300,8 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
    | *Lapsing* | Starts active and visits less and less each week, to test whether coming back after a break still feels good |
 
    **Mixed population:** we also run a mix of presets (e.g. 40% Casual, 20% Idle, 15% Impulsive, 10% Slow and steady, 10% Ad watcher, 5% Payer). Raid targets and raiders are drawn from that mix, so for example an Impulsive player's raids land on Slow and steady players. This is how raid fairness between player types is checked.
+   **Until M8** (no ads or purchases in the simulator yet) the standard mix is 40% Casual, 20% Idle, 15% Impulsive, 10% Slow and steady, 10% Active, 5% Optimizer.
+
    **Raid parameters the simulator tests at many values (sweeps)**, so we can pick the best combination:
 
    | Parameter | Starting value | Range to test |
@@ -313,14 +329,24 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
    - how often shields run out, and how many free shields go unused
 4. **Targets to tune against:**
    - First mechanic within 2 minutes.
-   - First era change in 15–25 minutes.
+   - **Most important: always something to do and something to come back to** (user decision, 2026-12-10): no long stalls, and at least 90% of visits have a meaningful purchase. The deposit, raids, daily systems and events all serve this. Finish times, including section 5, are guidelines that can be adapted, never a reason to make the pacing worse.
+   - First era change after roughly 15–30 minutes of active play, in one or several visits.
+   - **Garage finish-time guidelines** (M3; at most 10% of each player type outside on either side; `src/sim/targets.ts`):
+
+     | Player type | Too fast: goal before | Too slow: goal after |
+     |---|---|---|
+     | Active | 15 min active | 30 min active |
+     | Optimizer | 10 min active | 25 min active |
+     | Casual, Impulsive | 8 min active | 48 h after installing |
+     | Slow and steady | 10 min active | 48 h after installing |
+     | Idle | the first visit | 4 days after installing |
    - The era times in section 5.
    - An average non-payer loses at most about 15% of offline earnings to raids.
    - The net raid balance is positive for a player who uses their energy, so raids are worth doing overall.
    - Raids make up roughly 10–25% of total income for active players: noticeable, but not more than idle income.
    - A casual player's shields run out less than about once every 3 days.
    - Payers are at most about 2–3× faster than non-payers.
-   - Every preset reaches the Workshop on day 1, and none is more than about 3× slower than the Optimizer overall. The game should work for every play style, not just the ideal one.
+   - Guideline: casual players reach the Workshop in about a day or so, once-a-day players in about 2–4 days. No preset is more than about 3× slower than the Optimizer overall. The game should work for every play style, not just the ideal one.
    - Impulsive players progress more slowly than planners, but never hit a wall. Slow and steady players, who are away longer and raided more, still stay within the 15% raid-loss limit.
 5. **Long-run engagement simulation (90 days of play):** see 14.1.
 6. **Playtests:** people test early versions to judge the feel, which the simulator can't measure.

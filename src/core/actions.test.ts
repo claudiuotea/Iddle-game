@@ -1,18 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import {
   buyLevels,
   buyShopItem,
   hireMechanic,
+  eraGoalCost,
   levelCost,
   maxAffordableLevels,
   nextLockedLineId,
   tapLine,
   unlockLine,
 } from "./actions";
+import { roundPrice } from "./price";
 import { lineStats, tick } from "./production";
+import { createRng } from "./rng";
 import { createInitialState, type GameState } from "./state";
 import { deepFreeze, ok, withLineFields } from "./testing";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const rich = (coins: number, s: GameState = createInitialState(1)): GameState => ({ ...s, coins });
 const level = (s: GameState, lineId: string, lv: number) => withLineFields(s, lineId, { level: lv });
@@ -42,31 +47,47 @@ describe("unlockLine", () => {
 });
 
 describe("level costs (AC 6)", () => {
-  it("cost base × growth^(L-1) for the upgrade from level L", () => {
+  it("cost base × growth^(L-1) for the upgrade from level L, rounded up as shown (M3 AC 3)", () => {
     const s = createInitialState(1);
-    expect(levelCost(s, "bicycle", 1)).toBeCloseTo(5, 12);
-    expect(levelCost(level(s, "bicycle", 2), "bicycle", 1)).toBeCloseTo(5.4, 12);
+    expect(levelCost(s, "bicycle", 1)).toBe(5);
+    expect(levelCost(level(s, "bicycle", 2), "bicycle", 1)).toBe(6);
     for (const L of [3, 7, 40, 150]) {
-      expect(levelCost(level(s, "bicycle", L), "bicycle", 1)).toBeCloseTo(5 * 1.08 ** (L - 1), 8);
+      expect(levelCost(level(s, "bicycle", L), "bicycle", 1)).toBe(roundPrice(5 * 1.08 ** (L - 1)));
     }
-    expect(levelCost(level(s, "scooter", 1), "scooter", 1)).toBeCloseTo(100, 12);
+    expect(levelCost(level(s, "scooter", 1), "scooter", 1)).toBe(100);
   });
 
-  it("price several levels as the sum of the single prices", () => {
+  it("price several levels as the exact sum, rounded once", () => {
     const s = level(createInitialState(1), "bicycle", 4);
     let sum = 0;
-    for (let i = 0; i < 10; i++) sum += levelCost(level(s, "bicycle", 4 + i), "bicycle", 1);
-    expect(Math.abs(levelCost(s, "bicycle", 10) - sum) / sum).toBeLessThan(1e-9);
+    for (let i = 0; i < 10; i++) sum += 5 * 1.08 ** (3 + i);
+    expect(levelCost(s, "bicycle", 10)).toBe(roundPrice(sum));
+    expect(levelCost(createInitialState(1), "bicycle", 10)).toBe(73);
   });
 
-  it("buyLevels(10) costs the same as ten single buys", () => {
+  it("charges exactly the rounded price (M3 AC 3)", () => {
+    const two = level(createInitialState(1), "bicycle", 2);
+    expect(buyLevels(rich(5.99, two), "bicycle", 1)).toEqual({ ok: false, reason: "notEnoughCoins" });
+    expect(ok(buyLevels(rich(6, two), "bicycle", 1)).coins).toBe(0);
+    expect(ok(buyLevels(rich(73), "bicycle", 10)).coins).toBe(0);
+  });
+
+  it("buyLevels(10) never costs more than 1% above ten single buys (M3 AC 6)", () => {
     const start = rich(1000);
     const once = ok(buyLevels(start, "bicycle", 10));
     let step = start;
     for (let i = 0; i < 10; i++) step = ok(buyLevels(step, "bicycle", 1));
     expect(once.lines.bicycle!.level).toBe(11);
     expect(step.lines.bicycle!.level).toBe(11);
-    expect(Math.abs(once.coins - step.coins)).toBeLessThan(1e-9 * 1000);
+    expect(1000 - once.coins).toBeLessThanOrEqual((1000 - step.coins) * 1.01);
+    for (const lineId of ["bicycle", "scooter", "motorbike"]) {
+      for (let L = 1; L < 400; L++) {
+        const at = (lv: number) => level(createInitialState(1), lineId, lv);
+        let singles = 0;
+        for (let i = 0; i < 10; i++) singles += levelCost(at(L + i), lineId, 1);
+        expect(levelCost(at(L), lineId, 10)).toBeLessThanOrEqual(singles * 1.01);
+      }
+    }
   });
 });
 
@@ -115,14 +136,26 @@ describe("buyLevels", () => {
 
 describe("maxAffordableLevels", () => {
   it("is the largest count that can be bought", () => {
-    for (const coins of [0, 4.99, 5, 10.39, 10.4, 77, 1234.5, 1e6, 1e12]) {
+    for (const coins of [0, 4.99, 5, 10.4, 10.99, 11, 77, 1234.5, 1e6, 1e12]) {
       const s = rich(coins);
       const n = maxAffordableLevels(s, "bicycle");
       if (n > 0) expect(levelCost(s, "bicycle", n)).toBeLessThanOrEqual(coins);
       expect(levelCost(s, "bicycle", n + 1)).toBeGreaterThan(coins);
     }
     expect(maxAffordableLevels(rich(5), "bicycle")).toBe(1);
-    expect(maxAffordableLevels(rich(10.4), "bicycle")).toBe(2);
+    expect(maxAffordableLevels(rich(10.99), "bicycle")).toBe(1);
+    expect(maxAffordableLevels(rich(11), "bicycle")).toBe(2);
+  });
+
+  it("n means n levels are affordable and n + 1 are not, for random coins and levels (M3 AC 5)", () => {
+    const rng = createRng(5);
+    for (let i = 0; i < 5000; i++) {
+      const lineId = ["bicycle", "scooter", "motorbike"][rng.int(0, 2)]!;
+      const s = level(rich(10 ** (rng.next() * 40)), lineId, rng.int(1, 600));
+      const n = maxAffordableLevels(s, lineId);
+      if (n > 0) expect(levelCost(s, lineId, n)).toBeLessThanOrEqual(s.coins);
+      expect(levelCost(s, lineId, n + 1)).toBeGreaterThan(s.coins);
+    }
   });
 
   it("is 0 for locked lines and with no money", () => {
@@ -220,6 +253,15 @@ describe("buyShopItem (AC 14)", () => {
     expect(lineStats(lights, "bicycle").payPerRepair).toBe(3 * before.b.payPerRepair);
     expect(lineStats(lights, "scooter").payPerRepair).toBe(3 * before.sc.payPerRepair);
     expect(lineStats(lights, "motorbike").payPerRepair).toBe(3 * before.m.payPerRepair);
+  });
+});
+
+describe("eraGoalCost", () => {
+  it("is the rounded price of the current era's goal", () => {
+    expect(eraGoalCost(createInitialState(1))).toBe(250_000);
+    const odd = structuredClone(CONTENT);
+    odd.eras[0]!.goal.cost = 123_456;
+    expect(eraGoalCost(createInitialState(1), odd)).toBe(124_000);
   });
 });
 

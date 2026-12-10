@@ -21,6 +21,8 @@ const NUDGE = { x: 128, y: 920, w: 464, h: 64 };
 const COUNT_START_MS = 250;
 const DETAILS_MS = 1050;
 const TICK_MS = 60;
+/** Shorter losses aren't mentioned: "4 s not stored" reads like a complaint about nothing. */
+const NOT_STORED_MIN_S = 60;
 const PULSE_EVERY_MS = 1200;
 /** The box's children are positioned relative to its center: screen x + OX, screen y + OY. */
 const OX = -W / 2;
@@ -134,7 +136,7 @@ export class ReturnModal {
     this.details = s.add.container(0, 0).setAlpha(0);
     if (data.full) {
       const note =
-        data.notStoredSeconds >= 1
+        data.notStoredSeconds >= NOT_STORED_MIN_S
           ? `Deposit full after ${formatHours(data.capSeconds)} · ${formatTimeMinutes(data.notStoredSeconds)} not stored`
           : `Deposit full after ${formatHours(data.capSeconds)}`;
       this.details.add(addText(s, W / 2 + ox, NOTE_Y + oy, note, FONT.small, CSS.white, true).setOrigin(0.5));

@@ -2,7 +2,7 @@
  * QA tests for milestone M1 (docs/milestones/M1.md §5 and §7), written independently of the
  * implementer's tests. Edge cases: exact coins, float rounding, huge values, long ticks, fuzzed saves.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONTENT, type Content } from "../content";
 import {
   buyLevels,
@@ -15,10 +15,13 @@ import {
   type ActionResult,
 } from "./actions";
 import { incomePerSecond, lineStats, tick } from "./production";
+import { roundPrice } from "./price";
 import { parseSave, serializeSave } from "./save";
 import { createInitialState, type GameState } from "./state";
 import { getGarageView, getGoal } from "./view";
 import { MemorySaveStorage, SaveSlot, loadGame } from "../game/storage";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 function ok(r: ActionResult): GameState {
   if (!r.ok) throw new Error(`action failed: ${r.reason}`);
@@ -192,22 +195,23 @@ describe("AC 5: tap rate limit", () => {
 });
 
 describe("AC 6-7: level costs and exact coins", () => {
-  it("AC6 single prices follow 5 x 1.08^(L-1), Scooter from level 1 is $100", () => {
+  it("AC6 single prices follow 5 x 1.08^(L-1) rounded up to the shown price (changed by M3), Scooter from level 1 is $100", () => {
     let s = createInitialState(1);
     for (const L of [1, 2, 3, 10, 50, 199]) {
       s = setLine(s, "bicycle", { level: L });
-      expect(levelCost(s, "bicycle", 1)).toBeCloseTo(singlePrice(5, 1.08, L), 9);
+      expect(levelCost(s, "bicycle", 1)).toBe(roundPrice(singlePrice(5, 1.08, L)));
     }
-    expect(levelCost(setLine(s, "bicycle", { level: 2 }), "bicycle", 1)).toBeCloseTo(5.4, 12);
+    expect(levelCost(setLine(s, "bicycle", { level: 2 }), "bicycle", 1)).toBe(6);
     expect(levelCost(setLine(s, "scooter", { level: 1 }), "scooter", 1)).toBe(100);
   });
 
-  it("AC6 buying 10 levels costs the sum of ten single prices", () => {
+  it("AC6 buying 10 levels costs the sum of ten exact single prices, rounded up once (changed by M3)", () => {
     let sum = 0;
     for (let L = 1; L <= 10; L++) sum += singlePrice(5, 1.08, L);
     const s = withCoins(createInitialState(1), 1000);
     const after = ok(buyLevels(s, "bicycle", 10));
-    expect(Math.abs(1000 - after.coins - sum) / sum).toBeLessThan(1e-9);
+    expect(1000 - after.coins).toBe(Math.ceil(sum));
+    expect(1000 - after.coins).toBe(73);
     expect(after.lines.bicycle!.level).toBe(11);
   });
 
