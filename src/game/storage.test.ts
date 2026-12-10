@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createInitialState } from "../core/state";
 import { serializeSave } from "../core/save";
-import { MemorySaveStorage, SaveSlot, loadGame, saveGame } from "./storage";
+import { SAVE_VERSION } from "../core/state";
+import { BACKUP_KEYS, MemorySaveStorage, SaveSlot, addBackup, loadGame, saveGame } from "./storage";
 
 describe("save storage", () => {
   it("starts a new game when nothing is saved", () => {
@@ -74,5 +75,43 @@ describe("save storage", () => {
     expect(slot.overwrite(fresh)).toBe(true);
     expect(storage.data).toBe(serializeSave(fresh));
     expect(slot.save(fresh)).toBe(true);
+  });
+
+  it("keeps several backups, dropping the oldest, and doesn't store the same one twice", () => {
+    const storage = new MemorySaveStorage();
+    for (const bad of ["bad1", "bad2", "bad2", "bad3", "bad4"]) storage.backup(bad);
+    expect(BACKUP_KEYS).toHaveLength(3);
+    expect(storage.backups).toEqual(["bad2", "bad3", "bad4"]);
+    expect(addBackup([], "x")).toEqual(["x"]);
+  });
+
+  it("a save from a newer version: placeholder state, backed up, never written", () => {
+    const future = serializeSave({ ...createInitialState(1), saveVersion: SAVE_VERSION + 1 });
+    const storage = new MemorySaveStorage(future);
+    const slot = new SaveSlot(storage);
+    const loaded = slot.load(4);
+    expect(loaded.outcome).toBe("newerVersion");
+    expect(loaded.error).toBeTypeOf("string");
+    expect(slot.stoppedByNewerVersion).toBe(true);
+    expect(slot.save(loaded.state)).toBe(false);
+    expect(storage.data).toBe(future);
+    expect(storage.backups).toEqual([future]);
+    // Starting again from the same save does not add another copy of it.
+    new SaveSlot(storage).load(5);
+    expect(storage.backups).toEqual([future]);
+  });
+
+  it("a state with non-finite numbers is not written; the last good save stays", () => {
+    const storage = new MemorySaveStorage();
+    const slot = new SaveSlot(storage);
+    const { state } = slot.load(1);
+    expect(slot.save(state)).toBe(true);
+    const good = storage.data;
+    const broken = { ...state, coins: Number.POSITIVE_INFINITY };
+    expect(slot.save(broken)).toBe(false);
+    expect(slot.overwrite(broken)).toBe(false);
+    expect(saveGame(storage, broken)).toBe(false);
+    expect(storage.data).toBe(good);
+    expect(slot.save(state)).toBe(true);
   });
 });

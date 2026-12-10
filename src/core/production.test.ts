@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tapLine } from "./actions";
-import { advanceProduction, incomePerSecond, lineStats, tick } from "./production";
+import { PROGRESS_EPSILON, advanceProduction, incomePerSecond, lineStats, splitProgress, tick } from "./production";
 import { createInitialState, type GameState } from "./state";
 import { ok, withLineFields } from "./testing";
 
@@ -77,6 +77,19 @@ describe("tick", () => {
     const s = tick(ok(tapLine(createInitialState(1), "bicycle")), 0.75);
     expect(s.lines.bicycle!.progress).toBeCloseTo(0.5, 12);
     expect(s.lines.bicycle!.repairing).toBe(true);
+  });
+
+  it("counts progress within PROGRESS_EPSILON of a whole repair as complete", () => {
+    expect(splitProgress(0.9999999999999999)).toEqual({ completions: 1, progress: 0 });
+    expect(splitProgress(2.9999999999999996)).toEqual({ completions: 3, progress: 0 });
+    expect(splitProgress(1.25)).toEqual({ completions: 1, progress: 0.25 });
+    expect(splitProgress(1 - 10 * PROGRESS_EPSILON).completions).toBe(0);
+    // Automated line one float step short of a repair: it pays now, not on the next frame.
+    const s = withLineFields(automate(createInitialState(1), "bicycle", 5), "bicycle", { progress: 0.9999999999999999 });
+    expect(tick(s, 0).lines.bicycle).toMatchObject({ progress: 0, repairsCompleted: 1 });
+    // Manual line: the same.
+    const m = withLineFields(createInitialState(1), "bicycle", { repairing: true, progress: 0.9999999999999999 });
+    expect(tick(m, 0).lines.bicycle).toMatchObject({ repairing: false, repairsCompleted: 1 });
   });
 
   it("runs automated lines without taps", () => {

@@ -125,7 +125,7 @@ function lineView(state: GameState, lineId: LineId, buyAmount: BuyAmount, conten
     incomePerSecond: stats.incomePerSecond,
     levelCount,
     levelCost: cost,
-    canBuyLevel: unlocked && state.coins >= cost,
+    canBuyLevel: unlocked && Number.isFinite(cost) && state.coins >= cost,
     payGain: def.basePay * levelCount * payMult,
     nextMilestone,
     previousMilestone,

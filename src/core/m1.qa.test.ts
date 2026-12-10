@@ -93,14 +93,16 @@ describe("AC 1-4: new game, manual repairs, taps", () => {
     expect(s.lines.bicycle).toMatchObject({ repairing: false, progress: 0, repairsCompleted: 1 });
   });
 
-  it("with Tap Gloves, start + 10 taps brings a manual repair to (almost) 1; the next tiny tick finishes it", () => {
-    // QA finding: 10 x 0.1 sums to 0.9999999999999999 in floating point, so the 10th tap does NOT pay
-    // by itself (an 11th tap or the next frame's tick is needed). Strictly expected: paid on the 10th tap.
+  it("with Tap Gloves, start + 10 taps completes a manual repair on the 10th tap", () => {
+    // 10 x 0.1 sums to 0.9999999999999999 in floating point; core counts progress within 1e-9 of 1
+    // as complete, so the 10th tap pays by itself (fixed after the M1 QA finding).
     let s: GameState = { ...createInitialState(1), shopOwned: ["tapGloves"] };
     s = ok(tapLine(s, "bicycle"));
-    for (let i = 0; i < 10; i++) s = ok(tapLine(advanceTime(s, 1), "bicycle"));
-    expect(s.lines.bicycle!.progress).toBeGreaterThan(1 - 1e-9);
-    expect(tick(s, 1e-6).lines.bicycle!.repairsCompleted).toBe(1);
+    for (let i = 0; i < 9; i++) s = ok(tapLine(advanceTime(s, 1), "bicycle"));
+    expect(s.lines.bicycle).toMatchObject({ repairing: true, repairsCompleted: 0 });
+    s = ok(tapLine(advanceTime(s, 1), "bicycle"));
+    expect(s.coins).toBe(2);
+    expect(s.lines.bicycle).toMatchObject({ repairing: false, progress: 0, repairsCompleted: 1 });
   });
 
   it("a tap on an idle manual line after a finished repair starts a new one", () => {

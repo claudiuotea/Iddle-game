@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine } from "./actions";
 import { tick } from "./production";
-import { parseSave, serializeSave } from "./save";
+import { SaveWriteError, parseSave, serializeSave } from "./save";
 import { SAVE_VERSION, createInitialState, type GameState } from "./state";
 import { ok } from "./testing";
 
@@ -93,7 +93,7 @@ describe("save", () => {
     good.lines.bicycle = { level: 0, hasMechanic: true, repairing: true, progress: 0.5, repairsCompleted: 3 };
     good.lines.scooter = { level: 0, hasMechanic: true, repairing: true, progress: 0.5, repairsCompleted: 0 };
     good.lines.motorbike = { level: 7, hasMechanic: true, repairing: false, progress: 0.25, repairsCompleted: 0 };
-    good.recentTapTimes = Array.from({ length: 50 }, (_, i) => i);
+    good.recentTapTimes = Array.from({ length: 50 }, () => 0);
     const loaded = parseSave(JSON.stringify(good));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -102,6 +102,60 @@ describe("save", () => {
     expect(lines.scooter).toEqual({ level: 0, hasMechanic: false, repairing: false, progress: 0, repairsCompleted: 0 });
     expect(lines.motorbike).toMatchObject({ hasMechanic: true, repairing: true, progress: 0.25 });
     expect(loaded.state.recentTapTimes).toHaveLength(CONTENT.taps.maxPerSecond);
+  });
+
+  it("reports a save from a newer version distinctly from a corrupt one", () => {
+    const good = JSON.parse(serializeSave(playedState()));
+    const newer = parseSave(JSON.stringify({ ...good, saveVersion: SAVE_VERSION + 1 }));
+    expect(newer).toMatchObject({ ok: false, reason: "newerVersion" });
+    for (const json of ["{not json", JSON.stringify({ ...good, coins: "abc" }), JSON.stringify({ ...good, saveVersion: 0 })]) {
+      expect(parseSave(json)).toMatchObject({ ok: false, reason: "invalid" });
+    }
+  });
+
+  it("rejects values above the save limits in content, accepts them at the limit", () => {
+    const good = JSON.parse(serializeSave(createInitialState(1)));
+    const { maxLineLevel, maxCoins, maxElapsedSeconds } = CONTENT.saveLimits;
+    const line = (level: number) => ({ ...good.lines, bicycle: { ...good.lines.bicycle, level } });
+    const stats = (coinsEarnedThisRun: number) => ({ ...good.stats, coinsEarnedThisRun });
+    expect(parseSave(JSON.stringify({ ...good, lines: line(maxLineLevel) })).ok).toBe(true);
+    expect(parseSave(JSON.stringify({ ...good, lines: line(maxLineLevel + 1) })).ok).toBe(false);
+    expect(parseSave(JSON.stringify({ ...good, coins: maxCoins })).ok).toBe(true);
+    expect(parseSave(JSON.stringify({ ...good, coins: maxCoins * 10 })).ok).toBe(false);
+    expect(parseSave(JSON.stringify({ ...good, stats: stats(maxCoins * 10) })).ok).toBe(false);
+    expect(parseSave(JSON.stringify({ ...good, elapsedSeconds: maxElapsedSeconds })).ok).toBe(true);
+    expect(parseSave(JSON.stringify({ ...good, elapsedSeconds: maxElapsedSeconds * 10 })).ok).toBe(false);
+    // The bounds come from the content passed in.
+    const strict = { ...CONTENT, saveLimits: { ...CONTENT.saveLimits, maxCoins: 10 } };
+    expect(parseSave(JSON.stringify({ ...good, coins: 11 }), strict).ok).toBe(false);
+  });
+
+  it("keeps only tap stamps inside the current tap window", () => {
+    const good = JSON.parse(serializeSave(createInitialState(1)));
+    good.elapsedSeconds = 100;
+    good.recentTapTimes = [50, 99, 99.5, 100, 100.5, 1e9];
+    const loaded = parseSave(JSON.stringify(good));
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) expect(loaded.state.recentTapTimes).toEqual([99.5, 100]);
+  });
+
+  it("removes a mechanic below the mechanic level and shop items for locked lines", () => {
+    const good = JSON.parse(serializeSave(createInitialState(1)));
+    good.lines.bicycle = { level: 4, hasMechanic: true, repairing: true, progress: 0.5, repairsCompleted: 2 };
+    good.shopOwned = ["proWrench", "fastPump", "motoToolkit", "garageLights"];
+    const loaded = parseSave(JSON.stringify(good));
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    // Still a running manual repair; the progress stays.
+    expect(loaded.state.lines.bicycle).toEqual({ level: 4, hasMechanic: false, repairing: true, progress: 0.5, repairsCompleted: 2 });
+    expect(loaded.state.shopOwned).toEqual(["proWrench", "garageLights"]);
+  });
+
+  it("refuses to write non-finite numbers instead of writing null", () => {
+    const s = createInitialState(1);
+    expect(() => serializeSave({ ...s, coins: Number.POSITIVE_INFINITY })).toThrow(SaveWriteError);
+    expect(() => serializeSave({ ...s, stats: { ...s.stats, coinsEarnedThisRun: Number.NaN } })).toThrow(SaveWriteError);
+    expect(() => serializeSave({ ...s, recentTapTimes: [Number.NEGATIVE_INFINITY] })).toThrow(SaveWriteError);
   });
 
   it("writes the current version", () => {

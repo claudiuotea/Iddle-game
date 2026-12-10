@@ -27,4 +27,13 @@ export const ECONOMY = {
     windowSeconds: 1,
     progressPerTap: 0.05,
   },
+  /**
+   * Upper bounds for values loaded from a save (GDD §13). Far above anything reachable in play;
+   * they keep a tampered save from overflowing the economy to Infinity or breaking the tap window.
+   */
+  saveLimits: {
+    maxLineLevel: 100_000,
+    maxCoins: 1e300,
+    maxElapsedSeconds: 1e12,
+  },
 } as const;

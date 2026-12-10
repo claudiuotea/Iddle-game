@@ -6,6 +6,10 @@ import { COLOR, CSS, DEPTH, FONT, addText } from "./theme";
 
 const CENTER_Y = 1100;
 const SHOW_MS = 1800;
+const MAX_W = 680;
+const PAD_X = 28;
+const PAD_Y = 12;
+const MIN_H = 56;
 
 export class Toast {
   private readonly root: Phaser.GameObjects.Container;
@@ -16,24 +20,25 @@ export class Toast {
   constructor(private readonly scene: Phaser.Scene) {
     this.root = scene.add.container(360, CENTER_Y).setDepth(DEPTH.toast).setVisible(false);
     this.bg = scene.add.graphics();
-    this.text = addText(scene, 0, 0, "", FONT.body, CSS.white).setOrigin(0.5);
+    this.text = addText(scene, 0, 0, "", FONT.body, CSS.white).setOrigin(0.5).setAlign("center").setWordWrapWidth(MAX_W - PAD_X * 2);
     this.root.add([this.bg, this.text]);
   }
 
-  show(message: string): void {
+  /** Shows a message (long ones wrap onto more lines) for `durationMs`. */
+  show(message: string, durationMs = SHOW_MS): void {
     this.text.setText(message);
-    const w = Math.min(680, this.text.width + 56);
-    const h = 56;
+    const w = Math.min(MAX_W, this.text.width + PAD_X * 2);
+    const h = Math.max(MIN_H, this.text.height + PAD_Y * 2);
     this.bg.clear();
     this.bg.fillStyle(COLOR.bgSlate, 0.96);
-    this.bg.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    this.bg.fillRoundedRect(-w / 2, -h / 2, w, h, MIN_H / 2);
     this.bg.lineStyle(3, COLOR.outline, 1);
-    this.bg.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    this.bg.strokeRoundedRect(-w / 2, -h / 2, w, h, MIN_H / 2);
     this.scene.tweens.killTweensOf(this.root);
     this.hideTimer?.remove(false);
     this.root.setVisible(true).setAlpha(0).setY(CENTER_Y + 12);
     this.scene.tweens.add({ targets: this.root, y: CENTER_Y, alpha: 1, duration: 150, ease: "Quad.out" });
-    this.hideTimer = this.scene.time.delayedCall(SHOW_MS, () => {
+    this.hideTimer = this.scene.time.delayedCall(durationMs, () => {
       this.scene.tweens.add({ targets: this.root, alpha: 0, duration: 200, onComplete: () => this.root.setVisible(false) });
     });
   }

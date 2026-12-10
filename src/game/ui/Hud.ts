@@ -11,6 +11,9 @@ const COINS_Y = 92;
 const COINS_X = 384;
 const LOAD_COUNT_MS = 600;
 const MAX_BOUNCES_PER_SECOND = 4;
+/** Spend ghost: rise and the linear fade at the end of t.float. */
+const SPENT_RISE = 32;
+const FADE_MS = 300;
 
 export class Hud {
   private readonly eraText: Phaser.GameObjects.Text;
@@ -98,12 +101,16 @@ export class Hud {
     this.scene.tweens.add({ targets: this.coinsText, scale: { from: 1.08, to: 1 }, duration: 200, ease: "Quad.out" });
   }
 
-  /** Coins spent: a "−$1.2K" ghost drops under the coins and fades. */
-  spent(amount: number): void {
-    const t = addText(this.scene, COINS_X, COINS_Y + 30, `−${formatMoney(amount, "up")}`, FONT.small, CSS.lightMuted, true)
-      .setOrigin(0.5)
-      .setDepth(DEPTH.hud);
-    this.scene.tweens.add({ targets: t, y: t.y + 24, alpha: { from: 1, to: 0 }, duration: T.float, ease: "Cubic.out", onComplete: () => t.destroy() });
+  /**
+   * Coins spent: a "−$1.2K" ghost starts at the pressed button, just above its price (x, y in game
+   * units: the price's center x and the button's top edge), rises 32 gu and fades (t.float).
+   * `text.muted`, never red, and never over the HUD's income line (garage-screen.md §9 #5).
+   * `depth` lets Shop purchases draw above the sheet.
+   */
+  spent(amount: number, x: number, y: number, depth: number = DEPTH.feedback): void {
+    const t = addText(this.scene, x, y, `−${formatMoney(amount, "up")}`, FONT.small, CSS.textMuted).setOrigin(0.5, 1).setDepth(depth);
+    this.scene.tweens.add({ targets: t, y: y - SPENT_RISE, duration: T.float, ease: "Cubic.out" });
+    this.scene.tweens.add({ targets: t, alpha: 0, delay: T.float - FADE_MS, duration: FADE_MS, onComplete: () => t.destroy() });
   }
 
   /** Income per second went up: brighter flash and a "▲" for 1 s. */

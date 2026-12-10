@@ -1,10 +1,9 @@
 /**
- * Bottom nav (docs/ui/garage-screen.md §7). M1 draws only the Shop slot (slot 1) and the
- * level-up buy amount toggle (×1 / ×10 / Max), placed in slot 5 for M1 (see report: placement
- * to be confirmed by the ui-designer). Other slots are added by later milestones.
+ * Bottom nav (docs/ui/garage-screen.md §7). M1 draws only the Shop slot (slot 1); the other slots
+ * are added by later milestones (slot 5 is the raid log in M6). The buy-amount toggle sits beside
+ * the goal strip (BuyToggle.ts).
  */
 import * as Phaser from "phaser";
-import type { BuyAmount } from "../../core/view";
 import { COLOR, CSS, DEPTH, FONT, H, HIT_PAD, MEANING, T, W, addText } from "./theme";
 
 const TOP = 1152;
@@ -30,10 +29,9 @@ function slot(scene: Phaser.Scene, index: number, onTap: () => void): { root: Ph
 export class BottomNav {
   private readonly badge: Phaser.GameObjects.Container;
   private readonly badgeText: Phaser.GameObjects.Text;
-  private readonly amountText: Phaser.GameObjects.Text;
   private badgeCount = -1;
 
-  constructor(private readonly scene: Phaser.Scene, onShop: () => void, onToggleAmount: () => void) {
+  constructor(private readonly scene: Phaser.Scene, onShop: () => void) {
     const bar = scene.add.graphics().setDepth(DEPTH.hud);
     bar.fillStyle(COLOR.bgSlate, 1);
     bar.fillRect(0, TOP, W, H - TOP);
@@ -65,20 +63,9 @@ export class BottomNav {
     this.badgeText = addText(scene, 0, 0, "", FONT.tiny, CSS.white, true).setOrigin(0.5);
     this.badge.add([bg, this.badgeText]);
     shop.icon.add(this.badge);
-
-    // Slot 5 (M1 only): buy amount toggle.
-    const amount = slot(scene, 4, onToggleAmount);
-    const chip = scene.add.graphics();
-    chip.fillStyle(COLOR.card, 1);
-    chip.fillRoundedRect(-44, -24, 88, 48, 24);
-    chip.lineStyle(3, COLOR.outline, 1);
-    chip.strokeRoundedRect(-44, -24, 88, 48, 24);
-    this.amountText = addText(scene, 0, 0, "×1", FONT.button, CSS.textDark).setOrigin(0.5);
-    amount.icon.add([chip, this.amountText]);
-    amount.root.add(addText(scene, 0, 40, "BUY", FONT.tiny, CSS.white, true).setOrigin(0.5));
   }
 
-  update(affordableShopItems: number, buyAmount: BuyAmount): void {
+  update(affordableShopItems: number): void {
     if (affordableShopItems !== this.badgeCount) {
       if (affordableShopItems > this.badgeCount && this.badgeCount >= 0) {
         this.scene.tweens.add({ targets: this.badge, scale: { from: 1.4, to: 1 }, duration: T.pop, ease: "Back.out" });
@@ -87,6 +74,5 @@ export class BottomNav {
       this.badge.setVisible(affordableShopItems > 0);
       this.badgeText.setText(String(affordableShopItems));
     }
-    this.amountText.setText(buyAmount === "max" ? "MAX" : `×${buyAmount}`);
   }
 }

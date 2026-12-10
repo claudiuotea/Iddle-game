@@ -12,7 +12,8 @@ export type SfxHook =
   | "sfx.hire"
   | "sfx.unlock"
   | "sfx.sheetOpen"
-  | "sfx.sheetClose";
+  | "sfx.sheetClose"
+  | "sfx.toggle";
 
 const MIN_GAP_MS = 50;
 const lastPlayed = new Map<SfxHook, number>();

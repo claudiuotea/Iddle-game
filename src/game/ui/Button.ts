@@ -211,5 +211,11 @@ export class Button extends Phaser.GameObjects.Container {
     });
   }
 
+  /** World point (game units) on the button's top edge, above face-local x (e.g. its price). */
+  topEdgeAt(faceX: number): { x: number; y: number } {
+    const p = this.getWorldPoint();
+    return { x: p.x + faceX, y: p.y };
+  }
+
   static readonly EDGE = EDGE;
 }

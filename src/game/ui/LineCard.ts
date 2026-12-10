@@ -34,6 +34,7 @@ const MILESTONE_BAR = { x: 244, y: 120, w: 432, h: 16 };
 const TAP_HINT_IDLE_MS = 3000;
 const FAST_POP_MS = 500;
 const MAX_POPS = 6;
+const LOCKED_LATER_ALPHA = 0.6;
 
 export interface LineCardCallbacks {
   onTapVehicle(lineId: string, x: number, y: number): void;
@@ -246,6 +247,16 @@ export class LineCard {
     return { x: this.root.x - CARD_W / 2 + STAGE.x + STAGE.w / 2, y: this.root.y - CARD_H / 2 + STAGE.y + STAGE.h / 2 };
   }
 
+  /**
+   * Where the "−$X" spend text starts for a purchase on this card: the pressed button's top edge,
+   * above its price (garage-screen.md §9 #5).
+   */
+  spendAnchor(kind: "level" | "mechanic" | "unlock"): { x: number; y: number } {
+    if (kind === "level") return this.levelBtn.topEdgeAt(this.levelPrice.x - this.levelPrice.displayWidth / 2);
+    if (kind === "mechanic") return this.mechBtn.topEdgeAt(this.mechLine2.x);
+    return this.unlockBtn.topEdgeAt(this.unlockPrice.x + this.unlockPrice.displayWidth / 2);
+  }
+
   private toWorld(x: number, y: number): { x: number; y: number } {
     return { x: this.root.x - CARD_W / 2 + x, y: this.root.y - CARD_H / 2 + y };
   }
@@ -265,7 +276,6 @@ export class LineCard {
     }
 
     // Visibility per state (garage-screen.md §5.2).
-    this.root.setAlpha(lockedLater ? 0.6 : 1);
     this.lvChip.setVisible(!locked);
     this.milestoneLabel.setVisible(!locked);
     this.milestoneCount.setVisible(!locked && view.nextMilestone !== null);
@@ -348,6 +358,12 @@ export class LineCard {
 
     this.lockIcon.clear();
     drawPadlock(this.lockIcon, STAGE.x + STAGE.w / 2, STAGE.y + STAGE.h / 2, 56);
+
+    // Locked, later: only the card body and the art are faded; the name and the
+    // "Unlock <previous> first" text stay at full opacity in text.dark so they stay readable.
+    const faded = lockedLater ? LOCKED_LATER_ALPHA : 1;
+    for (const part of [this.bg, this.stage, this.vehicle, this.initial, this.lockQuestion]) part.setAlpha(faded);
+    this.statsText.setColor(lockedLater ? CSS.textDark : CSS.textMuted);
   }
 
   private drawVehicle(id: string, color: number, silhouette: boolean): void {

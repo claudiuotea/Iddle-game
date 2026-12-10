@@ -3,7 +3,7 @@
  */
 import { CONTENT, type Content, type LineId, type ShopItemDef, type ShopItemId } from "../content";
 import { tapPower } from "./modifiers";
-import { addEarnings, lineStats } from "./production";
+import { PROGRESS_EPSILON, addEarnings, lineStats, splitProgress } from "./production";
 import { currentEra, findLineDef, type GameState, type LineState } from "./state";
 
 export type ActionFailure =
@@ -14,11 +14,19 @@ export type ActionFailure =
   | "levelTooLow"
   | "alreadyOwned"
   | "lineLocked"
-  | "rateLimited";
+  | "rateLimited"
+  /** The price overflowed to Infinity (or is NaN): nothing can pay it. */
+  | "costNotFinite";
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; reason: ActionFailure };
 
 const fail = (reason: ActionFailure): ActionResult => ({ ok: false, reason });
+
+/** Why the state can't pay `cost`, or null if it can. A non-finite price is never payable. */
+function cannotPay(state: GameState, cost: number): ActionFailure | null {
+  if (!Number.isFinite(cost)) return "costNotFinite";
+  return state.coins >= cost ? null : "notEnoughCoins";
+}
 
 function withLine(state: GameState, lineId: LineId, line: LineState): GameState {
   return { ...state, lines: { ...state.lines, [lineId]: line } };
@@ -52,14 +60,14 @@ export function tapLine(state: GameState, lineId: LineId, content: Content = CON
   }
 
   const total = line.progress + progressPerTap * tapPower(state, content);
-  if (total < 1) return { ok: true, state: withLine(next, lineId, { ...line, progress: total }) };
+  if (total < 1 - PROGRESS_EPSILON) return { ok: true, state: withLine(next, lineId, { ...line, progress: total }) };
 
   const { payPerRepair } = lineStats(state, lineId, content);
   if (line.hasMechanic) {
-    const completions = Math.floor(total);
+    const { completions, progress } = splitProgress(total);
     next = withLine(next, lineId, {
       ...line,
-      progress: total - completions,
+      progress,
       repairsCompleted: line.repairsCompleted + completions,
     });
     return { ok: true, state: addEarnings(next, completions * payPerRepair) };
@@ -82,7 +90,8 @@ export function unlockLine(state: GameState, lineId: LineId, content: Content = 
   if (!def || !line) return fail("unknownId");
   if (line.level >= 1) return fail("alreadyOwned");
   if (nextLockedLineId(state, content) !== lineId) return fail("notNextLine");
-  if (state.coins < def.unlockCost) return fail("notEnoughCoins");
+  const unpaid = cannotPay(state, def.unlockCost);
+  if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, level: 1, hasMechanic: false, repairing: false, progress: 0 });
   return { ok: true, state: { ...next, coins: state.coins - def.unlockCost } };
 }
@@ -123,7 +132,8 @@ export function buyLevels(state: GameState, lineId: LineId, count: number, conte
   if (!findLineDef(state, lineId, content) || !line) return fail("unknownId");
   if (line.level < 1) return fail("locked");
   const cost = levelCost(state, lineId, count, content);
-  if (state.coins < cost) return fail("notEnoughCoins");
+  const unpaid = cannotPay(state, cost);
+  if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, level: line.level + count });
   return { ok: true, state: { ...next, coins: state.coins - cost } };
 }
@@ -136,7 +146,8 @@ export function hireMechanic(state: GameState, lineId: LineId, content: Content 
   if (line.level < 1) return fail("locked");
   if (line.hasMechanic) return fail("alreadyOwned");
   if (line.level < content.lines.mechanicLevel) return fail("levelTooLow");
-  if (state.coins < def.mechanicCost) return fail("notEnoughCoins");
+  const unpaid = cannotPay(state, def.mechanicCost);
+  if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, hasMechanic: true, repairing: true });
   return { ok: true, state: { ...next, coins: state.coins - def.mechanicCost } };
 }
@@ -158,6 +169,7 @@ export function buyShopItem(state: GameState, itemId: ShopItemId, content: Conte
   if (!item) return fail("unknownId");
   if (state.shopOwned.includes(itemId)) return fail("alreadyOwned");
   if (shopItemLineLocked(state, item)) return fail("lineLocked");
-  if (state.coins < item.cost) return fail("notEnoughCoins");
+  const unpaid = cannotPay(state, item.cost);
+  if (unpaid) return fail(unpaid);
   return { ok: true, state: { ...state, coins: state.coins - item.cost, shopOwned: [...state.shopOwned, itemId] } };
 }

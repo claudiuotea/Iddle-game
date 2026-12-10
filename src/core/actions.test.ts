@@ -98,6 +98,13 @@ describe("buyLevels", () => {
     expect(() => buyLevels(s, "bicycle", 1.5)).toThrow(RangeError);
   });
 
+  it("refuses a price that overflowed to Infinity, even with infinite coins", () => {
+    const s = deepFreeze(level(rich(Number.POSITIVE_INFINITY), "bicycle", 20_000));
+    expect(Number.isFinite(levelCost(s, "bicycle", 1))).toBe(false);
+    expect(buyLevels(s, "bicycle", 10)).toEqual({ ok: false, reason: "costNotFinite" });
+    expect(buyLevels({ ...s, coins: 1e300 }, "bicycle", 1)).toEqual({ ok: false, reason: "costNotFinite" });
+  });
+
   it("does not interrupt a running repair", () => {
     let s = ok(tapLine(rich(100), "bicycle"));
     s = tick(s, 0.75);
@@ -177,6 +184,17 @@ describe("buyShopItem (AC 14)", () => {
     expect(buyShopItem(s, "proWrench")).toEqual({ ok: false, reason: "notEnoughCoins" });
   });
 
+  it("refuses non-finite prices from content for every purchase", () => {
+    const mod = structuredClone(CONTENT);
+    mod.eras[0]!.shop[0]!.cost = Number.POSITIVE_INFINITY;
+    mod.eras[0]!.lines[0]!.mechanicCost = Number.NaN;
+    mod.eras[0]!.lines[1]!.unlockCost = Number.POSITIVE_INFINITY;
+    const s = deepFreeze(level(rich(Number.POSITIVE_INFINITY, createInitialState(1, mod)), "bicycle", 5));
+    expect(buyShopItem(s, mod.eras[0]!.shop[0]!.id, mod)).toEqual({ ok: false, reason: "costNotFinite" });
+    expect(hireMechanic(s, "bicycle", mod)).toEqual({ ok: false, reason: "costNotFinite" });
+    expect(unlockLine(s, "scooter", mod)).toEqual({ ok: false, reason: "costNotFinite" });
+  });
+
   it("can't buy items for a locked line until it is unlocked", () => {
     const s = deepFreeze(rich(1e6));
     expect(buyShopItem(s, "fastPump")).toEqual({ ok: false, reason: "lineLocked" });
@@ -231,6 +249,20 @@ describe("tapLine", () => {
     let s = ok(tapLine({ ...createInitialState(1), shopOwned: ["tapGloves"] }, "bicycle"));
     s = ok(tapLine(s, "bicycle"));
     expect(s.lines.bicycle!.progress).toBeCloseTo(0.1, 12);
+  });
+
+  it("completes a repair when float sums land just below 1 (10 taps of 0.1)", () => {
+    let s = ok(tapLine({ ...createInitialState(1), shopOwned: ["tapGloves"] }, "bicycle"));
+    for (let i = 0; i < 10; i++) s = ok(tapLine({ ...s, elapsedSeconds: s.elapsedSeconds + 1 }, "bicycle"));
+    expect(s.coins).toBe(2);
+    expect(s.lines.bicycle).toMatchObject({ repairing: false, progress: 0, repairsCompleted: 1 });
+  });
+
+  it("does not complete a repair that is clearly short of 1", () => {
+    const s = withLineFields(createInitialState(1), "bicycle", { repairing: true, progress: 0.9 - 1e-6 });
+    const after = ok(tapLine(s, "bicycle", { ...CONTENT, taps: { ...CONTENT.taps, progressPerTap: 0.1 } }));
+    expect(after.lines.bicycle!.repairing).toBe(true);
+    expect(after.lines.bicycle!.progress).toBeCloseTo(1 - 1e-6, 12);
   });
 
   it("pays at once when taps finish a manual repair", () => {

@@ -6,13 +6,34 @@
  * parseSave never throws.
  */
 import { CONTENT, type Content, type LineId } from "../content";
+import { shopItemLineLocked } from "./actions";
 import { SAVE_VERSION, createInitialState, lockedLine, type GameState, type LineState } from "./state";
 
+/** Thrown by serializeSave for a state that can't be saved faithfully. */
+export class SaveWriteError extends Error {}
+
+/**
+ * Turns a state into the save string. Throws SaveWriteError if the state holds a non-finite
+ * number (JSON would write it as null, and the save would then fail to load).
+ */
 export function serializeSave(state: GameState): string {
-  return JSON.stringify(state);
+  return JSON.stringify(state, (key, value: unknown) => {
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new SaveWriteError(`not saving: ${key || "value"} is ${value}`);
+    }
+    return value;
+  });
 }
 
-export type LoadResult = { ok: true; state: GameState; migratedFrom?: number } | { ok: false; error: string };
+/**
+ * "newerVersion": the save comes from a newer game version. It is fine, but this game can't read it,
+ * and must not overwrite it. "invalid": anything else (corrupt, tampered, wrong types, out of bounds).
+ */
+export type LoadFailure = "invalid" | "newerVersion";
+
+export type LoadResult =
+  | { ok: true; state: GameState; migratedFrom?: number }
+  | { ok: false; reason: LoadFailure; error: string };
 
 type Raw = Record<string, unknown>;
 
@@ -32,7 +53,14 @@ const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
   }),
 };
 
-class SaveError extends Error {}
+class SaveError extends Error {
+  constructor(
+    message: string,
+    readonly reason: LoadFailure = "invalid",
+  ) {
+    super(message);
+  }
+}
 
 export function parseSave(json: string, content: Content = CONTENT): LoadResult {
   try {
@@ -47,7 +75,9 @@ export function parseSave(json: string, content: Content = CONTENT): LoadResult 
     if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
       throw new SaveError("missing or invalid saveVersion");
     }
-    if (version > SAVE_VERSION) throw new SaveError(`save version ${version} is newer than this game (${SAVE_VERSION})`);
+    if (version > SAVE_VERSION) {
+      throw new SaveError(`save version ${version} is newer than this game (${SAVE_VERSION})`, "newerVersion");
+    }
 
     let current: Raw = raw;
     for (let v = version; v < SAVE_VERSION; v++) {
@@ -58,7 +88,8 @@ export function parseSave(json: string, content: Content = CONTENT): LoadResult 
     const state = normalize(validate(current, content), content);
     return version < SAVE_VERSION ? { ok: true, state, migratedFrom: version } : { ok: true, state };
   } catch (e) {
-    return { ok: false, error: e instanceof SaveError ? e.message : `unexpected error: ${String(e)}` };
+    if (e instanceof SaveError) return { ok: false, reason: e.reason, error: e.message };
+    return { ok: false, reason: "invalid", error: `unexpected error: ${String(e)}` };
   }
 }
 
@@ -66,11 +97,12 @@ function isObject(x: unknown): x is Raw {
   return typeof x === "object" && x !== null && !Array.isArray(x);
 }
 
-function num(raw: Raw, key: string, opts: { min?: number; integer?: boolean } = {}): number {
+function num(raw: Raw, key: string, opts: { min?: number; max?: number; integer?: boolean } = {}): number {
   const v = raw[key];
   if (typeof v !== "number" || !Number.isFinite(v)) throw new SaveError(`${key} must be a finite number`);
   if (opts.integer && !Number.isInteger(v)) throw new SaveError(`${key} must be an integer`);
   if (opts.min !== undefined && v < opts.min) throw new SaveError(`${key} must be >= ${opts.min}`);
+  if (opts.max !== undefined && v > opts.max) throw new SaveError(`${key} must be <= ${opts.max}`);
   return v;
 }
 
@@ -80,8 +112,9 @@ function bool(raw: Raw, key: string): boolean {
   return v;
 }
 
-/** Checks the v2 shape and types. Throws SaveError on the first problem. */
+/** Checks the v2 shape, types and bounds (content.saveLimits). Throws SaveError on the first problem. */
 function validate(raw: Raw, content: Content): GameState {
+  const limits = content.saveLimits;
   const eraIndex = num(raw, "eraIndex", { min: 0, integer: true });
   if (eraIndex >= content.eras.length) throw new SaveError(`unknown era ${eraIndex}`);
 
@@ -92,7 +125,7 @@ function validate(raw: Raw, content: Content): GameState {
     const progress = num(value, "progress", { min: 0 });
     if (progress >= 1) throw new SaveError(`line ${id} progress must be < 1`);
     lines[id] = {
-      level: num(value, "level", { min: 0, integer: true }),
+      level: num(value, "level", { min: 0, max: limits.maxLineLevel, integer: true }),
       hasMechanic: bool(value, "hasMechanic"),
       repairing: bool(value, "repairing"),
       progress,
@@ -113,23 +146,24 @@ function validate(raw: Raw, content: Content): GameState {
   return {
     saveVersion: SAVE_VERSION,
     rngState: num(raw, "rngState", { min: 0, integer: true }) >>> 0,
-    elapsedSeconds: num(raw, "elapsedSeconds", { min: 0 }),
-    coins: num(raw, "coins", { min: 0 }),
+    elapsedSeconds: num(raw, "elapsedSeconds", { min: 0, max: limits.maxElapsedSeconds }),
+    coins: num(raw, "coins", { min: 0, max: limits.maxCoins }),
     eraIndex,
     lines,
     shopOwned: shopOwned as string[],
     recentTapTimes: taps as number[],
     stats: {
-      coinsEarnedThisRun: num(raw.stats, "coinsEarnedThisRun", { min: 0 }),
+      coinsEarnedThisRun: num(raw.stats, "coinsEarnedThisRun", { min: 0, max: limits.maxCoins }),
       totalTaps: num(raw.stats, "totalTaps", { min: 0, integer: true }),
     },
   };
 }
 
 /**
- * Fits a valid save to the current content: every line of the era gets an entry (missing ones are
- * locked, unknown ones dropped), unknown or repeated shop ids are dropped, and line flags are made
- * consistent. A state that is already consistent comes out unchanged.
+ * Fits a valid save to the current content and rules: every line of the era gets an entry (missing
+ * ones are locked, unknown ones dropped), line flags are made consistent (no mechanic below the
+ * mechanic level), unknown or repeated shop ids and items for still-locked lines are dropped, and only
+ * tap stamps inside the current tap window are kept. A state that is already consistent comes out unchanged.
  */
 function normalize(state: GameState, content: Content): GameState {
   const era = content.eras[state.eraIndex]!;
@@ -141,11 +175,19 @@ function normalize(state: GameState, content: Content): GameState {
       // The era's free line can never be locked; other locked lines have nothing running.
       lines[def.id] = def.unlockCost === 0 ? { ...lockedLine(), level: 1, repairsCompleted: line.repairsCompleted } : { ...lockedLine(), repairsCompleted: line.repairsCompleted };
     } else {
-      lines[def.id] = { ...line, repairing: line.repairing || line.hasMechanic, progress: line.repairing || line.hasMechanic ? line.progress : 0 };
+      const hasMechanic = line.hasMechanic && line.level >= content.lines.mechanicLevel;
+      const repairing = line.repairing || hasMechanic;
+      lines[def.id] = { ...line, hasMechanic, repairing, progress: repairing ? line.progress : 0 };
     }
   }
-  const shopIds = new Set(era.shop.map((i) => i.id));
-  const shopOwned = [...new Set(state.shopOwned)].filter((id) => shopIds.has(id));
-  const recentTapTimes = state.recentTapTimes.slice(-content.taps.maxPerSecond);
-  return { ...state, lines, shopOwned, recentTapTimes };
+  const withLines = { ...state, lines };
+  const shopOwned = [...new Set(state.shopOwned)].filter((id) => {
+    const item = era.shop.find((i) => i.id === id);
+    return item !== undefined && !shopItemLineLocked(withLines, item);
+  });
+  const now = state.elapsedSeconds;
+  const recentTapTimes = state.recentTapTimes
+    .filter((t) => t > now - content.taps.windowSeconds && t <= now)
+    .slice(-content.taps.maxPerSecond);
+  return { ...withLines, shopOwned, recentTapTimes };
 }

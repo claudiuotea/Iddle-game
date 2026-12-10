@@ -6,6 +6,18 @@ import { CONTENT, type Content, type LineId } from "../content";
 import { payMultiplier, speedMultiplier } from "./modifiers";
 import { currentEra, findLineDef, type GameState, type LineState } from "./state";
 
+/**
+ * Progress this close to a whole repair counts as complete. Float sums fall just short
+ * (10 taps of 0.1 add up to 0.9999999999999999), which must not cost the player a tap.
+ */
+export const PROGRESS_EPSILON = 1e-9;
+
+/** Splits accumulated progress into finished repairs and the progress of the next one. */
+export function splitProgress(total: number): { completions: number; progress: number } {
+  const completions = Math.floor(total + PROGRESS_EPSILON);
+  return { completions, progress: Math.max(0, total - completions) };
+}
+
 export interface LineStats {
   repairSeconds: number;
   payPerRepair: number;
@@ -48,10 +60,10 @@ export function advanceProduction(
     const { repairSeconds, payPerRepair } = lineStats(state, def.id, content);
     const total = line.progress + dtSeconds / repairSeconds;
     if (line.hasMechanic) {
-      const completions = Math.floor(total);
+      const { completions, progress } = splitProgress(total);
       earned += completions * payPerRepair;
-      lines[def.id] = { ...line, progress: total - completions, repairsCompleted: line.repairsCompleted + completions };
-    } else if (total >= 1) {
+      lines[def.id] = { ...line, progress, repairsCompleted: line.repairsCompleted + completions };
+    } else if (total >= 1 - PROGRESS_EPSILON) {
       earned += payPerRepair;
       lines[def.id] = { ...line, repairing: false, progress: 0, repairsCompleted: line.repairsCompleted + 1 };
     } else {

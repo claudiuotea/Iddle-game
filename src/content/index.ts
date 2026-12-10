@@ -14,6 +14,7 @@ export const CONTENT: Content = {
     milestoneSpeedMultiplier: ECONOMY.lines.milestoneSpeedMultiplier,
   },
   taps: { ...ECONOMY.taps },
+  saveLimits: { ...ECONOMY.saveLimits },
 };
 
 export type * from "./types";

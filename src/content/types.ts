@@ -60,4 +60,13 @@ export interface Content {
     /** Fraction of a repair one tap adds, at tap power ×1. */
     progressPerTap: number;
   };
+  /** Upper bounds checked when a save is loaded; a save above them is rejected. */
+  saveLimits: {
+    /** Highest line level. */
+    maxLineLevel: number;
+    /** Highest coins and coins earned this run. */
+    maxCoins: number;
+    /** Highest game time in seconds. */
+    maxElapsedSeconds: number;
+  };
 }
