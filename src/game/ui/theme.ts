@@ -1,0 +1,189 @@
+/**
+ * Style tokens from docs/ui/style-guide.md: colors, fonts, depths, motion, and the
+ * 720×1280 logical layout. Presentation only; no game rules or balance numbers.
+ */
+import * as Phaser from "phaser";
+
+/** Logical canvas size in game units (gu). */
+export const W = 720;
+export const H = 1280;
+
+/**
+ * Device pixels per game unit. The canvas is created at W×H × renderScale and the camera zooms by
+ * the same factor, so the layout stays in game units while text and edges are drawn at the
+ * screen's real resolution (sharp on high-DPI phones).
+ */
+let renderScale = 1;
+export function setRenderScale(scale: number): void {
+  renderScale = scale;
+}
+export function getRenderScale(): number {
+  return renderScale;
+}
+
+export const COLOR = {
+  bgDeep: 0x1b1f3a,
+  bgSlate: 0x2b2f55,
+  card: 0xfff6e5,
+  cardDim: 0xd9cfbe,
+  outline: 0x2a1e2e,
+  textDark: 0x3a2e39,
+  white: 0xffffff,
+  shadow: 0x000000,
+  track: 0x3a2e39,
+} as const;
+
+export interface ColorPair {
+  fill: number;
+  edge: number;
+}
+
+export const MEANING = {
+  coin: { fill: 0xffc83d, edge: 0xb7791f },
+  buy: { fill: 0x4cc25a, edge: 0x2e8b3a },
+  auto: { fill: 0x3fa7f5, edge: 0x1f6fb2 },
+  goal: { fill: 0xff8a3d, edge: 0xc45a14 },
+  disabled: { fill: 0xb8b3a8, edge: 0x8c877d },
+  progress: { fill: 0x7cf08a, edge: 0x2e8b3a },
+  danger: { fill: 0xe5484d, edge: 0xa3262b },
+} as const satisfies Record<string, ColorPair>;
+
+/** CSS color strings for text. */
+export const CSS = {
+  white: "#FFFFFF",
+  textDark: "#3A2E39",
+  textMuted: "#7A6E73",
+  lightMuted: "#C9CFF5",
+  income: "#7CF08A",
+  coin: "#FFC83D",
+  outline: "#2A1E2E",
+  goal: "#FF8A3D",
+} as const;
+
+/** Placeholder art colors per vehicle line (replaced by real art in M10). */
+export const LINE_ART: Record<string, number> = {
+  bicycle: 0x66c7d9,
+  scooter: 0xe88bc4,
+  motorbike: 0x9fb4d0,
+};
+export const LINE_ART_DEFAULT = 0xa0a0c0;
+
+export const FONT_FAMILY = "Fredoka, system-ui, sans-serif";
+
+export interface FontToken {
+  size: number;
+  weight: number;
+  stroke: number;
+}
+
+export const FONT = {
+  hero: { size: 72, weight: 700, stroke: 6 },
+  coins: { size: 56, weight: 700, stroke: 6 },
+  title: { size: 40, weight: 700, stroke: 5 },
+  cardTitle: { size: 32, weight: 700, stroke: 0 },
+  button: { size: 30, weight: 700, stroke: 4 },
+  income: { size: 28, weight: 700, stroke: 4 },
+  body: { size: 26, weight: 600, stroke: 0 },
+  small: { size: 22, weight: 600, stroke: 3 },
+  tiny: { size: 20, weight: 600, stroke: 3 },
+  pop: { size: 34, weight: 700, stroke: 5 },
+} as const satisfies Record<string, FontToken>;
+
+export const DEPTH = {
+  backdrop: 0,
+  cards: 10,
+  feedback: 20,
+  hud: 30,
+  sheet: 40,
+  modal: 50,
+  toast: 60,
+} as const;
+
+/** Motion tokens (ms). */
+export const T = {
+  press: 80,
+  pop: 250,
+  sheetIn: 250,
+  sheetOut: 200,
+  float: 700,
+  count: 300,
+  flash: 120,
+  celebrate: 900,
+} as const;
+
+/** Touch rules (style guide §5). */
+export const HIT_PAD = 8;
+export const DRAG_SLOP = 12;
+
+/** Repair times below this are shown as a striped full bar with $/s ("fast mode"). */
+export const FAST_MODE_SECONDS = 0.25;
+
+/**
+ * Adds a text in a font token. `stroked` adds the token's outline stroke (for text on colors
+ * or on the backdrop). Text is rendered at the screen's resolution.
+ */
+export function addText(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  text: string,
+  font: FontToken,
+  color: string,
+  stroked = false,
+): Phaser.GameObjects.Text {
+  return scene.add.text(x, y, text, {
+    fontFamily: FONT_FAMILY,
+    fontSize: `${font.size}px`,
+    fontStyle: String(font.weight),
+    color,
+    stroke: CSS.outline,
+    strokeThickness: stroked ? font.stroke : 0,
+    resolution: renderScale,
+  });
+}
+
+/** Sets a text's color and stroke only when they change (setColor re-renders the text). */
+export function styleText(t: Phaser.GameObjects.Text, color: string, strokeThickness: number): void {
+  if (t.style.color !== color) t.setColor(color);
+  if (t.style.strokeThickness !== strokeThickness) t.setStroke(CSS.outline, strokeThickness);
+}
+
+/** Lighter version of a color, for progress fills on disabled buttons. */
+export function lighten(color: number, amount: number): number {
+  const c = Phaser.Display.Color.IntegerToColor(color);
+  const mix = (v: number) => Math.round(v + (255 - v) * amount);
+  return Phaser.Display.Color.GetColor(mix(c.red), mix(c.green), mix(c.blue));
+}
+
+export function darken(color: number, amount: number): number {
+  const c = Phaser.Display.Color.IntegerToColor(color);
+  const mix = (v: number) => Math.round(v * (1 - amount));
+  return Phaser.Display.Color.GetColor(mix(c.red), mix(c.green), mix(c.blue));
+}
+
+/** Draws the coin icon (placeholder: a gold circle with "$" drawn as two strokes). */
+export function drawCoin(g: Phaser.GameObjects.Graphics, cx: number, cy: number, size: number): void {
+  const r = size / 2;
+  g.fillStyle(MEANING.coin.edge, 1);
+  g.fillCircle(cx, cy + size * 0.06, r);
+  g.fillStyle(MEANING.coin.fill, 1);
+  g.fillCircle(cx, cy, r);
+  g.lineStyle(size < 48 ? 3 : 4, COLOR.outline, 1);
+  g.strokeCircle(cx, cy, r);
+  g.lineStyle(Math.max(2, size * 0.1), MEANING.coin.edge, 1);
+  g.strokeCircle(cx, cy, r * 0.62);
+}
+
+/** Draws a padlock centered at (cx, cy). */
+export function drawPadlock(g: Phaser.GameObjects.Graphics, cx: number, cy: number, size: number, color: number = COLOR.white): void {
+  const bodyW = size * 0.8;
+  const bodyH = size * 0.55;
+  g.lineStyle(size * 0.12, color, 1);
+  g.beginPath();
+  g.arc(cx, cy - bodyH * 0.25, size * 0.25, Math.PI, 0, false);
+  g.strokePath();
+  g.fillStyle(color, 1);
+  g.fillRoundedRect(cx - bodyW / 2, cy - bodyH * 0.25, bodyW, bodyH, size * 0.1);
+  g.fillStyle(COLOR.outline, 1);
+  g.fillCircle(cx, cy + bodyH * 0.05, size * 0.07);
+}

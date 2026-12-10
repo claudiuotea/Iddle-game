@@ -1,6 +1,6 @@
 # Garage to Galaxy
 
-Mobile idle tycoon game with raids. Design: [docs/GDD.md](docs/GDD.md).
+Mobile idle tycoon game with raids. Design: [docs/GDD.md](docs/GDD.md). **Status, next steps and what you can run: [docs/STATUS.md](docs/STATUS.md).**
 
 ## Commands
 
@@ -20,3 +20,4 @@ Mobile idle tycoon game with raids. Design: [docs/GDD.md](docs/GDD.md).
 | `src/content/` | Economy numbers and game data | Data only; all tunable values live here |
 | `src/game/` | Phaser scenes and UI | Reads state and calls core actions; no game rules |
 | `src/sim/` | Balance simulator | Runs `core` headless |
+| `public/` | Static files copied into the build | `fonts/Fredoka-OFL.txt`: license of the bundled Fredoka font (`@fontsource/fredoka`) |

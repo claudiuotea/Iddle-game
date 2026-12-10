@@ -63,8 +63,9 @@ Six eras. Each has 3 vehicle lines (stored as data, so later eras can get 4–5 
 | Scooter | $100 | 4 s | $40 | ×1.12, base $100 | $800 |
 | Motorbike | $1,500 | 10 s | $500 | ×1.13, base $1,500 | $10,000 |
 
-- Level cost: `cost(L) = base × growth^L`
+- Level cost: the upgrade from level L to L+1 costs `base × growth^(L-1)`, so the first upgrade costs exactly the base
 - Pay per repair: `pay = basePay × level × milestoneMultipliers × shopMultipliers × prestigeBonus`
+- **Prices are charged exactly as shown (decided 2026-12-10, implemented in M3):** every price is rounded up the same way the screen shows it: whole dollars under $1,000, 3 significant digits above (e.g. $12,345 is charged as $12,400). What the player sees is what they pay. Measured effect on the Garage: +0.13–0.16% total cost (about 2 seconds over a 20-minute era); a few early Bicycle upgrades cost up to 11% more (under half a second each). This replaces M1's "show rounded up, charge exact" (M1 acceptance criterion 6: $5.40 becomes $6).
 - Later eras: the same structure with all money values scaled by an era factor (start at ×500 per era; tune).
 - Era goal "Move to the Workshop": $250,000 (tune so the first era change takes **about 20 minutes**).
 
@@ -355,6 +356,19 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | M9 | Long-run balancing (14.1) | 90-day simulation with all systems, best parameter set chosen, HTML report |
 | M10 | Art, sound, polish, Android build | Installs and plays on a phone |
 | Later | Real players backend, events, VIP pass, iOS | — |
+
+### 15.1 Marketing-related additions to milestone plans (approved 2026-12-10)
+
+From the early marketing research (`docs/marketing/in-game-features.md`). The architect includes these in the plans:
+
+| Milestone | Addition |
+|---|---|
+| M2 | **Analytics interface** that does nothing yet (no provider). The simulator emits the same events, so real data can later be compared with the simulator's predictions. |
+| M4–M5 | **Highlight log**: stores the seed and player inputs of big moments (era change, raid jackpot, revenge win) so they can be replayed exactly. |
+| M5 | **Director mode**, **development builds only** (never in release builds): loads a scene in 9:16, 1:1 or 16:9 framing without debug text, so a script can record gameplay clips and store screenshots. The exploit-hunter checks that it can't be reached in a release build. |
+| M7 | Rules for when to ask for a store review (after happy moments only, from about day 3, never after a loss), as plain core logic. |
+| M8 | Real analytics provider and remote config, sharing one consent screen with ads. |
+| M10 | Native review dialog, share image cards, install-source tracking, app links. |
 
 ## 16. Open questions
 

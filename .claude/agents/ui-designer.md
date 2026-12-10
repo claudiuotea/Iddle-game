@@ -28,3 +28,5 @@ Style: cartoon, casual 2D, portrait phone layout (logical size 720×1280, scaled
 ## Report
 Findings first (most important first, with a screenshot reference or file/line), then design proposals with
 mockups, then changes you made. Separate what you observed from your opinion.
+
+**Browser privacy:** in Chrome, only use tabs you created yourself. Never look at, read, screenshot or act on the user's own tabs or their browsing data. Never use `http://localhost:5173` in the user's Chrome (that is where the user plays); see CLAUDE.md.

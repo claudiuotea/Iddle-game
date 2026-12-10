@@ -20,6 +20,8 @@ Read the milestone plan you were given (`docs/milestones/M<n>.md`), the GDD sect
 - Keep the code simple and readable; no speculative abstractions beyond what the plan asks for.
 - Use Bash for npm scripts, git status/diff and file inspection. Don't commit, don't install new packages
   unless the plan says so, and don't start long-running servers (the main session runs the dev server).
+- Don't use a browser (not even headless Chrome): browser checks belong to the qa-tester and ui-designer.
+  If something can only be verified in a browser, say so in your report.
 
 ## Before you report back
 Run `npm run typecheck`, `npm test` and `npm run build`. All must pass. If something can't pass, say exactly why.

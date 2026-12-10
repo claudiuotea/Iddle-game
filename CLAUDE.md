@@ -8,19 +8,47 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 - `qa-tester`: independent checks against the acceptance criteria, extra `*.qa.test.ts` tests, plays the game in Chrome.
 - `balance-designer`: numbers in `src/content/`, simulator in `src/sim/`, keeps `docs/GDD.md` current.
 - `ui-designer`: screens, style guide and game feel in `docs/ui/`, reviews the game in Chrome.
+- `exploit-hunter`: tries to cheat and break the game (saves, clock, taps, economy; later raids, ads, purchases); adds `*.exploit.test.ts`.
+- `monetization`: researches and proposes in-game ads, offers and events in `docs/monetization/`; never edits code, content or UI files.
+- `marketing-launch`: after the game is done, plans launch, store page, channels, budgets and especially automation in `docs/marketing/`; proposes new automation agents. Nothing is posted, sent or paid without the user's approval each time.
 
 ## Workflow
 **Milestones** use the full pipeline:
 1. `architect` (+ `ui-designer` for screens, `balance-designer` for numbers) writes the plan.
 2. **The user approves the plan** before any code is written.
 3. `implementer` builds it.
-4. `qa-tester` and `ui-designer` (and `balance-designer` when numbers are involved) check it in parallel.
+4. `qa-tester` and `ui-designer` (and `balance-designer` when numbers are involved, `exploit-hunter` when saves, time, money, raids, ads or purchases are involved) check it in parallel.
 5. Fixes go back to `implementer`, then `architect` does the final review.
-6. Commit locally on the milestone's branch.
+6. Commit locally on the milestone's branch, and update `docs/STATUS.md`.
 
 **Small fixes** are done directly in the main session, without the pipeline.
 
+`monetization` proposals go to `docs/monetization/`; the main session passes them to `ui-designer` (layout) and `balance-designer` (numbers), and the user approves them.
+
 Give agents the plan file and the requirements, not another agent's reasoning, so their checks stay independent.
+
+### Rules for parallel work
+- Agents run in parallel only when they don't change the same files and don't depend on each other's results.
+  The implementer always works alone; one implementer does all fixes.
+- During checks, every checker only adds its own test files (`*.qa.test.ts`, `*.exploit.test.ts`) or reports.
+  The `ui-designer` reports only (and may update `docs/ui/`); it doesn't edit `src/` during checks.
+- Browser checks share one dev server (started by the main session) but each checker gets its **own address**,
+  so each has its own saved game: qa-tester `http://localhost:5173`, ui-designer `http://127.0.0.1:5173`,
+  exploit-hunter `http://<LAN IP>:5173`. Each agent uses its own tab and closes it when done.
+- **Privacy rule for the user's Chrome (Claude in Chrome extension):** only use tabs you created yourself in your own
+  tab group. Never list, switch to, read, screenshot or act on the user's own tabs, and never read browsing history,
+  bookmarks, cookies or saved data of other sites. Close your tabs when done. In the user's Chrome, don't use
+  `http://localhost:5173` (the user plays there and has a saved game); use the LAN address or `127.0.0.1` instead.
+- The Claude in Chrome extension is usually **not available to background agents**. Their fallback is headless
+  Chrome driven through the DevTools protocol, with a separate profile per run in the scratchpad, at their own
+  address. The implementer never uses a browser.
+- Make a checkpoint commit after the implementer finishes and before checks start, so checker additions stay separate.
+
+### Decisions recorded from the user
+- Marketing work starts after the game is done; only the automation research (features the game needs and
+  automation agents) is done earlier. See `docs/marketing/`, which notes what must be re-run before launch.
+- The GitHub repository should be **private** (it holds the agents). If the code ever goes public, move
+  `.claude/` to a private submodule **before** the first public push.
 
 ## Git
 - Commit locally at the end of each milestone and after meaningful fixes. No remote yet (GitHub comes later).
