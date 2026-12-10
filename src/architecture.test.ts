@@ -24,6 +24,9 @@ const FORBIDDEN: { pattern: RegExp; reason: string; onlyIn?: string[] }[] = [
 /** Balance numbers of GDD §4.2 that must only appear in src/content (docs/milestones/M1.md AC 20). */
 const BALANCE_NUMBERS = /(?<![\w.])(1\.08|1\.12|1\.13|0\.05|1500|1_500)(?![\w.])/;
 
+/** Deposit and offline numbers of M2 (cap hours, cap prices, time thresholds) that must only appear in src/content (M2.md AC 19). */
+const DEPOSIT_NUMBERS = /(?<![\w.])(60|1800|1_800|86400|86_400|2592000|2_592_000|2000|2_000|20000|20_000|100000|100_000|500000|500_000|2500000|2_500_000)(?![\w.])/;
+
 function stripComments(code: string): string {
   return code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
@@ -55,6 +58,13 @@ describe("architecture", () => {
   it("keeps the Garage balance numbers out of src/core", () => {
     const problems = listTsFiles(join(SRC, "core"))
       .filter((file) => BALANCE_NUMBERS.test(stripComments(readFileSync(file, "utf8"))))
+      .map((file) => relative(SRC, file));
+    expect(problems).toEqual([]);
+  });
+
+  it("keeps the deposit and offline numbers out of src/core", () => {
+    const problems = listTsFiles(join(SRC, "core"))
+      .filter((file) => DEPOSIT_NUMBERS.test(stripComments(readFileSync(file, "utf8"))))
       .map((file) => relative(SRC, file));
     expect(problems).toEqual([]);
   });

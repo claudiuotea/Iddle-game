@@ -1,5 +1,5 @@
 /**
- * Named sound hooks (docs/ui/style-guide.md §9). M1 is silent: the UI calls the hooks so that
+ * Named sound hooks (docs/ui/style-guide.md §9). The game is silent until M10: the UI calls the hooks so that
  * M10 only has to add the sound files here.
  */
 export type SfxHook =
@@ -13,7 +13,13 @@ export type SfxHook =
   | "sfx.unlock"
   | "sfx.sheetOpen"
   | "sfx.sheetClose"
-  | "sfx.toggle";
+  | "sfx.toggle"
+  | "sfx.welcome"
+  | "sfx.coinTick"
+  | "sfx.depositFull"
+  | "sfx.collect"
+  | "sfx.capUp"
+  | "sfx.warning";
 
 const MIN_GAP_MS = 50;
 const lastPlayed = new Map<SfxHook, number>();

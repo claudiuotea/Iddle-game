@@ -114,4 +114,21 @@ describe("save storage", () => {
     expect(storage.data).toBe(good);
     expect(slot.save(state)).toBe(true);
   });
+
+  it("changedOutside detects another session's save and stops saving (M2 §3.10)", () => {
+    const storage = new MemorySaveStorage(null);
+    const slot = new SaveSlot(storage);
+    const { state } = slot.load(1);
+    expect(slot.changedOutside()).toBe(false);
+    expect(slot.save(state)).toBe(true);
+    expect(slot.changedOutside()).toBe(false);
+    storage.data = serializeSave({ ...state, coins: 5 });
+    expect(slot.changedOutside()).toBe(true);
+    expect(slot.stoppedByExternalChange).toBe(true);
+    // It stays detected even if the other tab's save goes away, and nothing is written.
+    storage.data = null;
+    expect(slot.changedOutside()).toBe(true);
+    expect(slot.save(state)).toBe(false);
+    expect(storage.data).toBeNull();
+  });
 });

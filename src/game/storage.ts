@@ -164,6 +164,15 @@ export class SaveSlot {
     return true;
   }
 
+  /**
+   * Checks whether the save was changed outside this session (another tab saved) since this session
+   * last read or wrote it. Once true it stays true, and saving stops, like save() finding the change.
+   */
+  changedOutside(): boolean {
+    if (!this.externalChange && !this.newerVersion && this.storage.read() !== this.lastSeen) this.externalChange = true;
+    return this.externalChange;
+  }
+
   /** True once a save from outside this session was detected (saving has stopped). */
   get stoppedByExternalChange(): boolean {
     return this.externalChange;

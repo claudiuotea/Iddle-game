@@ -4,6 +4,7 @@
 import { CONTENT, type Content, type LineId, type ShopItemDef, type ShopItemId } from "../content";
 import { tapPower } from "./modifiers";
 import { PROGRESS_EPSILON, addEarnings, lineStats, splitProgress } from "./production";
+import type { GameEvent } from "./events";
 import { currentEra, findLineDef, type GameState, type LineState } from "./state";
 
 export type ActionFailure =
@@ -16,14 +17,18 @@ export type ActionFailure =
   | "lineLocked"
   | "rateLimited"
   /** The price overflowed to Infinity (or is NaN): nothing can pay it. */
-  | "costNotFinite";
+  | "costNotFinite"
+  /** collectDeposit: nothing to collect. */
+  | "depositEmpty"
+  /** buyDepositCap: already at the highest level. */
+  | "maxLevel";
 
-export type ActionResult = { ok: true; state: GameState } | { ok: false; reason: ActionFailure };
+export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 
-const fail = (reason: ActionFailure): ActionResult => ({ ok: false, reason });
+export const fail = (reason: ActionFailure): ActionResult => ({ ok: false, reason });
 
 /** Why the state can't pay `cost`, or null if it can. A non-finite price is never payable. */
-function cannotPay(state: GameState, cost: number): ActionFailure | null {
+export function cannotPay(state: GameState, cost: number): ActionFailure | null {
   if (!Number.isFinite(cost)) return "costNotFinite";
   return state.coins >= cost ? null : "notEnoughCoins";
 }
@@ -49,31 +54,36 @@ export function tapLine(state: GameState, lineId: LineId, content: Content = CON
   const recent = state.recentTapTimes.filter((t) => t > now - windowSeconds);
   if (recent.length >= maxPerSecond) return fail("rateLimited");
 
+  const totalTaps = state.stats.totalTaps + 1;
   let next: GameState = {
     ...state,
     recentTapTimes: [...recent, now],
-    stats: { ...state.stats, totalTaps: state.stats.totalTaps + 1 },
+    stats: { ...state.stats, totalTaps },
   };
+  const tapped: GameEvent = { type: "tapped", lineId, totalTaps };
 
   if (!line.repairing) {
-    return { ok: true, state: withLine(next, lineId, { ...line, repairing: true, progress: 0 }) };
+    return { ok: true, state: withLine(next, lineId, { ...line, repairing: true, progress: 0 }), events: [tapped] };
   }
 
   const total = line.progress + progressPerTap * tapPower(state, content);
-  if (total < 1 - PROGRESS_EPSILON) return { ok: true, state: withLine(next, lineId, { ...line, progress: total }) };
+  if (total < 1 - PROGRESS_EPSILON) return { ok: true, state: withLine(next, lineId, { ...line, progress: total }), events: [tapped] };
 
   const { payPerRepair } = lineStats(state, lineId, content);
+  let count = 1;
   if (line.hasMechanic) {
     const { completions, progress } = splitProgress(total);
-    next = withLine(next, lineId, {
-      ...line,
-      progress,
-      repairsCompleted: line.repairsCompleted + completions,
-    });
-    return { ok: true, state: addEarnings(next, completions * payPerRepair) };
+    count = completions;
+    next = withLine(next, lineId, { ...line, progress, repairsCompleted: line.repairsCompleted + completions });
+  } else {
+    next = withLine(next, lineId, { ...line, repairing: false, progress: 0, repairsCompleted: line.repairsCompleted + 1 });
   }
-  next = withLine(next, lineId, { ...line, repairing: false, progress: 0, repairsCompleted: line.repairsCompleted + 1 });
-  return { ok: true, state: addEarnings(next, payPerRepair) };
+  const earned = count * payPerRepair;
+  return {
+    ok: true,
+    state: addEarnings(next, earned),
+    events: [tapped, { type: "repairsCompleted", lineId, count, earned, via: "tap" }],
+  };
 }
 
 // ---------- Lines ----------
@@ -93,7 +103,11 @@ export function unlockLine(state: GameState, lineId: LineId, content: Content = 
   const unpaid = cannotPay(state, def.unlockCost);
   if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, level: 1, hasMechanic: false, repairing: false, progress: 0 });
-  return { ok: true, state: { ...next, coins: state.coins - def.unlockCost } };
+  return {
+    ok: true,
+    state: { ...next, coins: state.coins - def.unlockCost },
+    events: [{ type: "lineUnlocked", lineId, cost: def.unlockCost }],
+  };
 }
 
 /**
@@ -134,8 +148,13 @@ export function buyLevels(state: GameState, lineId: LineId, count: number, conte
   const cost = levelCost(state, lineId, count, content);
   const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
-  const next = withLine(state, lineId, { ...line, level: line.level + count });
-  return { ok: true, state: { ...next, coins: state.coins - cost } };
+  const level = line.level + count;
+  const next = withLine(state, lineId, { ...line, level });
+  return {
+    ok: true,
+    state: { ...next, coins: state.coins - cost },
+    events: [{ type: "levelsBought", lineId, count, cost, level }],
+  };
 }
 
 /** Hires the line's mechanic: from then on it repairs on its own. Starts the line if it was idle. */
@@ -149,7 +168,12 @@ export function hireMechanic(state: GameState, lineId: LineId, content: Content 
   const unpaid = cannotPay(state, def.mechanicCost);
   if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, hasMechanic: true, repairing: true });
-  return { ok: true, state: { ...next, coins: state.coins - def.mechanicCost } };
+  const mechanicsOwned = Object.values(next.lines).filter((l) => l.hasMechanic).length;
+  return {
+    ok: true,
+    state: { ...next, coins: state.coins - def.mechanicCost },
+    events: [{ type: "mechanicHired", lineId, cost: def.mechanicCost, mechanicsOwned }],
+  };
 }
 
 // ---------- Shop ----------
@@ -171,5 +195,9 @@ export function buyShopItem(state: GameState, itemId: ShopItemId, content: Conte
   if (shopItemLineLocked(state, item)) return fail("lineLocked");
   const unpaid = cannotPay(state, item.cost);
   if (unpaid) return fail(unpaid);
-  return { ok: true, state: { ...state, coins: state.coins - item.cost, shopOwned: [...state.shopOwned, itemId] } };
+  return {
+    ok: true,
+    state: { ...state, coins: state.coins - item.cost, shopOwned: [...state.shopOwned, itemId] },
+    events: [{ type: "shopItemBought", itemId, cost: item.cost }],
+  };
 }

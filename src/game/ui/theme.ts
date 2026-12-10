@@ -109,6 +109,10 @@ export const T = {
   count: 300,
   flash: 120,
   celebrate: 900,
+  /** Return modal amount count-up (Cubic.out). */
+  depositCount: 800,
+  /** HUD coin roll-up after collecting the deposit (Cubic.out). */
+  collect: 800,
 } as const;
 
 /** Touch rules (style guide §5). */
@@ -186,4 +190,44 @@ export function drawPadlock(g: Phaser.GameObjects.Graphics, cx: number, cy: numb
   g.fillRoundedRect(cx - bodyW / 2, cy - bodyH * 0.25, bodyW, bodyH, size * 0.1);
   g.fillStyle(COLOR.outline, 1);
   g.fillCircle(cx, cy + bodyH * 0.05, size * 0.07);
+}
+
+/**
+ * Draws the coin jar (deposit icon), centered at (cx, cy), filled with coin color from the bottom
+ * (`fill` 0..1). `overflow` draws coins heaped over the rim (full deposit).
+ */
+export function drawJar(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number, fill: number, overflow = false): void {
+  const lidH = h * 0.16;
+  const bodyTop = cy - h / 2 + lidH;
+  const bodyH = h - lidH;
+  const r = Math.min(w * 0.22, 24);
+  const stroke = w < 60 ? 3 : 5;
+  // Glass.
+  g.fillStyle(COLOR.white, 0.25);
+  g.fillRoundedRect(cx - w / 2, bodyTop, w, bodyH, r);
+  // Coins inside, from the bottom.
+  const f = Math.max(0, Math.min(1, fill));
+  if (f > 0) {
+    const fh = Math.max(r * 0.6, bodyH * f);
+    const rr = Math.min(r, fh / 2);
+    const top = f > 0.95 ? rr : Math.min(4, rr);
+    g.fillStyle(MEANING.coin.fill, 1);
+    g.fillRoundedRect(cx - w / 2, bodyTop + bodyH - fh, w, fh, { tl: top, tr: top, bl: rr, br: rr });
+    g.lineStyle(Math.max(2, stroke - 1), MEANING.coin.edge, 1);
+    g.lineBetween(cx - w / 2 + r * 0.5, bodyTop + bodyH - fh + stroke, cx + w / 2 - r * 0.5, bodyTop + bodyH - fh + stroke);
+  }
+  if (overflow) {
+    g.fillStyle(MEANING.coin.fill, 1);
+    g.lineStyle(Math.max(2, stroke - 1), COLOR.outline, 1);
+    for (const dx of [-0.25, 0, 0.25]) {
+      g.fillCircle(cx + dx * w, bodyTop - lidH * 0.2 - (dx === 0 ? lidH * 0.5 : 0), w * 0.14);
+      g.strokeCircle(cx + dx * w, bodyTop - lidH * 0.2 - (dx === 0 ? lidH * 0.5 : 0), w * 0.14);
+    }
+  }
+  g.lineStyle(stroke, COLOR.outline, 1);
+  g.strokeRoundedRect(cx - w / 2, bodyTop, w, bodyH, r);
+  // Lid / rim.
+  g.fillStyle(MEANING.coin.edge, 1);
+  g.fillRoundedRect(cx - w * 0.38, cy - h / 2, w * 0.76, lidH, lidH / 3);
+  g.strokeRoundedRect(cx - w * 0.38, cy - h / 2, w * 0.76, lidH, lidH / 3);
 }

@@ -32,4 +32,18 @@ describe("Garage content", () => {
     expect(CONTENT.lines).toEqual({ mechanicLevel: 5, speedMilestones: [10, 25, 50, 100, 200], milestoneSpeedMultiplier: 2 });
     expect(CONTENT.taps).toEqual({ maxPerSecond: 10, windowSeconds: 1, progressPerTap: 0.05 });
   });
+
+  it("has 6 deposit cap levels, 2 h to 8 h, level 0 free, ascending costs (M2 §3.3)", () => {
+    const levels = CONTENT.deposit.capLevels;
+    expect(levels.map((l) => l.hours)).toEqual([2, 3, 4, 5, 6, 8]);
+    expect(levels[0]!.cost).toBe(0);
+    for (let i = 1; i < levels.length; i++) {
+      expect(levels[i]!.hours).toBeGreaterThan(levels[i - 1]!.hours);
+      expect(levels[i]!.cost).toBeGreaterThan(levels[i - 1]!.cost);
+    }
+  });
+
+  it("has the offline thresholds of M2 §3.3 and §7", () => {
+    expect(CONTENT.offline).toEqual({ minAwaySeconds: 60, returnScreenSeconds: 1800, maxAwaySeconds: 2_592_000, maxClockDebtSeconds: 86_400 });
+  });
 });

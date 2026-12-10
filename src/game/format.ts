@@ -69,3 +69,8 @@ export function formatTime(seconds: number): string {
   if (total < 86400) return `${Math.floor(total / 3600)}h ${String(Math.floor((total % 3600) / 60)).padStart(2, "0")}m`;
   return `${Math.floor(total / 86400)}d ${Math.floor((total % 86400) / 3600)}h`;
 }
+
+/** A deposit cap or other whole-hour duration: "2h", "8h"; other durations as formatTime. */
+export function formatHours(seconds: number): string {
+  return Number.isInteger(seconds / 3600) && seconds > 0 ? `${seconds / 3600}h` : formatTime(seconds);
+}

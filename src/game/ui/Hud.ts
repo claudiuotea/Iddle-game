@@ -24,6 +24,7 @@ export class Hud {
   private shown = 0;
   private countUpStart = -1;
   private countUpFrom = 0;
+  private countUpMs = LOAD_COUNT_MS;
   private lastBounce = 0;
   private arrowMs = 0;
   readonly gear: Button;
@@ -59,14 +60,37 @@ export class Hud {
   countUpOnLoad(timeMs: number): void {
     this.countUpStart = timeMs;
     this.countUpFrom = 0;
+    this.countUpMs = LOAD_COUNT_MS;
     this.shown = 0;
+  }
+
+  /**
+   * After collecting the deposit: the counter rolls from what it shows now to the real value over
+   * t.collect, starting after `delayMs` (never above the real value).
+   */
+  rollUpAfterCollect(timeMs: number, delayMs: number): void {
+    this.countUpStart = timeMs + delayMs;
+    this.countUpFrom = this.shown;
+    this.countUpMs = T.collect;
+  }
+
+  /** A "+$X" float under the coins (deposit collected). */
+  gained(amount: number): void {
+    const t = addText(this.scene, COINS_X, COINS_Y + 40, `+${formatMoney(amount, "down")}`, FONT.pop, CSS.coin, true).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.scene.tweens.add({ targets: t, y: COINS_Y + 40 - SPENT_RISE, duration: T.float, ease: "Cubic.out" });
+    this.scene.tweens.add({ targets: t, alpha: 0, delay: T.float - FADE_MS, duration: FADE_MS, onComplete: () => t.destroy() });
+  }
+
+  /** One bounce of the coin icon (a flying coin landed). */
+  bounceCoin(): void {
+    this.scene.tweens.add({ targets: this.coinIcon, scale: { from: 1.15, to: 1 }, duration: 120 });
   }
 
   update(coins: number, income: number, dtMs: number, timeMs: number): void {
     const before = this.shown;
     if (this.countUpStart >= 0) {
-      const t = Math.min(1, (timeMs - this.countUpStart) / LOAD_COUNT_MS);
-      this.shown = this.countUpFrom + (coins - this.countUpFrom) * (1 - (1 - t) ** 3);
+      const t = Math.max(0, Math.min(1, (timeMs - this.countUpStart) / this.countUpMs));
+      this.shown = Math.min(coins, this.countUpFrom + (coins - this.countUpFrom) * (1 - (1 - t) ** 3));
       if (t >= 1) this.countUpStart = -1;
     } else if (coins > this.shown) {
       // Roll up (t.count), never above the real value.

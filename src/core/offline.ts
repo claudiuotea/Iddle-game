@@ -1,0 +1,120 @@
+/**
+ * Time away (docs/milestones/M2.md §3.2, §3.5). The game reads the wall clock (ms since the epoch)
+ * and passes it in; core never reads a clock. Wall time only measures absences; the accepted away
+ * time is then added to game time (elapsedSeconds), which never goes backwards.
+ *
+ * Clock rules: the first stamp accepts nothing. A clock that went back accepts nothing and keeps the
+ * highest stamp seen (but never more than offline.maxClockDebtSeconds ahead of the clock). A forward
+ * jump accepts at most offline.maxAwaySeconds, and the deposit cap limits what that time earns.
+ */
+import { CONTENT, type Content } from "../content";
+import { depositCapSeconds } from "./deposit";
+import type { GameEvent } from "./events";
+import { advanceGameTime, advanceProduction, tickWithEvents } from "./production";
+import type { GameState } from "./state";
+
+export type ClockCheck = "first" | "ok" | "backward" | "forwardCapped";
+
+export interface AwayReport {
+  /** none: no time accepted (first stamp, or the clock went back); short: paid into coins; deposit: into the deposit. */
+  mode: "none" | "short" | "deposit";
+  /** Accepted wall seconds (after the clock rules), added to game time. */
+  awaySeconds: number;
+  /** Production seconds put into the deposit by this return (0 unless mode is deposit). */
+  creditedSeconds: number;
+  /** Money added: to the deposit, or to coins for "short". */
+  earned: number;
+  clock: ClockCheck;
+  /** Wall seconds since the last stamp, before the clock rules (null on the first stamp). */
+  rawDeltaSeconds: number | null;
+}
+
+const MS_PER_SECOND = 1000;
+const MS_PER_DAY = 24 * 3600 * MS_PER_SECOND;
+
+/** How much of the wall time since lastSeenMs is accepted, and the new lastSeenMs stamp. */
+export function acceptWallClock(
+  lastSeenMs: number | null,
+  wallNowMs: number,
+  content: Content = CONTENT,
+): { awaySeconds: number; clock: ClockCheck; rawDeltaSeconds: number | null; lastSeenMs: number } {
+  if (!Number.isFinite(wallNowMs)) throw new RangeError(`wallNowMs must be a finite number, got ${wallNowMs}`);
+  if (lastSeenMs === null) return { awaySeconds: 0, clock: "first", rawDeltaSeconds: null, lastSeenMs: wallNowMs };
+  const raw = (wallNowMs - lastSeenMs) / MS_PER_SECOND;
+  if (raw < 0) {
+    // Keep the high-water mark, but never more than maxClockDebtSeconds ahead of the clock.
+    const latest = wallNowMs + content.offline.maxClockDebtSeconds * MS_PER_SECOND;
+    return { awaySeconds: 0, clock: "backward", rawDeltaSeconds: raw, lastSeenMs: Math.min(lastSeenMs, latest) };
+  }
+  const max = content.offline.maxAwaySeconds;
+  return { awaySeconds: Math.min(raw, max), clock: raw > max ? "forwardCapped" : "ok", rawDeltaSeconds: raw, lastSeenMs: wallNowMs };
+}
+
+function stamp(state: GameState, lastSeenMs: number, wallNowMs: number): GameState {
+  return { ...state, wallClock: { lastSeenMs, firstSeenMs: state.wallClock.firstSeenMs ?? wallNowMs } };
+}
+
+/** Stamps the wall clock without crediting any time (the game calls it before every save). */
+export function noteWallClock(state: GameState, wallNowMs: number, content: Content = CONTENT): GameState {
+  return stamp(state, acceptWallClock(state.wallClock.lastSeenMs, wallNowMs, content).lastSeenMs, wallNowMs);
+}
+
+/**
+ * Credits the time since the last stamp. Under offline.minAwaySeconds it is ticked into coins like
+ * online play. Longer, production runs for at most the deposit's remaining cap time (since the last
+ * collect) and its money goes into the deposit; game time advances by the full accepted time.
+ */
+export function returnFromAway(
+  state: GameState,
+  wallNowMs: number,
+  content: Content = CONTENT,
+): { state: GameState; report: AwayReport; events: GameEvent[] } {
+  const accepted = acceptWallClock(state.wallClock.lastSeenMs, wallNowMs, content);
+  const { awaySeconds, clock, rawDeltaSeconds } = accepted;
+  let next = stamp(state, accepted.lastSeenMs, wallNowMs);
+  let mode: AwayReport["mode"];
+  let creditedSeconds = 0;
+  let earned = 0;
+  let events: GameEvent[] = [];
+
+  if (clock === "first" || clock === "backward") {
+    mode = "none";
+  } else if (awaySeconds < content.offline.minAwaySeconds) {
+    mode = "short";
+    const ticked = tickWithEvents(next, awaySeconds, content);
+    next = ticked.state;
+    for (const e of ticked.events) {
+      if (e.type !== "repairsCompleted") continue;
+      earned += e.earned;
+      events.push({ ...e, via: "away" });
+    }
+  } else {
+    mode = "deposit";
+    creditedSeconds = Math.min(awaySeconds, Math.max(0, depositCapSeconds(next, content) - next.deposit.filledSeconds));
+    const produced = advanceProduction(next, creditedSeconds, content);
+    earned = produced.earned;
+    const amount = next.deposit.amount + earned;
+    // An empty deposit never blocks the next absence.
+    const filledSeconds = amount > 0 ? next.deposit.filledSeconds + creditedSeconds : 0;
+    next = advanceGameTime({ ...produced.state, deposit: { ...next.deposit, amount, filledSeconds } }, awaySeconds, content);
+    events = produced.completed.map((c) => ({ type: "repairsCompleted", ...c, via: "away" }));
+  }
+
+  const report: AwayReport = { mode, awaySeconds, creditedSeconds, earned, clock, rawDeltaSeconds };
+  const firstSeenMs = next.wallClock.firstSeenMs ?? wallNowMs;
+  const daysSinceInstall = Math.max(0, Math.floor((wallNowMs - firstSeenMs) / MS_PER_DAY));
+  return { state: next, report, events: [{ type: "returned", report, daysSinceInstall }, ...events] };
+}
+
+/** Whether the "Welcome back" screen is due for this return (decision §7.1: 30 minutes or more away). */
+export function returnScreenDue(report: AwayReport, content: Content = CONTENT): boolean {
+  return report.mode === "deposit" && report.awaySeconds >= content.offline.returnScreenSeconds;
+}
+
+/**
+ * Whether to tell the player the device clock went back and the time away couldn't be counted.
+ * A small backward drift (under offline.minAwaySeconds, e.g. a clock sync) is not worth a message.
+ */
+export function clockNoteDue(report: AwayReport, content: Content = CONTENT): boolean {
+  return report.clock === "backward" && report.rawDeltaSeconds !== null && -report.rawDeltaSeconds >= content.offline.minAwaySeconds;
+}

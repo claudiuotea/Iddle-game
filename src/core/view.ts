@@ -4,6 +4,7 @@
  */
 import { CONTENT, type Content, type LineId, type ModifierStat, type ShopItemDef, type ShopItemId } from "../content";
 import { levelCost, maxAffordableLevels, nextLockedLineId, shopItemLineLocked } from "./actions";
+import { depositCapSeconds } from "./deposit";
 import { payMultiplier } from "./modifiers";
 import { incomePerSecond, lineStats } from "./production";
 import { currentEra, type GameState } from "./state";
@@ -66,6 +67,26 @@ export type GoalView =
   | { kind: "shopItem"; id: ShopItemId; name: string; cost: number; canBuy: boolean; etaSeconds: number | null }
   | { kind: "none" };
 
+export interface DepositView {
+  amount: number;
+  filledSeconds: number;
+  capSeconds: number;
+  /** The fill time reached the cap: further time away earns nothing until the player collects. */
+  full: boolean;
+  /** Production per second while away (automated lines only). */
+  fillRatePerSecond: number;
+  capLevel: number;
+  /** Cap hours of every level (the cap ladder), index = cap level. */
+  capHours: number[];
+  /** What a full deposit holds at the current income, at the current and the next cap. */
+  capAmount: number;
+  nextCapAmount: number | null;
+  /** Next cap level's hours and price; null at the top level. */
+  nextCapHours: number | null;
+  nextCapCost: number | null;
+  canUpgrade: boolean;
+}
+
 export interface GarageView {
   eraName: string;
   coins: number;
@@ -77,6 +98,7 @@ export interface GarageView {
   /** Items that can be bought right now (the Shop badge). */
   shopAffordableCount: number;
   goal: GoalView;
+  deposit: DepositView;
 }
 
 export function getGarageView(state: GameState, buyAmount: BuyAmount = 1, content: Content = CONTENT): GarageView {
@@ -92,6 +114,29 @@ export function getGarageView(state: GameState, buyAmount: BuyAmount = 1, conten
     shopOwnedCount: shop.filter((i) => i.owned).length,
     shopAffordableCount: shop.filter((i) => i.canBuy).length,
     goal: getGoal(state, content),
+    deposit: getDepositView(state, content),
+  };
+}
+
+export function getDepositView(state: GameState, content: Content = CONTENT): DepositView {
+  const levels = content.deposit.capLevels;
+  const capSeconds = depositCapSeconds(state, content);
+  const income = incomePerSecond(state, content);
+  const next = levels[state.deposit.capLevel + 1] ?? null;
+  const nextCapSeconds = next ? next.hours * 3600 : null;
+  return {
+    amount: state.deposit.amount,
+    filledSeconds: state.deposit.filledSeconds,
+    capSeconds,
+    full: state.deposit.filledSeconds >= capSeconds,
+    fillRatePerSecond: income,
+    capLevel: state.deposit.capLevel,
+    capHours: levels.map((l) => l.hours),
+    capAmount: capSeconds * income,
+    nextCapAmount: nextCapSeconds === null ? null : nextCapSeconds * income,
+    nextCapHours: next ? next.hours : null,
+    nextCapCost: next ? next.cost : null,
+    canUpgrade: next !== null && Number.isFinite(next.cost) && state.coins >= next.cost,
   };
 }
 

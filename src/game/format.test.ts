@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, formatRate, formatTime, suffix } from "./format";
+import { formatHours, formatMoney, formatRate, formatTime, suffix } from "./format";
 
 describe("formatMoney", () => {
   it("shows whole numbers below 1,000", () => {
@@ -77,5 +77,14 @@ describe("formatTime", () => {
     expect(formatTime(0.31)).toBe("0.4 s");
     expect(formatTime(31.2)).toBe("32 s");
     expect(formatTime(-3)).toBe("0 s");
+  });
+});
+
+describe("formatHours", () => {
+  it("shows whole hours short, anything else as a time", () => {
+    expect(formatHours(7200)).toBe("2h");
+    expect(formatHours(28_800)).toBe("8h");
+    expect(formatHours(4320)).toBe("1h 12m");
+    expect(formatHours(0)).toBe("0 s");
   });
 });
