@@ -33,7 +33,7 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 | # | Milestone |
 |---|---|
 | M3 | Simulator v1: tune the Garage to about 20 minutes |
-| Android ad test (after M3, approved 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. Compare the ad plugins and keep the chosen one's exact version and a copy in the repository |
+| Android ad test (after M3, approved 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer) |
 | M4 | All 6 eras and prestige (Blueprints) |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log |
