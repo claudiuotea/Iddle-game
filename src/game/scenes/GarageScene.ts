@@ -2,7 +2,7 @@
  * The Garage screen (docs/ui/garage-screen.md, docs/ui/deposit-and-return.md). Holds the game state,
  * runs `tickWithEvents` every visible frame, credits time away through `returnFromAway` (on start and
  * when the tab becomes visible again), renders `getGarageView` and sends the player's actions to core.
- * No game rules here. The wall clock (Date.now) is read only here and passed into core.
+ * No game rules here. The wall clock is read only here (through ../clock) and passed into core.
  */
 import * as Phaser from "phaser";
 import { toAnalytics, type Analytics } from "../../core/analytics";
@@ -29,6 +29,7 @@ import { ShopSheet } from "../ui/ShopSheet";
 import { TabBanner } from "../ui/TabBanner";
 import { Toast } from "../ui/Toast";
 import { COLOR, CSS, DEPTH, FAST_MODE_SECONDS, FONT, H, MEANING, T, W, addText, getRenderScale } from "../ui/theme";
+import { wallClock } from "../clock";
 
 /** Longest frame step (a stalled frame); time while hidden or closed is credited by returnFromAway. */
 const MAX_FRAME_SECONDS = 0.25;
@@ -94,7 +95,7 @@ export class GarageScene extends Phaser.Scene {
     const k = getRenderScale();
     this.cameras.main.setOrigin(0, 0).setZoom(k).setBackgroundColor(COLOR.bgDeep);
 
-    const loaded = this.slot.load(Date.now());
+    const loaded = this.slot.load(wallClock.now());
     this.warnedExternalSave = false;
     this.sinceSaveMs = 0;
     this.lastFrameMs = null;
@@ -111,7 +112,7 @@ export class GarageScene extends Phaser.Scene {
     }
     this.state = loaded.state;
     // Credit the time since the save was last stamped (closed app, killed tab).
-    const back = returnFromAway(this.state, Date.now());
+    const back = returnFromAway(this.state, wallClock.now());
     this.state = back.state;
     this.view = getGarageView(this.state, this.buyAmount);
     this.prevView = null;
@@ -205,7 +206,7 @@ export class GarageScene extends Phaser.Scene {
       this.onExternalChange();
       return;
     }
-    const back = returnFromAway(this.state, Date.now());
+    const back = returnFromAway(this.state, wallClock.now());
     this.state = back.state;
     this.handleEvents(back.events);
     this.save();
@@ -305,7 +306,7 @@ export class GarageScene extends Phaser.Scene {
   /** Stamps the wall clock and saves. */
   private save(): void {
     this.sinceSaveMs = 0;
-    this.state = noteWallClock(this.state, Date.now());
+    this.state = noteWallClock(this.state, wallClock.now());
     if (this.slot.save(this.state)) return;
     if (this.slot.stoppedByExternalChange) this.onExternalChange();
   }
@@ -685,7 +686,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private resetSave(): void {
-    this.state = createInitialState(Date.now());
+    this.state = createInitialState(Date.now()); // random seed only, not wall time
     this.slot.overwrite(this.state);
     this.scene.restart();
   }

@@ -17,6 +17,13 @@ Last updated: 2026-12-10 (end of M1). Updated at the end of every milestone.
   Freezing game time at the limit is not a fix: tap times would never age out and tapping would stay blocked.
   Solve it in M2, where time handling is redesigned. Test: `it.fails` in `src/core/save.exploit.test.ts`.
 
+- **Clock-rollback trick (must fix before real-player raids):** setting the device clock back more than 24 h,
+  opening the game, then setting it to the real time pays a full deposit, repeatably. Without a trusted clock this
+  can't be told apart from an honest player whose clock was wrong, so the user decided (2026-12-10) to leave it open
+  while the game is single player: it gains no more than editing coins. **Fix it with server time when the backend
+  for real-player raids is built** (the clock is behind `src/game/clock.ts`, so only that file changes).
+  Test: `it.fails` in `src/core/offline.exploit.test.ts`.
+
 ## Small UI follow-ups (from the M1 reviews)
 - **Another-tab warning (M2):** after the 5 s toast, show a small permanent banner "Not saving: open in another tab · Reload".
 - **"Please update the game" screen (M10):** add an "Update" button once there is a store build.

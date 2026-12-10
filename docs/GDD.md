@@ -355,7 +355,7 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | M8 | Ads and purchases (test mode) | All rewards work through the fake provider, then the real plugins |
 | M9 | Long-run balancing (14.1) | 90-day simulation with all systems, best parameter set chosen, HTML report |
 | M10 | Art, sound, polish, Android build | Installs and plays on a phone |
-| Later | Real players backend, events, VIP pass, iOS | — |
+| Later | Real players backend (with **server time**, which closes the clock-rollback trick, see docs/STATUS.md), events, VIP pass, iOS | — |
 
 ### 15.1 Marketing-related additions to milestone plans (approved 2026-12-10)
 
