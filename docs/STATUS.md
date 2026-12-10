@@ -43,6 +43,9 @@ Testing tips: in the game, **Settings → Reset save** starts over (from M1). In
 - Before M8: a Google Play developer account (one-time fee) and an AdMob account.
 - Around M8: find at least 12 testers (friends, family) for Google Play's 14-day closed test.
 - Before M10: art (cartoon 2D assets or an artist).
+- **When the game is close to done: run the full `marketing-launch` agent again.** The early run in
+  `docs/marketing/` (2026-12-10) only covers features the game needs for marketing and automation ideas;
+  its prices, tools and platform rules must be re-checked, and the launch plan, budgets and store page are still to do.
 
 ## The team (`.claude/agents/`)
 architect, implementer, qa-tester, ui-designer, balance-designer, exploit-hunter, monetization, marketing-launch.
