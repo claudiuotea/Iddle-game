@@ -1,13 +1,15 @@
 # Status and next steps
 
-Last updated: 2026-12-10. Updated at the end of every milestone.
+Last updated: 2026-12-10 (end of M1). Updated at the end of every milestone.
 
 ## Where we are
-- **Done:** M0 project setup. M1 plan (`docs/milestones/M1.md`) and Garage screen design (`docs/ui/`) approved.
-- **In progress:** M1, the Garage economy (tapping, vehicle lines, mechanics, levels, ×1/×10/Max, Shop, saving),
-  on branch `m1-garage-economy`. The implementer is building it.
-- **Next in M1:** checks in parallel (qa-tester, ui-designer, exploit-hunter), fixes, the architect's final review,
-  commit, merge into `main`.
+- **Done:** M0 project setup. **M1, the Garage economy** (tapping, vehicle lines, mechanics, levels ×1/×10/Max,
+  Shop, goal bar, versioned saving with backups), merged into `main` on 2026-12-10. All checks passed
+  (qa-tester, ui-designer, exploit-hunter); architect's final review: `docs/milestones/M1-review.md`.
+- **Next: M2, offline earnings and the deposit.** The architect plans it first, using the M2 notes in
+  `docs/milestones/M1-review.md` (time handling, the game-time limit known issue, deposit math, analytics interface).
+- **Play it:** `npm run dev`, then open http://localhost:5173. The Garage pacing is still far too fast on purpose
+  (placeholder numbers, tuned in M3).
 
 ## Known issues (accepted for now)
 - **Game time at the save limit (M2):** a save edited to `elapsedSeconds` = 1e12 (about 31,700 years of game time,
