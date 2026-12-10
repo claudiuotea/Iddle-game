@@ -4,6 +4,8 @@ Status: v0.2, design for **M1** (Garage era only), with space reserved for M2–
 v0.2 (2026-12-10, after the M1 build review): buy-amount toggle placed (§6.1), goal strip narrowed and
 without the "have" amount (§6), spend feedback moved to the pressed button (§9 #5), deferred items listed (§12).
 v0.2.1 (2026-12-10, fix review): spend ghost text is white with stroke instead of muted grey (§9 #5).
+v0.3 (2026-12-10, M2 design): deposit chip, return modal and another-tab banner are specified in
+`docs/ui/deposit-and-return.md`; §4, §9 #18 and §10 point there.
 Read with `docs/ui/style-guide.md` (colors, fonts, sizes, number formatting) and `docs/GDD.md` §4, §4.1, §4.3, §10.
 All coordinates are game units (gu) on the 720×1280 canvas, origin top-left.
 
@@ -98,7 +100,7 @@ x 0      160              360              560        720
 | Coins | origin center, x 384, y 92 | `font.coins` (56), white, stroke 6 | yes | Reserve width for `$999Qa` (~240 gu). Rounds **down** |
 | Income/s | center x 360, y 140 | `font.income` (28), `income` green, stroke 4 | yes | `+$45.6/s`. When 0: "Tap a vehicle to earn!" in `text.lightMuted` |
 | Settings gear | box x 16–80, y 24–88 | 64×64 (rare action) | optional | Only if M1 needs e.g. a dev "reset save" |
-| Deposit chip | box x 16–176, y 96–160 | 160×64 | **M2** | Vault icon + amount + "Collect". Main collect flow is the return modal |
+| Deposit chip | box x 16–176, y 96–160 | 160×64 | **M2** | Coin-jar icon (fill = deposit / cap) + amount + "COLLECT"; empty: cap ("2h") and opens the Deposit sheet. Hit area +4 gu up only (gear above). Full spec: `deposit-and-return.md` §4 |
 | Energy chip | box x 544–704, y 32–88 | 160×56 | **M5** | `⚡ 8/10` + small "+" (ad / shop). Refill timer under it when < 10 |
 | Shield pips | box x 560–704, y 100–148 | 3 × 40 gu icons | **M6** | Filled / empty shields; tap shows an info toast |
 
@@ -338,7 +340,7 @@ Every action gets a visual **and** a sound hook (see style guide §9). Timings f
 | 15 | Shop item bought | Button press; "OWNED ✓" stamp (scale 1.6 → 1, slight rotation); effect text ("×2") detaches and flies toward the target (HUD income for "all lines", nav for others) | `sfx.buy` | When the sheet closes, the affected card(s) flash and their pay/time line pops — shows cause and effect |
 | 16 | Shop badge count goes up | Badge pops (`t.pop`) | — | — |
 | 17 | Disabled control tapped (mechanic before Lv 5, locked-later card) | Nope shake + toast with the reason | `sfx.nope` | — |
-| 18 | Game loaded (M1 save) | Coins count up from 0 to the saved value (600 ms) on start | — | Small "welcome back" feel before M2's real return screen |
+| 18 | Game loaded (M1 save) | Coins count up from 0 to the saved value (600 ms) on start | — | From M2: skipped when the return modal shows (`deposit-and-return.md` §2) |
 
 Throttling rules: at most 6 floating texts per card at once (extra ones merge into the newest); particles
 capped at ~60 on screen; sounds of the same hook at most every 50 ms.
@@ -347,8 +349,10 @@ capped at ~60 on screen; sounds of the same hook at most every 50 ms.
 
 | Milestone | Feature | Where | Notes for the implementer now |
 |---|---|---|---|
-| M2 | Deposit chip + "Collect" | HUD left, x 16–176, y 96–160 | Keep the HUD left column empty in M1 |
-| M2 | Return modal ("Collect" / "Watch ad: collect ×2") | Modal layer (depth 50), centered 600×640 | — |
+| M2 | Deposit chip + "Collect" | HUD left, x 16–176, y 96–160 | Designed: `deposit-and-return.md` §4 |
+| M2 | Return modal ("Collect" / "Watch ad: collect ×2") | Modal layer (depth 50), x 60–660, bottom anchored at y 1000, grows upward | Designed: `deposit-and-return.md` §3 |
+| M2 | Deposit sheet (cap upgrade) | Half sheet y 600–1280 | Designed: `deposit-and-return.md` §5 |
+| M2 | Another-tab banner | Takes over the goal strip | Designed: `deposit-and-return.md` §9.1 |
 | M4 | Era goal / prestige | Goal strip (§6), `era` purple when affordable | Goal strip must be a reusable component that takes "label, have, price, state" |
 | M4 | Blueprints count | HUD, under the era name or in the era-change modal | — |
 | M5 | Energy chip | HUD right, x 544–704, y 32–88 | — |

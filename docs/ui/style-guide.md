@@ -227,6 +227,8 @@ charged price and the rounding rules above can never contradict each other.
 | `t.count` | 300 ms (max) | `Cubic.out` | Coin counter roll-up |
 | `t.flash` | 120 ms | linear | White flash on fills, unlocks |
 | `t.celebrate` | 900 ms | mixed | Milestone, unlock bursts |
+| `t.depositCount` | 800 ms | `Cubic.out` | Return modal amount count-up (M2) |
+| `t.collect` | 800 ms | `Cubic.out` | HUD coin roll-up after collecting the deposit (M2) |
 
 - Nothing loops forever except: the current goal's gentle pulse, the "TAP!" hint, and the mechanic working.
   Constant wobbling everywhere hides what matters.
@@ -250,3 +252,10 @@ only has to add files. M1 may ship silent or with simple synthesized blips.
 | `sfx.unlock` | Line unlocked |
 | `sfx.sheetOpen` / `sfx.sheetClose` | Shop open / close |
 | `sfx.toggle` | Buy-amount toggle (×1 / ×10 / MAX) |
+| `sfx.welcome` | Return modal opens (M2) |
+| `sfx.coinTick` | Return modal count-up ticks, rising pitch (M2) |
+| `sfx.depositFull` | "FULL" stamp in the return modal; soft, not a fail sound (M2) |
+| `sfx.collect` | Deposit collected, coin cascade (M2) |
+| `sfx.capUp` | Deposit cap upgraded (M2, with `sfx.buy`) |
+| `sfx.warning` | Another-tab banner appears (M2) |
+| `sfx.stolen` / `sfx.bonus` | Reserved: theft in the return modal (M6), ad ×2 collect (M8) |
