@@ -46,6 +46,8 @@ Testing tips: in the game, **Settings → Reset save** starts over (from M1). In
 - **When the game is close to done: run the full `marketing-launch` agent again.** The early run in
   `docs/marketing/` (2026-12-10) only covers features the game needs for marketing and automation ideas;
   its prices, tools and platform rules must be re-checked, and the launch plan, budgets and store page are still to do.
+  After that run, turn the approved automation agents in `docs/marketing/proposed-agents.md` (A1–A7) into
+  `.claude/agents/` files. They are proposals only until then.
 
 ## The team (`.claude/agents/`)
 architect, implementer, qa-tester, ui-designer, balance-designer, exploit-hunter, monetization, marketing-launch.
