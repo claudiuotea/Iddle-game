@@ -120,17 +120,18 @@ export function detailsText(s: Summary): string {
 /** One player: the timeline and the totals of the run (--player). */
 export function playerText(name: string, player: number, run: RunMetrics): string {
   const t = run.total;
+  const era = run.eras[0]!;
   return [
     `PLAYER ${run.preset}:${player} (${name}, seed ${run.seed})`,
-    run.finished
-      ? `  Goal after ${clock(run.goalActive!)} active, ${clock(run.goalElapsed!)} elapsed, in visit ${run.visits}`
-      : `  Goal not reached after ${clock(t.activeSeconds)} active, ${clock(t.elapsedSeconds)} elapsed, ${run.visits} visits`,
-    `  Longest stall ${clock(run.longestStall.seconds)} before: ${run.longestStall.before}. Longest time with nothing affordable ${clock(run.longestBroke)}`,
-    `  Earned ${money(run.earned)} (taps ${percent(run.tapEarned / run.earned)}, deposit ${percent(run.depositEarned / run.earned)}), spent ${money(run.spent)}, coins ${money(run.coins)}`,
-    `  Levels ${Object.entries(run.levels).map(([l, n]) => `${l} ${n}`).join(", ")}; ${run.shopItems} shop items; deposit cap ${run.capHours} h`,
+    era.finished
+      ? `  Goal after ${clock(era.goalActive!)} active, ${clock(era.goalElapsed!)} elapsed, in visit ${era.visits}`
+      : `  Goal not reached after ${clock(t.activeSeconds)} active, ${clock(t.elapsedSeconds)} elapsed, ${era.visits} visits`,
+    `  Longest stall ${clock(era.longestStall.seconds)} before: ${era.longestStall.before}. Longest time with nothing affordable ${clock(era.longestBroke)}`,
+    `  Earned ${money(era.earned)} (taps ${percent(era.tapEarned / era.earned)}, deposit ${percent(era.depositEarned / era.earned)}), spent ${money(era.spent)}, coins ${money(era.coins)}`,
+    `  Levels ${Object.entries(era.levels).map(([l, n]) => `${l} ${n}`).join(", ")}; ${era.shopItems} shop items; deposit cap ${era.capHours} h`,
     `  Whole run: ${clock(t.activeSeconds)} active, ${clock(t.elapsedSeconds)} elapsed, ${t.visits} visits, ${t.purchases} purchases, ${t.taps} taps`,
     "",
-    timelineText(run.timeline),
+    timelineText(era.timeline),
   ].join("\n");
 }
 

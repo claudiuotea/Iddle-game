@@ -9,7 +9,11 @@ import { tick } from "../core/production";
 import { applyPurchase } from "../core/purchases";
 import { createInitialState } from "../core/state";
 import { findPreset, playerSeed } from "./players";
-import { simulatePlayer, type RecordedAction, type SimOptions } from "./simulate";
+import { simulatePlayer as simulate, type RecordedAction, type SimOptions } from "./simulate";
+import { withFirstEra } from "./testing";
+
+/** The run with its Garage values (since M4a the results are kept per era). */
+const simulatePlayer = (...args: Parameters<typeof simulate>) => withFirstEra(simulate(...args));
 
 const SEED = 3;
 const options = (preset: string, player: number, mode: SimOptions["mode"]): SimOptions => ({

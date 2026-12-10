@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content/fixture";
 import { defaultWorkers, mixJobs, presetJobs, runCrowd, runJob } from "./crowd";
-import { summarize } from "./metrics";
+import { playedEras, summarize } from "./metrics";
 import { MIXES } from "./players";
 import { crowdTable, detailsText, targetTable, toJson } from "./report";
 import type { SimOptions } from "./simulate";
@@ -35,7 +35,7 @@ describe("runCrowd", () => {
 
 describe("report", () => {
   it("shows every §3.7 metric and the target table (M3 AC 14, 20)", () => {
-    const crowds = ["active", "casual"].map((id) => summarize(id, id, presetJobs(id, 20, OPTIONS).map(runJob), bandOf));
+    const crowds = ["active", "casual"].map((id) => summarize(id, id, playedEras(presetJobs(id, 20, OPTIONS).map(runJob), "garage"), bandOf));
     const first = crowdTable(crowds);
     for (const text of ["too fast", "too slow", "unfinished", "fastest 1%", "median", "slowest 10%", "Active time", "Elapsed time", "stall: median"]) {
       expect(first).toContain(text);
@@ -48,7 +48,7 @@ describe("report", () => {
     ]) {
       expect(details).toContain(text);
     }
-    const targets = targetTable(judge(crowds, OPTIONS.content));
+    const targets = targetTable(judge(crowds, OPTIONS.content, OPTIONS.content.eras[0]!));
     expect(targets).toMatch(/RULES[^]*(PASS|MISS)[^]*GUIDELINES[^]*(OK|OUTSIDE)/);
     expect(details + first + targets).not.toMatch(/NaN|undefined/);
   });

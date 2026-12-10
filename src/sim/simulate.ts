@@ -10,13 +10,14 @@ import type { Content, LineId } from "../content";
 import { cannotPay, eraGoalCost, tapLine } from "../core/actions";
 import { toAnalytics } from "../core/analytics";
 import { collectDeposit } from "../core/deposit";
+import { previewEraChange } from "../core/eraChange";
 import type { GameEvent } from "../core/events";
 import { noteWallClock, returnFromAway } from "../core/offline";
 import { lineStats, tapProgress, tickWithEvents, tickWithPlay } from "../core/production";
 import { applyPurchase, type PurchaseOption } from "../core/purchases";
 import type { Rng } from "../core/rng";
 import { createInitialState, currentEra, type GameState } from "../core/state";
-import { INCOME_SAMPLE_SECONDS, type RunMetrics, type RunTotals, type TimelineEntry } from "./metrics";
+import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RunMetrics, type RunTotals, type TimelineEntry } from "./metrics";
 import { VARIATION, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
 import {
   cheapestCost,
@@ -84,7 +85,7 @@ class PlayerRun {
 
   private lostToCap = false;
   /** Metrics frozen when the goal was reached. */
-  private atGoal: RunMetrics | null = null;
+  private atGoal: EraMetrics | null = null;
 
   // Running totals.
   private timeline: TimelineEntry[] = [];
@@ -99,6 +100,9 @@ class PlayerRun {
   private visits = 0;
   private visitsWithPurchase = 0;
   private visitHadPurchase = false;
+  /** Visits without a meaningful purchase in a row: up to now, and the most. */
+  private emptyRun = 0;
+  private longestEmptyRun = 0;
   /** Active time since when nothing is affordable, or null. */
   private brokeSince: number | null = null;
   private longestBroke = 0;
@@ -132,8 +136,7 @@ class PlayerRun {
       this.comeBack(Math.min(gap, this.elapsedLimit - this.state.elapsedSeconds));
       if (this.over()) break;
     }
-    const metrics = this.atGoal ?? this.snapshot(null);
-    return { ...metrics, total: this.totals() };
+    return { preset: this.preset.id, seed: this.options.seed, eras: [this.atGoal ?? this.snapshot(null)], total: this.totals() };
   }
 
   private get activeSeconds(): number {
@@ -163,6 +166,8 @@ class PlayerRun {
     }
     // A visit counts as a whole when it ends; the visit that reaches the goal is already counted in the snapshot.
     if (this.visitHadPurchase) this.visitsWithPurchase++;
+    this.emptyRun = this.visitHadPurchase ? 0 : this.emptyRun + 1;
+    this.longestEmptyRun = Math.max(this.longestEmptyRun, this.emptyRun);
   }
 
   /** Time away: the game's own path (last stamp, return, collect), with a fake wall clock. */
@@ -377,14 +382,15 @@ class PlayerRun {
   }
 
   /** The metrics up to now: at the goal (goalActive = active seconds), or at the end of an unfinished run (null). */
-  private snapshot(goalActive: number | null): RunMetrics {
+  private snapshot(goalActive: number | null): EraMetrics {
     const finished = goalActive !== null;
     const stalls = [...this.timeline, { what: finished ? "goal" : "end (goal not reached)", waited: this.activeSeconds - this.lastMeaningful }];
     const longest = stalls.reduce((a, b) => (b.waited > a.waited ? b : a));
-    const total = this.totals();
+    const change = previewEraChange(this.state, this.content);
     return {
-      preset: this.preset.id,
-      seed: this.options.seed,
+      era: currentEra(this.state, this.content).id,
+      start: { active: 0, elapsed: 0, coins: 0 },
+      elapsed: this.state.elapsedSeconds,
       finished,
       goalActive,
       goalElapsed: finished ? this.state.elapsedSeconds : null,
@@ -395,6 +401,7 @@ class PlayerRun {
       visits: this.visits,
       // Reaching the goal makes its visit worth it too; an unfinished run has counted all its visits.
       visitsWithPurchase: this.visitsWithPurchase + (finished ? 1 : 0),
+      longestEmptyRun: this.longestEmptyRun,
       income: this.income,
       levels: Object.fromEntries(currentEra(this.state, this.content).lines.map((l) => [l.id, this.state.lines[l.id]!.level])),
       shopItems: this.state.shopOwned.length,
@@ -403,10 +410,12 @@ class PlayerRun {
       returns: { ...this.returns },
       capHours: this.content.deposit.capLevels[this.state.deposit.capLevel]!.hours,
       analytics: { ...this.analytics },
-      earned: total.earned,
-      spent: total.spent,
-      coins: total.coins,
-      total,
+      earned: this.earned,
+      spent: this.spent,
+      coins: this.state.coins,
+      earnedPerGoal: this.earned / change.cost,
+      blueprints: finished ? change.blueprints : 0,
+      carried: finished ? change.carried : 0,
     };
   }
 }

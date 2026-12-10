@@ -5,10 +5,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { CONTENT, type Content } from "../content";
+import { CONTENT, type Content, type EraDef } from "../content";
 import { compareRuns } from "./compare";
 import { defaultWorkers, mixJobs, presetJobs, runCrowd, runJob, type Job } from "./crowd";
-import { eraPurchases, summarize, type CrowdRun, type Summary } from "./metrics";
+import { eraPurchases, playedEras, summarize, type CrowdRun, type Summary } from "./metrics";
 import { parseAssignment, patchContent } from "./patch";
 import { MIXES, PRESETS, PRESET_NAMES, findPreset, mixCounts } from "./players";
 import { agreementTable, crowdTable, detailsText, playerText, targetTable, toJson } from "./report";
@@ -107,6 +107,7 @@ async function simulateCrowds(
   chosen: { presets: string[]; mixes: string[] },
   runs: number,
   options: SimOptions,
+  era: EraDef,
   workers: number,
 ): Promise<{ summaries: Summary[]; results: CrowdRun[] }> {
   const key = (j: { traits: { id: string }; player: number }) => `${j.traits.id}:${j.player}`;
@@ -117,7 +118,7 @@ async function simulateCrowds(
   const unique = new Map<string, Job>(crowds.flatMap((c) => c.jobs).map((j) => [key(j), j]));
   const results = await runCrowd([...unique.values()], workers);
   const byPlayer = new Map([...unique.keys()].map((k, i) => [k, results[i]!]));
-  const summaries = crowds.map((c) => summarize(c.id, c.name, c.jobs.map((j) => byPlayer.get(key(j))!), bandOf, eraPurchases(options.content.eras[0]!)));
+  const summaries = crowds.map((c) => summarize(c.id, c.name, playedEras(c.jobs.map((j) => byPlayer.get(key(j))!), era.id), bandOf, eraPurchases(era)));
   return { summaries, results };
 }
 
@@ -152,6 +153,8 @@ async function main(): Promise<void> {
     until.kind === "days" ? `${until.days} days` : "until the goal",
     ...(args.set ?? []),
   ].join(", ");
+  /** The era the report is about. */
+  const era = content.eras[0]!;
   const json: Record<string, unknown> = { settings };
   console.log(`Garage to Galaxy simulator: ${settings}\n`);
   const started = performance.now();
@@ -168,8 +171,8 @@ async function main(): Promise<void> {
     const exact = await runCrowd(jobs("exact"), workers);
     const fast = await runCrowd(jobs("fast"), workers);
     const agreement = chosen.presets.map((id) => {
-      const of = (results: CrowdRun[]) => results.filter((r) => r.preset === id);
-      return { preset: id, rows: compareRuns(of(exact), of(fast)) };
+      const of = (results: CrowdRun[]) => playedEras(results.filter((r) => r.preset === id), era.id);
+      return { preset: id, rows: compareRuns(of(exact), of(fast), era) };
     });
     for (const { preset, rows } of agreement) console.log(agreementTable(`${PRESET_NAMES[preset] ?? preset} (${runs} players)`, rows) + "\n");
     const failed = agreement.flatMap((a) => a.rows).filter((r) => !r.ok).length;
@@ -183,16 +186,16 @@ async function main(): Promise<void> {
     const results: CrowdRun[] = [];
     json.sweep = [];
     for (const variant of variants) {
-      const run = await simulateCrowds(chosen, runs, { ...options, content: variant.content }, workers);
-      const targets = judge(run.summaries, variant.content);
+      const run = await simulateCrowds(chosen, runs, { ...options, content: variant.content }, variant.content.eras[0]!, workers);
+      const targets = judge(run.summaries, variant.content, variant.content.eras[0]!);
       results.push(...run.results);
       console.log(`===== ${path} = ${variant.value} =====\n\n${crowdTable(run.summaries)}\n\n${targetTable(targets)}\n`);
       (json.sweep as unknown[]).push({ path, value: Number(variant.value), summaries: run.summaries, targets });
     }
     sayTime(results, performance.now() - started, workers);
   } else {
-    const { summaries, results } = await simulateCrowds(chosen, runs, options, workers);
-    const targets = judge(summaries, content);
+    const { summaries, results } = await simulateCrowds(chosen, runs, options, era, workers);
+    const targets = judge(summaries, content, era);
     console.log(`${crowdTable(summaries)}\n`);
     for (const s of summaries) console.log(`${detailsText(s)}\n`);
     console.log(targetTable(targets));

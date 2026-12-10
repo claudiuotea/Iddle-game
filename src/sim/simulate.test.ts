@@ -8,7 +8,7 @@ import { ok } from "../core/testing";
 import { patchContent } from "./patch";
 import { PRESETS, findPreset, playerSeed, type PlayerTraits } from "./players";
 import { simulatePlayer, type RecordedAction, type SimOptions } from "./simulate";
-import { slowed } from "./testing";
+import { slowed, withFirstEra } from "./testing";
 
 /** The live content must never be used by the simulator: any access throws (M3 AC 11). */
 vi.mock("../content", () => ({
@@ -25,7 +25,7 @@ const MODES = ["fast", "exact"] as const;
 function play(preset: string | PlayerTraits, player: number, changes: Partial<SimOptions> = {}, record?: RecordedAction[]) {
   const traits = typeof preset === "string" ? findPreset(preset) : preset;
   const seed = playerSeed(1, traits.id, player);
-  return simulatePlayer(traits, { content: SLOW, seed, mode: "fast", until: { kind: "goal" }, ...changes }, record);
+  return withFirstEra(simulatePlayer(traits, { content: SLOW, seed, mode: "fast", until: { kind: "goal" }, ...changes }, record));
 }
 
 describe("simulatePlayer", () => {

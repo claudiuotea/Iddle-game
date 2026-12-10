@@ -1,5 +1,5 @@
 /**
- * What the simulator measures (docs/milestones/M3.md §3.7): one player's metrics, and the summary of a crowd.
+ * What the simulator measures (docs/milestones/M3.md §3.7, M4a.md §5.1): one player's metrics per era, and the summary of a crowd.
  * Active time (game open) and elapsed time (including time away) are always kept apart. Times are in seconds.
  */
 import type { EraDef } from "../content";
@@ -29,10 +29,17 @@ export interface RunTotals {
   spent: number;
 }
 
-/** One player, up to the goal (or to the end of a run that never reached it). `total` covers the whole run. */
-export interface RunMetrics {
-  preset: string;
-  seed: number;
+/**
+ * One player in one era, up to its goal (or to the end of a run that never reached it). Everything is measured from the
+ * start of the era: times, visits and money.
+ */
+export interface EraMetrics {
+  /** Id of the era. */
+  era: string;
+  /** When the era began in this player's run, and the coins at that moment. */
+  start: { active: number; elapsed: number; coins: number };
+  /** Elapsed time in the era up to the goal, or to the end of the run. */
+  elapsed: number;
   finished: boolean;
   /** When the goal became affordable; null = not reached. */
   goalActive: number | null;
@@ -47,6 +54,8 @@ export interface RunMetrics {
   visits: number;
   /** Visits with a meaningful purchase; the visit that reaches the goal counts. */
   visitsWithPurchase: number;
+  /** Most visits without a meaningful purchase in a row. */
+  longestEmptyRun: number;
   /** Estimated income per second at every INCOME_SAMPLE_SECONDS of active time. */
   income: number[];
   levels: Record<string, number>;
@@ -59,9 +68,21 @@ export interface RunMetrics {
   capHours: number;
   /** Analytics events by name. */
   analytics: Record<string, number>;
+  /** Up to the goal, without paying it: start.coins + earned = spent + coins. */
   earned: number;
   spent: number;
   coins: number;
+  /** Money earned ÷ goal price, and what the era change gives with it (0 without a goal). */
+  earnedPerGoal: number;
+  blueprints: number;
+  carried: number;
+}
+
+/** One player: every era played, in order, and the totals of the whole run. */
+export interface RunMetrics {
+  preset: string;
+  seed: number;
+  eras: EraMetrics[];
   total: RunTotals;
 }
 
@@ -69,6 +90,21 @@ export interface RunMetrics {
 export interface CrowdRun extends RunMetrics {
   /** Number within the preset's crowd, from 0. */
   player: number;
+}
+
+/** One era of one player of a crowd. */
+export interface PlayedEra extends EraMetrics {
+  preset: string;
+  seed: number;
+  player: number;
+}
+
+/** This era of every player who reached it, in player order. */
+export function playedEras(runs: CrowdRun[], eraId: string): PlayedEra[] {
+  return runs.flatMap(({ preset, seed, player, eras }) => {
+    const era = eras.find((e) => e.era === eraId);
+    return era ? [{ ...era, preset, seed, player }] : [];
+  });
 }
 
 export interface Quantiles {
@@ -168,21 +204,21 @@ export function eraPurchases(era: EraDef): string[] {
 }
 
 /**
- * Summarizes a crowd. `purchases` are listed even if nobody makes them. Each player is judged by the finish-time band of their own preset (bandOf), so a mixed
+ * Summarizes one era of a crowd. `purchases` are listed even if nobody makes them. Each player is judged by the finish-time band of their own preset (bandOf), so a mixed
  * crowd works the same way as a single preset.
  */
 export function summarize(
   id: string,
   name: string,
-  runs: CrowdRun[],
-  bandOf: (run: RunMetrics) => FinishBand,
+  runs: PlayedEra[],
+  bandOf: (run: PlayedEra) => FinishBand,
   purchases: string[] = [],
 ): Summary {
   if (runs.length === 0) throw new Error(`no players to summarize for "${id}"`);
   const n = runs.length;
-  const of = (value: (r: CrowdRun) => number) => quantiles(runs.map(value));
-  const share = (test: (r: CrowdRun) => boolean) => runs.filter(test).length / n;
-  const firstMechanic = (r: RunMetrics) => r.timeline.find((e) => e.what.startsWith("mechanic "));
+  const of = (value: (r: PlayedEra) => number) => quantiles(runs.map(value));
+  const share = (test: (r: PlayedEra) => boolean) => runs.filter(test).length / n;
+  const firstMechanic = (r: PlayedEra) => r.timeline.find((e) => e.what.startsWith("mechanic "));
   const returns = sum(runs.map((r) => r.returns.count));
   const visits = sum(runs.map((r) => r.visits));
 
@@ -250,7 +286,7 @@ export function summarize(
 /** Income is sampled at each multiple of this active time. */
 export const INCOME_SAMPLE_SECONDS = 120;
 
-function example(run: CrowdRun): PlayerExample {
+function example(run: PlayedEra): PlayerExample {
   return {
     player: `${run.preset}:${run.player}`,
     seed: run.seed,

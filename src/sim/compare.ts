@@ -2,7 +2,8 @@
  * Agreement between fast and exact mode (docs/milestones/M3.md §3.8): the same players in both modes, compared as
  * crowds. If a limit fails, fast mode is fixed; the limits are not widened.
  */
-import { quantiles, type CrowdRun, type Quantiles } from "./metrics";
+import type { EraDef } from "../content";
+import { quantiles, type PlayedEra, type Quantiles } from "./metrics";
 import { bandOf } from "./targets";
 
 /** Allowed differences, fast against exact. */
@@ -41,15 +42,15 @@ function relative(a: number, b: number): number {
 }
 
 const orNever = (seconds: number | null | undefined): number => seconds ?? Number.POSITIVE_INFINITY;
-const firstTime = (run: CrowdRun, what: string) => run.timeline.find((e) => e.what.startsWith(what))?.active;
+const firstTime = (run: PlayedEra, what: string) => run.timeline.find((e) => e.what.startsWith(what))?.active;
 
-/** Compares the two runs of one preset (same players, same order). `limits` can be loosened for small crowds in tests. */
-export function compareRuns(exact: CrowdRun[], fast: CrowdRun[], limits = AGREEMENT_LIMITS): AgreementRow[] {
+/** Compares one era of the two runs of one preset (same players, same order). `limits` can be loosened for small crowds in tests. */
+export function compareRuns(exact: PlayedEra[], fast: PlayedEra[], era: EraDef, limits = AGREEMENT_LIMITS): AgreementRow[] {
   if (exact.length !== fast.length || exact.some((r, i) => r.seed !== fast[i]!.seed)) throw new Error("compare needs the same players in both modes");
   const rows: AgreementRow[] = [];
-  const both = (value: (runs: CrowdRun[]) => Quantiles) => ({ a: value(exact), b: value(fast) });
+  const both = (value: (runs: PlayedEra[]) => Quantiles) => ({ a: value(exact), b: value(fast) });
 
-  const addTimes = (label: string, value: (r: CrowdRun) => number | null, limit: number) => {
+  const addTimes = (label: string, value: (r: PlayedEra) => number | null, limit: number) => {
     const { a, b } = both((runs) => quantiles(runs.map((r) => orNever(value(r)))));
     for (const q of MAIN_QUANTILES) {
       const difference = relative(a[q], b[q]);
@@ -72,7 +73,7 @@ export function compareRuns(exact: CrowdRun[], fast: CrowdRun[], limits = AGREEM
     ok: different === 0,
   });
 
-  for (const line of ["scooter", "motorbike"]) {
+  for (const { id: line } of era.lines.slice(1)) {
     const { a, b } = both((runs) => quantiles(runs.map((r) => orNever(firstTime(r, `unlock ${line}`)))));
     for (const q of MAIN_QUANTILES) {
       const difference = relative(a[q], b[q]);
@@ -82,7 +83,7 @@ export function compareRuns(exact: CrowdRun[], fast: CrowdRun[], limits = AGREEM
     }
   }
 
-  const addPoints = (label: string, value: (runs: CrowdRun[]) => number, limit: number) => {
+  const addPoints = (label: string, value: (runs: PlayedEra[]) => number, limit: number) => {
     const [a, b] = [value(exact), value(fast)];
     const difference = Math.abs(a - b);
     rows.push({ label, exact: a, fast: b, unit: "percent", difference, limit, differenceUnit: "points", ok: difference <= limit + 1e-12 });

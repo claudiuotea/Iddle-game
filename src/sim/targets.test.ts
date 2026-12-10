@@ -7,6 +7,7 @@ import { BANDS, TARGETS, bandOf, judge } from "./targets";
 const all = (n: number): Quantiles => ({ p1: n, p10: n, median: n, p90: n, p99: n });
 const MIN = 60;
 const HOUR = 3600;
+const GARAGE = CONTENT.eras[0]!;
 
 /** A crowd that is inside every target. */
 function good(id: string, changes: Partial<Summary> = {}): Summary {
@@ -49,7 +50,7 @@ function good(id: string, changes: Partial<Summary> = {}): Summary {
 const ids = [...PRESETS.map((p) => p.id), "mix standard"];
 const capContent = structuredClone(CONTENT);
 capContent.deposit.capLevels[1]!.cost = 10_000;
-const judgeWith = (id: string, changes: Partial<Summary>) => judge(ids.map((x) => good(x, x === id ? changes : {})), capContent);
+const judgeWith = (id: string, changes: Partial<Summary>) => judge(ids.map((x) => good(x, x === id ? changes : {})), capContent, GARAGE);
 const bad = (results: ReturnType<typeof judge>) => results.filter((r) => r.status === "MISS" || r.status === "OUTSIDE").map((r) => `${r.status} ${r.id} ${r.who}`);
 
 describe("finish-time bands", () => {
@@ -118,18 +119,18 @@ describe("judge", () => {
   it("an item is dead only if neither Active nor the Optimizer buys it", () => {
     const without = { purchases: good("x").purchases.filter((p) => p.what !== "shop neonSign") };
     expect(bad(judgeWith("active", without))).toEqual([]);
-    const both = judge(ids.map((x) => good(x, x === "active" || x === "optimizer" ? without : {})), capContent);
+    const both = judge(ids.map((x) => good(x, x === "active" || x === "optimizer" ? without : {})), capContent, GARAGE);
     expect(bad(both)).toEqual(["OUTSIDE T12 Active or Optimizer"]);
     expect(both.find((r) => r.id === "T12")!.label).toContain("neonSign");
   });
 
   it("checks the first deposit cap price against the goal", () => {
     // $2,000 of $250,000 is 0.8%.
-    expect(bad(judge(ids.map((x) => good(x)), CONTENT))).toEqual(["OUTSIDE T14 content"]);
+    expect(bad(judge(ids.map((x) => good(x)), CONTENT, GARAGE))).toEqual(["OUTSIDE T14 content"]);
   });
 
   it("leaves out targets whose crowds were not simulated", () => {
-    const results = judge([good("casual")], capContent);
+    const results = judge([good("casual")], capContent, GARAGE);
     expect([...new Set(results.map((r) => r.id))]).toEqual(["T6", "T7", "T8", "T5", "T3", "T4", "T14"]);
   });
 });
