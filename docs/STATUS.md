@@ -118,7 +118,8 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | M9 | Long-run balancing (90-day simulation) |
 | M10 | Art, sound, polish, Android build |
 After M4a (user decision, 2026-12-10): put the built game (`dist/`) on a free web host so the user can play on the phone without the PC. Recommended:
-Cloudflare Pages with a login in front (the user creates the account and uploads; check that the login is free). Saves stay per device.
+Cloudflare Pages with a login in front (the user has an account and uploads `dist/` by drag and drop; not before M4a is done). The login
+(Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
 
 Full list and "done when" criteria: `docs/GDD.md` §15.
 
