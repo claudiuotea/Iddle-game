@@ -29,6 +29,13 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 - **"Please update the game" screen (M10):** add an "Update" button once there is a store build.
 - Coin pops of automated lines float into the empty row above the cards, and the "SPEED ×2!" banner covers the milestone label (M7, with the Turbo meter row).
 
+## Large numbers (user decisions, 2026-12-10)
+- **M4:** after trillions, use letters: K, M, B, T, aa, ab, ac, … (replaces Qa, Qi, … Dc in `src/game/format.ts`).
+- **M4:** the game is mostly endless, and normal numbers stop at about 1e308 (then "infinity"). Measure in the 90-day simulation how
+  high money gets, also for the fastest players and repeated Galaxy runs. If it can get close, the `architect` brings the
+  options (a big-number format, or a design that slows the growth) to the user before the later eras are tuned.
+- **M10:** a setting "Scientific numbers" (1.4e15), off by default, used on every screen.
+
 ## Next milestones
 | # | Milestone |
 |---|---|
