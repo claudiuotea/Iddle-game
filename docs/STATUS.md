@@ -117,6 +117,9 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | M8 | Ads and purchases (test mode first) |
 | M9 | Long-run balancing (90-day simulation) |
 | M10 | Art, sound, polish, Android build |
+After M4a (user decision, 2026-12-10): put the built game (`dist/`) on a free web host so the user can play on the phone without the PC. Recommended:
+Cloudflare Pages with a login in front (the user creates the account and uploads; check that the login is free). Saves stay per device.
+
 Full list and "done when" criteria: `docs/GDD.md` §15.
 
 ## What you can run
