@@ -1,0 +1,49 @@
+# Status and next steps
+
+Last updated: 2026-12-10. Updated at the end of every milestone.
+
+## Where we are
+- **Done:** M0 project setup. M1 plan (`docs/milestones/M1.md`) and Garage screen design (`docs/ui/`) approved.
+- **In progress:** M1, the Garage economy (tapping, vehicle lines, mechanics, levels, ×1/×10/Max, Shop, saving),
+  on branch `m1-garage-economy`. The implementer is building it.
+- **Next in M1:** checks in parallel (qa-tester, ui-designer, exploit-hunter), fixes, the architect's final review,
+  commit, merge into `main`.
+
+## Next milestones
+| # | Milestone |
+|---|---|
+| M2 | Offline earnings and the deposit |
+| M3 | Simulator v1: tune the Garage to about 20 minutes |
+| M4 | All 6 eras and prestige (Blueprints) |
+| M5 | Energy, raids, the safe-cracking minigame, revenge |
+| M6 | Defending: incoming raids, shields, damage and repair, raid log |
+| M7 | Turbo meter, daily login, missions |
+| M8 | Ads and purchases (test mode first) |
+| M9 | Long-run balancing (90-day simulation) |
+| M10 | Art, sound, polish, Android build |
+Full list and "done when" criteria: `docs/GDD.md` §15.
+
+## What you can run
+Run these in a terminal in the project folder.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the game. Open http://localhost:5173 in the browser, or `http://<this computer's IP>:5173` on your phone (same Wi-Fi). Stop it with Ctrl+C. |
+| `npm test` | Runs all automated tests |
+| `npm run sim` | Runs the balance simulator and prints pacing (first mechanic, coins at 20 min, …) |
+| `npm run typecheck` | Checks the TypeScript code for type errors |
+| `npm run build` | Builds the game for release into `dist/` |
+| `git log --oneline` | Shows the saved steps (commits) |
+
+Testing tips: in the game, **Settings → Reset save** starts over (from M1). In the browser's developer tools
+(F12 → Application → Local Storage) the save is under `g2g.save`.
+
+## Things for you (none block the work now)
+- Answer the open questions in `docs/GDD.md` §16 when you like.
+- Before M8: a Google Play developer account (one-time fee) and an AdMob account.
+- Around M8: find at least 12 testers (friends, family) for Google Play's 14-day closed test.
+- Before M10: art (cartoon 2D assets or an artist).
+
+## The team (`.claude/agents/`)
+architect, implementer, qa-tester, ui-designer, balance-designer, exploit-hunter, monetization, marketing-launch.
+How they work together: `CLAUDE.md`.

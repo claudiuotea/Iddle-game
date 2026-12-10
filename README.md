@@ -1,6 +1,6 @@
 # Garage to Galaxy
 
-Mobile idle tycoon game with raids. Design: [docs/GDD.md](docs/GDD.md).
+Mobile idle tycoon game with raids. Design: [docs/GDD.md](docs/GDD.md). **Status, next steps and what you can run: [docs/STATUS.md](docs/STATUS.md).**
 
 ## Commands
 

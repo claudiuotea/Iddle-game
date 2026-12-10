@@ -19,7 +19,7 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 3. `implementer` builds it.
 4. `qa-tester` and `ui-designer` (and `balance-designer` when numbers are involved, `exploit-hunter` when saves, time, money, raids, ads or purchases are involved) check it in parallel.
 5. Fixes go back to `implementer`, then `architect` does the final review.
-6. Commit locally on the milestone's branch.
+6. Commit locally on the milestone's branch, and update `docs/STATUS.md`.
 
 **Small fixes** are done directly in the main session, without the pipeline.
 
