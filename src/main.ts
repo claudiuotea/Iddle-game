@@ -1,19 +1,46 @@
 import * as Phaser from "phaser";
-import { MainScene } from "./game/scenes/MainScene";
+import "@fontsource/fredoka/latin-600.css";
+import "@fontsource/fredoka/latin-700.css";
+import { GarageScene } from "./game/scenes/GarageScene";
+import { COLOR, H, W, setRenderScale } from "./game/ui/theme";
 
-// Portrait phone layout. FIT scales this logical size to any screen.
-const GAME_WIDTH = 720;
-const GAME_HEIGHT = 1280;
+/** Longest wait for the bundled font before starting with the fallback font. */
+const FONT_TIMEOUT_MS = 3000;
+const MAX_RENDER_SCALE = 3;
 
-new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: "game",
-  backgroundColor: "#1b1f3a",
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-  },
-  scene: [MainScene],
-});
+/**
+ * Device pixels per game unit for this screen, rounded up to a quarter: the canvas is drawn at
+ * the size it is shown at, so text and edges stay sharp on high-DPI phones (layout stays 720×1280).
+ */
+function renderScale(): number {
+  const dpr = window.devicePixelRatio || 1;
+  const fit = Math.min(window.innerWidth / W, window.innerHeight / H);
+  return Math.min(MAX_RENDER_SCALE, Math.max(1, Math.ceil(fit * dpr * 4) / 4));
+}
+
+async function loadFonts(): Promise<void> {
+  const fonts = Promise.all([document.fonts.load("600 20px Fredoka"), document.fonts.load("700 20px Fredoka")]);
+  const timeout = new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS));
+  await Promise.race([fonts, timeout]).catch(() => undefined);
+}
+
+async function start(): Promise<void> {
+  await loadFonts();
+  const scale = renderScale();
+  setRenderScale(scale);
+  new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: "game",
+    backgroundColor: COLOR.bgDeep,
+    width: W * scale,
+    height: H * scale,
+    scale: {
+      // Portrait phone layout. FIT scales the canvas to any screen.
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+    },
+    scene: [GarageScene],
+  });
+}
+
+void start();

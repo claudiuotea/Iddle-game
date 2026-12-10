@@ -9,13 +9,24 @@ import { describe, expect, it } from "vitest";
 const SRC = join(import.meta.dirname, ".");
 const HEADLESS_DIRS = ["core", "content", "sim"];
 
-const FORBIDDEN: { pattern: RegExp; reason: string }[] = [
+/** `onlyIn`: the rule applies only to these dirs (default: all headless dirs). */
+const FORBIDDEN: { pattern: RegExp; reason: string; onlyIn?: string[] }[] = [
   { pattern: /from\s+["']phaser["']/, reason: "imports Phaser" },
   { pattern: /from\s+["'](\.\.\/)+game\//, reason: "imports UI code from src/game" },
   { pattern: /\bMath\.random\s*\(/, reason: "uses Math.random() (use an Rng)" },
   { pattern: /\bDate\.now\s*\(/, reason: "reads the clock (pass time in)" },
+  // The simulator may time its own run with performance.now(); the rules may not.
+  { pattern: /\bperformance\.now\s*\(/, reason: "reads the clock (pass time in)", onlyIn: ["core", "content"] },
+  { pattern: /\bnew\s+Date\s*\(/, reason: "reads the clock (pass time in)", onlyIn: ["core", "content"] },
   { pattern: /\b(window|document|localStorage)\./, reason: "uses browser APIs" },
 ];
+
+/** Balance numbers of GDD §4.2 that must only appear in src/content (docs/milestones/M1.md AC 20). */
+const BALANCE_NUMBERS = /(?<![\w.])(1\.08|1\.12|1\.13|0\.05|1500|1_500)(?![\w.])/;
+
+function stripComments(code: string): string {
+  return code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
 
 function listTsFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -31,14 +42,20 @@ describe("architecture", () => {
       const problems: string[] = [];
       for (const file of listTsFiles(join(SRC, dir))) {
         // Comments may mention the forbidden calls (to explain the rule), so drop them first.
-        const code = readFileSync(file, "utf8")
-          .replace(/\/\*[\s\S]*?\*\//g, "")
-          .replace(/(^|[^:])\/\/.*$/gm, "$1");
-        for (const { pattern, reason } of FORBIDDEN) {
+        const code = stripComments(readFileSync(file, "utf8"));
+        for (const { pattern, reason, onlyIn } of FORBIDDEN) {
+          if (onlyIn && !onlyIn.includes(dir)) continue;
           if (pattern.test(code)) problems.push(`${relative(SRC, file)} ${reason}`);
         }
       }
       expect(problems).toEqual([]);
     });
   }
+
+  it("keeps the Garage balance numbers out of src/core", () => {
+    const problems = listTsFiles(join(SRC, "core"))
+      .filter((file) => BALANCE_NUMBERS.test(stripComments(readFileSync(file, "utf8"))))
+      .map((file) => relative(SRC, file));
+    expect(problems).toEqual([]);
+  });
 });

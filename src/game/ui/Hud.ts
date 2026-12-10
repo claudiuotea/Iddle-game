@@ -1,0 +1,119 @@
+/**
+ * HUD (docs/ui/garage-screen.md §4): era name, coins, income per second, settings gear.
+ * The coin counter rolls toward the real value and never shows more than the player has.
+ */
+import * as Phaser from "phaser";
+import { formatMoney, formatRate } from "../format";
+import { Button } from "./Button";
+import { COLOR, CSS, DEPTH, FONT, T, addText, drawCoin, styleText } from "./theme";
+
+const COINS_Y = 92;
+const COINS_X = 384;
+const LOAD_COUNT_MS = 600;
+const MAX_BOUNCES_PER_SECOND = 4;
+
+export class Hud {
+  private readonly eraText: Phaser.GameObjects.Text;
+  private readonly coinsText: Phaser.GameObjects.Text;
+  private readonly coinIcon: Phaser.GameObjects.Container;
+  private readonly incomeText: Phaser.GameObjects.Text;
+  private readonly incomeArrow: Phaser.GameObjects.Text;
+  private shown = 0;
+  private countUpStart = -1;
+  private countUpFrom = 0;
+  private lastBounce = 0;
+  private arrowMs = 0;
+  readonly gear: Button;
+
+  constructor(private readonly scene: Phaser.Scene, onSettings: () => void) {
+    this.eraText = addText(scene, 360, 44, "", FONT.tiny, CSS.lightMuted).setOrigin(0.5).setLetterSpacing(6).setDepth(DEPTH.hud);
+    this.coinsText = addText(scene, COINS_X, COINS_Y, "$0", FONT.coins, CSS.white, true).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.coinIcon = scene.add.container(0, COINS_Y).setDepth(DEPTH.hud);
+    const g = scene.add.graphics();
+    drawCoin(g, 0, 0, 48);
+    this.coinIcon.add(g);
+    this.incomeText = addText(scene, 360, 140, "", FONT.income, CSS.income, true).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.incomeArrow = addText(scene, 0, 140, "▲", FONT.small, CSS.income, true).setOrigin(0, 0.5).setDepth(DEPTH.hud).setVisible(false);
+
+    // Settings gear: rare action, top-left, 64×64.
+    this.gear = new Button(scene, 16, 24, 64, 64, { onPress: onSettings });
+    this.gear.setLook({ colors: { fill: COLOR.bgSlate, edge: 0x1b1f3a }, progress: null }).setDepth(DEPTH.hud);
+    const gg = scene.add.graphics();
+    gg.lineStyle(6, COLOR.white, 1);
+    gg.strokeCircle(32, 32, 12);
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 * i) / 8;
+      gg.lineBetween(32 + Math.cos(a) * 15, 32 + Math.sin(a) * 15, 32 + Math.cos(a) * 21, 32 + Math.sin(a) * 21);
+    }
+    this.gear.face.add(gg);
+  }
+
+  setEraName(name: string): void {
+    this.eraText.setText(name.toUpperCase());
+  }
+
+  /** Coins count up from 0 on game load (small "welcome back"). */
+  countUpOnLoad(timeMs: number): void {
+    this.countUpStart = timeMs;
+    this.countUpFrom = 0;
+    this.shown = 0;
+  }
+
+  update(coins: number, income: number, dtMs: number, timeMs: number): void {
+    const before = this.shown;
+    if (this.countUpStart >= 0) {
+      const t = Math.min(1, (timeMs - this.countUpStart) / LOAD_COUNT_MS);
+      this.shown = this.countUpFrom + (coins - this.countUpFrom) * (1 - (1 - t) ** 3);
+      if (t >= 1) this.countUpStart = -1;
+    } else if (coins > this.shown) {
+      // Roll up (t.count), never above the real value.
+      const k = Math.min(1, dtMs / (T.count / 3));
+      this.shown = Math.min(coins, this.shown + (coins - this.shown) * k + 0.01);
+    } else if (coins < this.shown) {
+      // Roll down quickly (150 ms).
+      const k = Math.min(1, dtMs / 50);
+      this.shown = Math.max(coins, this.shown - (this.shown - coins) * k - 0.01);
+    }
+    if (Math.floor(this.shown) > Math.floor(before) && this.shown > before && timeMs - this.lastBounce > 1000 / MAX_BOUNCES_PER_SECOND) {
+      this.lastBounce = timeMs;
+      this.scene.tweens.add({ targets: this.coinIcon, scale: { from: 1.15, to: 1 }, duration: 120 });
+    }
+    this.coinsText.setText(formatMoney(this.shown, "down"));
+    this.coinIcon.x = this.coinsText.x - this.coinsText.displayWidth / 2 - 8 - 24;
+
+    if (income > 0) {
+      this.incomeText.setText(`+${formatRate(income)}`);
+      styleText(this.incomeText, CSS.income, FONT.income.stroke);
+    } else {
+      this.incomeText.setText("Tap a vehicle to earn!");
+      styleText(this.incomeText, CSS.lightMuted, FONT.income.stroke);
+    }
+    this.arrowMs = Math.max(0, this.arrowMs - dtMs);
+    this.incomeArrow.setVisible(this.arrowMs > 0);
+    this.incomeArrow.x = this.incomeText.x + this.incomeText.displayWidth / 2 + 8;
+  }
+
+  /** Big jump (e.g. a large repair): the number pulses. */
+  bigGain(): void {
+    this.scene.tweens.add({ targets: this.coinsText, scale: { from: 1.08, to: 1 }, duration: 200, ease: "Quad.out" });
+  }
+
+  /** Coins spent: a "−$1.2K" ghost drops under the coins and fades. */
+  spent(amount: number): void {
+    const t = addText(this.scene, COINS_X, COINS_Y + 30, `−${formatMoney(amount, "up")}`, FONT.small, CSS.lightMuted, true)
+      .setOrigin(0.5)
+      .setDepth(DEPTH.hud);
+    this.scene.tweens.add({ targets: t, y: t.y + 24, alpha: { from: 1, to: 0 }, duration: T.float, ease: "Cubic.out", onComplete: () => t.destroy() });
+  }
+
+  /** Income per second went up: brighter flash and a "▲" for 1 s. */
+  incomeUp(): void {
+    this.arrowMs = 1000;
+    this.scene.tweens.add({ targets: this.incomeText, scale: { from: 1.12, to: 1 }, duration: 250, ease: "Back.out" });
+  }
+
+  /** Where flying coins go. */
+  coinTarget(): { x: number; y: number } {
+    return { x: this.coinIcon.x, y: COINS_Y };
+  }
+}
