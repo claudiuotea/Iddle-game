@@ -1,5 +1,7 @@
 ---
 name: ui-designer
+model: claude-opus-5-5
+effort: medium
 description: Designs Garage to Galaxy's screens, layout, visual style and game feel (feedback, animations, readability on phones), and reviews the running game in Chrome. Use when planning or reviewing any screen, and for art/sound direction.
 ---
 

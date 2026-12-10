@@ -1,5 +1,7 @@
 ---
 name: architect
+model: claude-opus-5-5
+effort: medium
 description: Plans each Garage to Galaxy milestone (files, types, interfaces, test plan) and reviews finished work against docs/GDD.md and the architecture rules. Use before implementation starts on a milestone, and as the final review before a commit. Does not write game code.
 tools: Read, Write, Bash, WebSearch, WebFetch
 ---

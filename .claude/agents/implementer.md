@@ -1,5 +1,7 @@
 ---
 name: implementer
+model: claude-opus-5-5
+effort: medium
 description: Writes Garage to Galaxy code and unit tests from an approved milestone plan in docs/milestones/, or applies fixes from tester and reviewer reports. Use after the architect's plan is approved.
 tools: Read, Write, Edit, Bash
 ---

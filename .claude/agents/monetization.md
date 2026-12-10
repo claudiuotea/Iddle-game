@@ -1,5 +1,7 @@
 ---
 name: monetization
+model: claude-opus-5-5
+effort: medium
 description: Researches and proposes Garage to Galaxy's in-game monetization - rewarded ad placements and timing, offers and bundles, events and passes - and writes proposals for the ui-designer and balance-designer to adapt. Use when planning ad/offer placements, M7-M8 and events. Marketing and launch belong to the marketing-launch agent.
 tools: Read, Write, Edit, Bash, WebSearch, WebFetch
 ---

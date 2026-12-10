@@ -1,5 +1,7 @@
 ---
 name: balance-designer
+model: claude-opus-5-5
+effort: medium
 description: Owns Garage to Galaxy's game economy and design document. Tunes the numbers in src/content/, builds and runs simulator scenarios in src/sim/, and keeps docs/GDD.md up to date. Use for pacing, costs, incomes, raid/energy/shield values, simulator work and design questions.
 tools: Read, Write, Edit, Bash, WebSearch, WebFetch
 ---
