@@ -1,7 +1,11 @@
 import * as Phaser from "phaser";
 import "@fontsource/fredoka/latin-600.css";
 import "@fontsource/fredoka/latin-700.css";
+import { GameSession } from "./game/GameSession";
+import { createAnalytics } from "./game/analytics";
+import { wallClock } from "./game/clock";
 import { GarageScene } from "./game/scenes/GarageScene";
+import { LocalStorageSaveStorage, SaveSlot } from "./game/storage";
 import { COLOR, H, W, setRenderScale } from "./game/ui/theme";
 
 /** Longest wait for the bundled font before starting with the fallback font. */
@@ -28,6 +32,7 @@ async function start(): Promise<void> {
   await loadFonts();
   const scale = renderScale();
   setRenderScale(scale);
+  const session = new GameSession(new SaveSlot(new LocalStorageSaveStorage()), wallClock, createAnalytics());
   new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",
@@ -42,7 +47,7 @@ async function start(): Promise<void> {
     // With browser antialiasing on, Phaser 4.2 drops whole layers for single frames on some graphics
     // drivers (seen on NVIDIA with OpenGL, M3 UI review). Check again when Phaser is updated.
     render: { antialiasGL: false },
-    scene: [GarageScene],
+    scene: [new GarageScene(session)],
   });
 }
 
