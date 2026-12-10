@@ -367,7 +367,7 @@ These override anything above that disagrees.
 2. **Blueprints:** at most 10 per era change in eras 1-5, no limit in Galaxy (option A).
 3. **Money that moves along:** "just enough to keep you engaged": 1% of the goal (option A), looked at again in the playtest and M9.
 4. **Bonuses at high levels:** yes, "pay ×2" from level 75 up. The numbers check (phase 3) and M9 make sure they don't break the pace.
-5. **Repeated Galaxy runs:** first look at what other games do. Until the user decides, build option A (the goal rises by 15% of the first goal per run);
-   keep it one small formula, so that it's easy to change.
+5. **Repeated Galaxy runs:** option A, the goal rises by 15% of the first goal per run (confirmed after looking at other games). Later each Galaxy gets its own
+   twist, shown before the jump; designed after M6, not in M4a.
 6. **Features:** every era brings something new, in the order of option A. **Orbit gets the capsule:** send it away for 2, 4 or 8 hours and it returns with a
    fixed reward that is shown before. Planned with M5 or M6, not built in M4a.
