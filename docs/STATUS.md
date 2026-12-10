@@ -30,6 +30,12 @@ ad test waits until just before M8. Old saves are far too rich for the new price
   for real-player raids is built** (the clock is behind `src/game/clock.ts`, so only that file changes).
   Test: `it.fails` in `src/core/offline.exploit.test.ts`.
 
+## Put off (with the milestone that handles it)
+How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decision, 2026-12-10).
+- **M9:** fine tuning of all eras. Known small misses of the proposed numbers (`docs/milestones/M4-numbers.md`): Active and Idle players have slightly too
+  few meaningful purchases in the Workshop; Impulsive players have up to 4 empty visits in a row in Orbit (3 allowed).
+- **M4b (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
+
 ## Small UI follow-ups (from the M1 and M3 reviews)
 - **Flicker (fixed in M3):** whole layers vanished for single frames on NVIDIA with OpenGL; `antialiasGL: false` in `src/main.ts` stops it.
   Check it on a real phone (Android test) and again when Phaser is updated.
@@ -84,7 +90,7 @@ ad test waits until just before M8. Old saves are far too rich for the new price
 - **Blueprints: choose what keeps most players coming back** (the user's criterion; ads and purchases depend on it). Recommended: a limit per era
   change in eras 1-5, none in Galaxy. The plan shows the tested numbers and the user approves them there.
 - **User decision: two parts.** M4a: the 6 eras, the era change, goal button, simulator for 6 eras. M4b: help for stuck players and the Turbo
-  meter, then a short retuning. Each has its own checks and save version.
+  meter. Each has its own checks and save version.
 
 ## Help for stuck players and the Turbo meter (2026-12-10, both for M4b)
 - **User decision: visible help, the same rules for everyone,** never hidden changes to prices or income. First a hint on the goal strip after
@@ -109,7 +115,7 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | # | Milestone |
 |---|---|
 | M4a | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
-| M4b | Help for stuck players, Turbo meter, short retuning |
+| M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
