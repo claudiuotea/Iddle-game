@@ -39,6 +39,9 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
 - `exploit-hunter`: only new and risky parts (M4a era change and saves, M5, M6, M8), and one full check before launch.
 - `artist`: nothing new until M10. `monetization`: before M8. `marketing-launch`: when the game is done.
 - Everything put off goes into the "Put off" list in `docs/STATUS.md`, with the milestone that handles it.
+- **The careful final pass is promised to the user and can't be skipped:** M9 balances the whole game once, with all systems in it, and M10
+  does the same for design, art, texts and feel. The M9 and M10 plans start from the "Put off" list, and **nothing launches while an item on it is
+  open**, unless the user drops that item.
 
 ### Rules for parallel work
 - Agents run in parallel only when they don't change the same files and don't depend on each other's results.

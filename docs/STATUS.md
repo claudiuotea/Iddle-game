@@ -32,6 +32,7 @@ ad test waits until just before M8. Old saves are far too rich for the new price
 
 ## Put off (with the milestone that handles it)
 How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decision, 2026-12-10).
+**This list must be empty before launch** (user, 2026-12-11: balance everything once and carefully towards the end, design included, and don't forget it).
 - **M9:** fine tuning of all eras. The list is in `docs/milestones/M4-numbers.md` §12: waiting once before leaving the Garage still pays (Optimizer 7%, Active 3%;
   a Blueprint limit of 8 or 7 instead of 10 would fix it, to settle **before launch**), empty visits of Active and Idle players in the Workshop and
   of Impulsive players in Orbit and Galaxy, and repeated Galaxy runs that get shorter than planned.
@@ -41,6 +42,8 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   ([devlog](https://meapps.itch.io/terminal-colony-deep-core/devlog/1111944/prestige-requirements-redesign)). **User decision:** keep the goal
   rising by 15% of the first one, and later give each Galaxy its own twist that is shown before the jump. Design the twists after M6.
 - **M4b (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
+- **M10:** full design pass over every screen, with the final art: all items in "Small UI follow-ups" below and in the UI reviews, and the simpler bicycle.
+- **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)
 - **Flicker (fixed in M3):** whole layers vanished for single frames on NVIDIA with OpenGL; `antialiasGL: false` in `src/main.ts` stops it.
@@ -127,8 +130,8 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
 | M8 | Ads and purchases (test mode first) |
-| M9 | Long-run balancing (90-day simulation) |
-| M10 | Art, sound, polish, Android build |
+| M9 | **The careful balancing of the whole game** (90-day simulation, all systems in), starting from the "Put off" list |
+| M10 | **The careful design pass,** final art, sound, polish, Android build, starting from the "Put off" list |
 After M4a (user decision, 2026-12-10): put the built game (`dist/`) on a free web host so the user can play on the phone without the PC. Recommended:
 Cloudflare Pages with a login in front (the user has an account and uploads `dist/` by drag and drop; not before M4a is done). The login
 (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
