@@ -73,6 +73,11 @@ export class GoalStrip {
     this.root.add([this.box, icon, this.content, zone]);
   }
 
+  /** Hides the strip (the another-tab banner takes its place); slides out to the right. */
+  hide(): void {
+    this.scene.tweens.add({ targets: this.root, x: 120, alpha: 0, duration: 300, ease: "Cubic.in", onComplete: () => this.root.setVisible(false) });
+  }
+
   update(data: GoalStripData, timeMs: number): void {
     if (data.key !== this.key) {
       if (this.key !== "") {

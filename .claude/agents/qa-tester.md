@@ -1,5 +1,7 @@
 ---
 name: qa-tester
+model: claude-opus-5-5
+effort: medium
 description: Independently verifies a Garage to Galaxy milestone against its acceptance criteria. Writes extra edge-case tests and plays the game in Chrome to find bugs. Use after the implementer finishes; give it the milestone plan, not the implementer's reasoning.
 ---
 

@@ -1,9 +1,10 @@
 /**
- * Production math, shared by the game loop, offline catch-up (M2) and the simulator (M3).
+ * Production math, shared by the game loop, offline catch-up (offline.ts) and the simulator.
  * advanceProduction handles any dt in constant time per line.
  */
 import { CONTENT, type Content, type LineId } from "../content";
 import { payMultiplier, speedMultiplier } from "./modifiers";
+import type { GameEvent } from "./events";
 import { currentEra, findLineDef, type GameState, type LineState } from "./state";
 
 /**
@@ -42,41 +43,81 @@ export function incomePerSecond(state: GameState, content: Content = CONTENT): n
   return total;
 }
 
+/** Repairs one line finished during an advance, and the money they earned. */
+export interface LineCompletion {
+  lineId: LineId;
+  count: number;
+  earned: number;
+}
+
 /**
- * Runs the repairs for dtSeconds. Returns the new state and the money earned, without adding it
- * to coins (the caller decides where it goes: coins now, the deposit in M2).
+ * Runs the repairs for dtSeconds. Returns the new state, the money earned and the repairs finished
+ * per line, without adding the money to coins (the caller decides where it goes: coins, or the deposit).
+ * Game time is not advanced either.
  */
 export function advanceProduction(
   state: GameState,
   dtSeconds: number,
   content: Content = CONTENT,
-): { state: GameState; earned: number } {
+): { state: GameState; earned: number; completed: LineCompletion[] } {
   checkDt(dtSeconds);
   let earned = 0;
+  const completed: LineCompletion[] = [];
   const lines: Record<LineId, LineState> = { ...state.lines };
   for (const def of currentEra(state, content).lines) {
     const line = lines[def.id];
     if (!line || line.level < 1 || !line.repairing) continue;
     const { repairSeconds, payPerRepair } = lineStats(state, def.id, content);
     const total = line.progress + dtSeconds / repairSeconds;
+    let count = 0;
     if (line.hasMechanic) {
-      const { completions, progress } = splitProgress(total);
-      earned += completions * payPerRepair;
-      lines[def.id] = { ...line, progress, repairsCompleted: line.repairsCompleted + completions };
+      const split = splitProgress(total);
+      count = split.completions;
+      lines[def.id] = { ...line, progress: split.progress, repairsCompleted: line.repairsCompleted + count };
     } else if (total >= 1 - PROGRESS_EPSILON) {
-      earned += payPerRepair;
+      count = 1;
       lines[def.id] = { ...line, repairing: false, progress: 0, repairsCompleted: line.repairsCompleted + 1 };
     } else {
       lines[def.id] = { ...line, progress: total };
     }
+    if (count > 0) {
+      const lineEarned = count * payPerRepair;
+      earned += lineEarned;
+      completed.push({ lineId: def.id, count, earned: lineEarned });
+    }
   }
-  return { state: { ...state, lines }, earned };
+  return { state: { ...state, lines }, earned, completed };
 }
 
 /** Advances the game by dtSeconds: production, coins and game time. The input is not changed. */
+export function tickWithEvents(
+  state: GameState,
+  dtSeconds: number,
+  content: Content = CONTENT,
+): { state: GameState; events: GameEvent[] } {
+  const { state: next, earned, completed } = advanceProduction(state, dtSeconds, content);
+  return {
+    state: addEarnings(advanceGameTime(next, dtSeconds, content), earned),
+    events: completed.map((c) => ({ type: "repairsCompleted", ...c, via: "tick" })),
+  };
+}
+
+/**
+ * Moves game time forward by seconds (>= 0) without production, and drops tap stamps that fell out
+ * of the tap window (they can no longer limit a tap).
+ */
+export function advanceGameTime(state: GameState, seconds: number, content: Content = CONTENT): GameState {
+  checkDt(seconds);
+  const elapsedSeconds = state.elapsedSeconds + seconds;
+  const windowStart = elapsedSeconds - content.taps.windowSeconds;
+  const stale = state.recentTapTimes.some((t) => t <= windowStart);
+  const recentTapTimes = stale ? state.recentTapTimes.filter((t) => t > windowStart) : state.recentTapTimes;
+  return { ...state, elapsedSeconds, recentTapTimes };
+}
+
+/** tickWithEvents without the events. */
 export function tick(state: GameState, dtSeconds: number, content: Content = CONTENT): GameState {
-  const { state: next, earned } = advanceProduction(state, dtSeconds, content);
-  return addEarnings({ ...next, elapsedSeconds: state.elapsedSeconds + dtSeconds }, earned);
+  return tickWithEvents(state, dtSeconds, content).state;
 }
 
 /** Adds earned money to coins and to the run's lifetime earnings. */

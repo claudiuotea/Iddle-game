@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, formatRate, formatTime, suffix } from "./format";
+import { formatHours, formatMoney, formatRate, formatTime, formatTimeMinutes, suffix } from "./format";
 
 describe("formatMoney", () => {
   it("shows whole numbers below 1,000", () => {
@@ -77,5 +77,39 @@ describe("formatTime", () => {
     expect(formatTime(0.31)).toBe("0.4 s");
     expect(formatTime(31.2)).toBe("32 s");
     expect(formatTime(-3)).toBe("0 s");
+  });
+});
+
+describe("formatHours", () => {
+  it("shows whole hours short, anything else as a time", () => {
+    expect(formatHours(7200)).toBe("2h");
+    expect(formatHours(28_800)).toBe("8h");
+    expect(formatHours(4320)).toBe("1h 12m");
+    expect(formatHours(0)).toBe("0 s");
+  });
+});
+
+describe("formatTimeMinutes", () => {
+  it("shows seconds only under a minute", () => {
+    expect(formatTimeMinutes(0)).toBe("0 s");
+    expect(formatTimeMinutes(45)).toBe("45 s");
+    expect(formatTimeMinutes(59)).toBe("59 s");
+  });
+
+  it("shows whole minutes from 1 minute up, rounded down", () => {
+    expect(formatTimeMinutes(59.5)).toBe("1m");
+    expect(formatTimeMinutes(60)).toBe("1m");
+    expect(formatTimeMinutes(45 * 60 + 59)).toBe("45m");
+    expect(formatTimeMinutes(3599)).toBe("59m");
+    expect(formatTimeMinutes(3600)).toBe("1h 00m");
+    expect(formatTimeMinutes(2 * 3600 + 5 * 60 + 30)).toBe("2h 05m");
+    expect(formatTimeMinutes(100 * 60)).toBe("1h 40m");
+    expect(formatTimeMinutes(86400 + 4 * 3600 + 59 * 60)).toBe("1d 4h");
+  });
+
+  it("handles bad input like formatTime", () => {
+    expect(formatTimeMinutes(-5)).toBe("0 s");
+    expect(formatTimeMinutes(Infinity)).toBe("—");
+    expect(formatTimeMinutes(NaN)).toBe("—");
   });
 });

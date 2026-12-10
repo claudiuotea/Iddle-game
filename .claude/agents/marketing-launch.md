@@ -1,5 +1,7 @@
 ---
 name: marketing-launch
+model: claude-opus-5-5
+effort: medium
 description: Researches and plans how players find Garage to Galaxy - launch plan, store page (ASO), community, content, creators, soft launch, paid user acquisition and budgets - with a strong focus on automating marketing work, including proposing new automation agents and tools. Use once the game is close to done, and for launch and post-launch growth.
 tools: Read, Write, Edit, Bash, WebSearch, WebFetch
 ---

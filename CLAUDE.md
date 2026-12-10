@@ -40,11 +40,17 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   bookmarks, cookies or saved data of other sites. Close your tabs when done. In the user's Chrome, don't use
   `http://localhost:5173` (the user plays there and has a saved game); use the LAN address or `127.0.0.1` instead.
 - The Claude in Chrome extension is usually **not available to background agents**. Their fallback is headless
-  Chrome driven through the DevTools protocol, with a separate profile per run in the scratchpad, at their own
-  address. The implementer never uses a browser.
+  Chrome driven through the DevTools protocol, with a separate profile per run in `.tmp/` (git-ignored, inside the
+  project; delete it afterwards), at their own address. The implementer never uses a browser.
 - Make a checkpoint commit after the implementer finishes and before checks start, so checker additions stay separate.
+- **Restart the dev server before checks start** (Vite once kept serving a stale file after a large rewrite), and
+  confirm a changed file is served, e.g. `curl -s http://localhost:5173/<changed file> | grep -c <new code>`.
 
 ### Decisions recorded from the user
+- **Stay inside this folder:** the main session and all agents read and write only inside the project folder.
+  Temporary files go in `.tmp/`, not in `/tmp` or a scratchpad. This comes on top of the Chrome privacy rule above.
+- **All project agents use Opus 5.5 at medium effort** (`model` and `effort` in each `.claude/agents/*.md` file).
+  New agents get the same two lines; don't override them when starting an agent.
 - Marketing work starts after the game is done; only the automation research (features the game needs and
   automation agents) is done earlier. See `docs/marketing/`, which notes what must be re-run before launch.
 - The GitHub repository should be **private** (it holds the agents). If the code ever goes public, move

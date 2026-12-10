@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { levelCost, maxAffordableLevels } from "./actions";
 import { createInitialState, type GameState } from "./state";
 import { withLineFields } from "./testing";
-import { getGarageView, getGoal } from "./view";
+import { getDepositView, getGarageView, getGoal } from "./view";
 
 const rich = (coins: number, s: GameState = createInitialState(1)): GameState => ({ ...s, coins });
 const unlockAll = (s: GameState) => withLineFields(withLineFields(s, "scooter", { level: 1 }), "motorbike", { level: 1 });
@@ -105,5 +105,41 @@ describe("getGoal", () => {
     const s = unlockAll(createInitialState(1));
     const all = getGarageView(s).shop.map((i) => i.id);
     expect(getGoal({ ...s, shopOwned: all })).toEqual({ kind: "none" });
+  });
+});
+
+describe("getDepositView", () => {
+  const b5 = (s: GameState = createInitialState(1)) => withLineFields(s, "bicycle", { level: 5, hasMechanic: true, repairing: true, progress: 0 });
+
+  it("shows an empty deposit on a new game with the first cap and the next level", () => {
+    const v = getDepositView(createInitialState(1));
+    expect(v).toEqual({
+      amount: 0,
+      filledSeconds: 0,
+      capSeconds: 7200,
+      full: false,
+      fillRatePerSecond: 0,
+      capLevel: 0,
+      capHours: [2, 3, 4, 5, 6, 8],
+      capAmount: 0,
+      nextCapAmount: 0,
+      nextCapHours: 3,
+      nextCapCost: 2000,
+      canUpgrade: false,
+    });
+    expect(getGarageView(createInitialState(1)).deposit).toEqual(v);
+  });
+
+  it("shows a full deposit, the fill rate and what each cap holds", () => {
+    const s: GameState = { ...b5(), coins: 2000, deposit: { amount: 48_000, filledSeconds: 7200, capLevel: 0 } };
+    const v = getDepositView(s);
+    expect(v).toMatchObject({ amount: 48_000, full: true, canUpgrade: true, capAmount: 48_000, nextCapAmount: 72_000 });
+    expect(v.fillRatePerSecond).toBeCloseTo(10 / 1.5, 12);
+    expect(getDepositView({ ...s, deposit: { ...s.deposit, filledSeconds: 7199 } }).full).toBe(false);
+  });
+
+  it("has no next level at the top cap", () => {
+    const v = getDepositView({ ...createInitialState(1), coins: 1e12, deposit: { amount: 0, filledSeconds: 0, capLevel: 5 } });
+    expect(v).toMatchObject({ capSeconds: 28_800, nextCapHours: null, nextCapCost: null, nextCapAmount: null, canUpgrade: false });
   });
 });

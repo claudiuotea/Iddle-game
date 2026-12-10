@@ -6,6 +6,8 @@ Verdict: ready to merge. Nothing below blocks M1. The planner of each milestone 
 
 ## M2: offline time and deposit
 
+Done in M2, see [M2-review.md](M2-review.md).
+
 1. **Loader must accept everything the game can write** (the accepted `it.fails` in
    `src/core/save.exploit.test.ts:92`). Rejecting a save throws away the player's progress, the worst
    possible outcome. Rule for M2 and later: `validate()` rejects only broken structure (wrong types, NaN, unknown

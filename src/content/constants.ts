@@ -5,8 +5,30 @@
  * so the simulator can try other values and remote config can override them later.
  */
 export const ECONOMY = {
-  /** Deposit cap levels in hours (GDD §6). */
-  depositCapHours: [2, 3, 4, 5, 6, 8],
+  /**
+   * Deposit cap levels (GDD §6): index = cap level, level 0 is free. Placeholder prices, tuned in M3/M4.
+   */
+  deposit: {
+    capLevels: [
+      { hours: 2, cost: 0 },
+      { hours: 3, cost: 2_000 },
+      { hours: 4, cost: 20_000 },
+      { hours: 5, cost: 100_000 },
+      { hours: 6, cost: 500_000 },
+      { hours: 8, cost: 2_500_000 },
+    ],
+  },
+  /** Time away (docs/milestones/M2.md §3.5, §7). */
+  offline: {
+    /** Shorter absences pay coins like online play: no deposit, no return screen. */
+    minAwaySeconds: 60,
+    /** From this long away the "Welcome back" return screen shows (shorter ones only fill the HUD chip). */
+    returnScreenSeconds: 30 * 60,
+    /** Most game time one return can add (30 days). */
+    maxAwaySeconds: 30 * 24 * 3600,
+    /** How far the last-seen stamp may stay ahead of the wall clock after a clock change (24 h). */
+    maxClockDebtSeconds: 24 * 3600,
+  },
   energy: {
     refillMinutes: 20,
     refillCap: 10,

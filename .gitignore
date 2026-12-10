@@ -7,3 +7,4 @@ sim-reports/
 .env
 .env.*
 # Capacitor native projects are added later (M10)
+.tmp/

@@ -18,7 +18,7 @@ export interface ButtonLook {
   colors: ColorPair;
   /** 0..1 coins/price fill on a disabled button, or null for none. */
   progress: number | null;
-  /** Draw a flat chip instead of a 3D button (e.g. "AUTO", "OWNED"). */
+  /** Draw a flat chip instead of a 3D button (e.g. "AUTO"). Flat chips still report taps, without a press look. */
   flat?: boolean;
   /** Fill color for flat chips. */
   chipFill?: number;
@@ -116,7 +116,7 @@ export class Button extends Phaser.GameObjects.Container {
   }
 
   private onDown(p: Phaser.Input.Pointer): void {
-    if (!this.enabledInput || this.look.flat) return;
+    if (!this.enabledInput) return;
     const { x, y } = this.toGu(p);
     this.pressed = true;
     this.moved = false;
@@ -124,7 +124,7 @@ export class Button extends Phaser.GameObjects.Container {
     this.downY = y;
     this.repeats = 0;
     this.redraw();
-    if (this.opts.repeat) {
+    if (this.opts.repeat && !this.look.flat) {
       this.repeatTimer = this.scene.time.delayedCall(HOLD_DELAY_MS, () => this.repeatStep(REPEAT_START_MS));
     }
   }

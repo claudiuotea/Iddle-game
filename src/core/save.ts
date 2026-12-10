@@ -7,7 +7,8 @@
  */
 import { CONTENT, type Content, type LineId } from "../content";
 import { shopItemLineLocked } from "./actions";
-import { SAVE_VERSION, createInitialState, lockedLine, type GameState, type LineState } from "./state";
+import { depositCapSeconds } from "./deposit";
+import { SAVE_VERSION, createInitialState, lockedLine, rebaseGameTime, type GameState, type LineState } from "./state";
 
 /** Thrown by serializeSave for a state that can't be saved faithfully. */
 export class SaveWriteError extends Error {}
@@ -27,7 +28,8 @@ export function serializeSave(state: GameState): string {
 
 /**
  * "newerVersion": the save comes from a newer game version. It is fine, but this game can't read it,
- * and must not overwrite it. "invalid": anything else (corrupt, tampered, wrong types, out of bounds).
+ * and must not overwrite it. "invalid": broken structure (not JSON, wrong types, missing objects,
+ * non-finite numbers, unknown era, bad version). Out-of-range numbers are clamped, not rejected.
  */
 export type LoadFailure = "invalid" | "newerVersion";
 
@@ -50,6 +52,13 @@ const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
     shopOwned: [],
     recentTapTimes: [],
     stats: { coinsEarnedThisRun: 0, totalTaps: 0 },
+  }),
+  // v2 (M1) -> v3 (M2): adds an empty deposit and a wall clock that was never stamped.
+  2: (raw) => ({
+    ...raw,
+    saveVersion: 3,
+    deposit: { amount: 0, filledSeconds: 0, capLevel: 0 },
+    wallClock: { lastSeenMs: null, firstSeenMs: null },
   }),
 };
 
@@ -97,13 +106,14 @@ function isObject(x: unknown): x is Raw {
   return typeof x === "object" && x !== null && !Array.isArray(x);
 }
 
-function num(raw: Raw, key: string, opts: { min?: number; max?: number; integer?: boolean } = {}): number {
+function num(raw: Raw, key: string): number {
   const v = raw[key];
   if (typeof v !== "number" || !Number.isFinite(v)) throw new SaveError(`${key} must be a finite number`);
-  if (opts.integer && !Number.isInteger(v)) throw new SaveError(`${key} must be an integer`);
-  if (opts.min !== undefined && v < opts.min) throw new SaveError(`${key} must be >= ${opts.min}`);
-  if (opts.max !== undefined && v > opts.max) throw new SaveError(`${key} must be <= ${opts.max}`);
   return v;
+}
+
+function numOrNull(raw: Raw, key: string): number | null {
+  return raw[key] === null ? null : num(raw, key);
 }
 
 function bool(raw: Raw, key: string): boolean {
@@ -112,24 +122,32 @@ function bool(raw: Raw, key: string): boolean {
   return v;
 }
 
-/** Checks the v2 shape, types and bounds (content.saveLimits). Throws SaveError on the first problem. */
-function validate(raw: Raw, content: Content): GameState {
-  const limits = content.saveLimits;
-  const eraIndex = num(raw, "eraIndex", { min: 0, integer: true });
-  if (eraIndex >= content.eras.length) throw new SaveError(`unknown era ${eraIndex}`);
+function obj(raw: Raw, key: string): Raw {
+  const v = raw[key];
+  if (!isObject(v)) throw new SaveError(`${key} must be an object`);
+  return v;
+}
 
-  if (!isObject(raw.lines)) throw new SaveError("lines must be an object");
+/**
+ * Checks the v3 structure and types only: objects where objects belong, finite numbers, booleans,
+ * lists, a known era. Throws SaveError on the first problem. Ranges are fixed later by normalize().
+ */
+function validate(raw: Raw, content: Content): GameState {
+  const eraIndex = num(raw, "eraIndex");
+  if (!Number.isInteger(eraIndex) || eraIndex < 0 || eraIndex >= content.eras.length) {
+    throw new SaveError(`unknown era ${eraIndex}`);
+  }
+
+  const rawLines = obj(raw, "lines");
   const lines: Record<LineId, LineState> = {};
-  for (const [id, value] of Object.entries(raw.lines)) {
+  for (const [id, value] of Object.entries(rawLines)) {
     if (!isObject(value)) throw new SaveError(`line ${id} must be an object`);
-    const progress = num(value, "progress", { min: 0 });
-    if (progress >= 1) throw new SaveError(`line ${id} progress must be < 1`);
     lines[id] = {
-      level: num(value, "level", { min: 0, max: limits.maxLineLevel, integer: true }),
+      level: num(value, "level"),
       hasMechanic: bool(value, "hasMechanic"),
       repairing: bool(value, "repairing"),
-      progress,
-      repairsCompleted: num(value, "repairsCompleted", { min: 0, integer: true }),
+      progress: num(value, "progress"),
+      repairsCompleted: num(value, "repairsCompleted"),
     };
   }
 
@@ -141,36 +159,82 @@ function validate(raw: Raw, content: Content): GameState {
   if (!Array.isArray(taps) || !taps.every((x) => typeof x === "number" && Number.isFinite(x))) {
     throw new SaveError("recentTapTimes must be a list of numbers");
   }
-  if (!isObject(raw.stats)) throw new SaveError("stats must be an object");
+  const stats = obj(raw, "stats");
+  const deposit = obj(raw, "deposit");
+  const wallClock = obj(raw, "wallClock");
 
   return {
     saveVersion: SAVE_VERSION,
-    rngState: num(raw, "rngState", { min: 0, integer: true }) >>> 0,
-    elapsedSeconds: num(raw, "elapsedSeconds", { min: 0, max: limits.maxElapsedSeconds }),
-    coins: num(raw, "coins", { min: 0, max: limits.maxCoins }),
+    rngState: num(raw, "rngState"),
+    elapsedSeconds: num(raw, "elapsedSeconds"),
+    coins: num(raw, "coins"),
     eraIndex,
     lines,
     shopOwned: shopOwned as string[],
     recentTapTimes: taps as number[],
     stats: {
-      coinsEarnedThisRun: num(raw.stats, "coinsEarnedThisRun", { min: 0, max: limits.maxCoins }),
-      totalTaps: num(raw.stats, "totalTaps", { min: 0, integer: true }),
+      coinsEarnedThisRun: num(stats, "coinsEarnedThisRun"),
+      totalTaps: num(stats, "totalTaps"),
+    },
+    deposit: {
+      amount: num(deposit, "amount"),
+      filledSeconds: num(deposit, "filledSeconds"),
+      capLevel: num(deposit, "capLevel"),
+    },
+    wallClock: {
+      lastSeenMs: numOrNull(wallClock, "lastSeenMs"),
+      firstSeenMs: numOrNull(wallClock, "firstSeenMs"),
     },
   };
 }
 
+const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
+/** A count: floored, at least 0. */
+const count = (v: number, max = Number.MAX_SAFE_INTEGER): number => clamp(Math.floor(v), 0, max);
+
 /**
- * Fits a valid save to the current content and rules: every line of the era gets an entry (missing
- * ones are locked, unknown ones dropped), line flags are made consistent (no mechanic below the
- * mechanic level), unknown or repeated shop ids and items for still-locked lines are dropped, and only
- * tap stamps inside the current tap window are kept. A state that is already consistent comes out unchanged.
+ * Fits a structurally valid save to the current content and rules. Numbers out of range are clamped
+ * (content.saveLimits), counts floored, progress outside [0, 1) reset, game time above the limit rebased
+ * with all its stamps. Every line of the era gets an entry (missing ones are locked, unknown ones
+ * dropped), line flags are made consistent (no mechanic below the mechanic level), unknown or repeated
+ * shop ids and items for still-locked lines are dropped, and only tap stamps inside the current tap
+ * window are kept. A state the game can reach comes out unchanged.
  */
-function normalize(state: GameState, content: Content): GameState {
-  const era = content.eras[state.eraIndex]!;
+function normalize(raw: GameState, content: Content): GameState {
+  const limits = content.saveLimits;
+  const era = content.eras[raw.eraIndex]!;
+  const capLevel = count(raw.deposit.capLevel, content.deposit.capLevels.length - 1);
+  let state: GameState = {
+    ...raw,
+    rngState: raw.rngState >>> 0,
+    elapsedSeconds: Math.max(0, raw.elapsedSeconds),
+    coins: clamp(raw.coins, 0, limits.maxCoins),
+    stats: {
+      coinsEarnedThisRun: clamp(raw.stats.coinsEarnedThisRun, 0, limits.maxCoins),
+      totalTaps: count(raw.stats.totalTaps),
+    },
+    deposit: { amount: clamp(raw.deposit.amount, 0, limits.maxCoins), filledSeconds: 0, capLevel },
+    wallClock: {
+      lastSeenMs: raw.wallClock.lastSeenMs === null ? null : Math.max(0, raw.wallClock.lastSeenMs),
+      firstSeenMs: raw.wallClock.firstSeenMs === null ? null : Math.max(0, raw.wallClock.firstSeenMs),
+    },
+  };
+  const filledSeconds = clamp(raw.deposit.filledSeconds, 0, depositCapSeconds(state, content));
+  state = { ...state, deposit: { ...state.deposit, filledSeconds } };
+  if (state.elapsedSeconds > limits.maxElapsedSeconds) {
+    state = rebaseGameTime(state, limits.maxElapsedSeconds);
+  }
+
   const fresh = createInitialState(state.rngState, content);
   const lines: Record<LineId, LineState> = {};
   for (const def of era.lines) {
-    const line = state.lines[def.id] ?? fresh.lines[def.id] ?? lockedLine();
+    const saved = state.lines[def.id] ?? fresh.lines[def.id] ?? lockedLine();
+    const line: LineState = {
+      ...saved,
+      level: count(saved.level, limits.maxLineLevel),
+      progress: saved.progress >= 0 && saved.progress < 1 ? saved.progress : 0,
+      repairsCompleted: count(saved.repairsCompleted),
+    };
     if (line.level < 1) {
       // The era's free line can never be locked; other locked lines have nothing running.
       lines[def.id] = def.unlockCost === 0 ? { ...lockedLine(), level: 1, repairsCompleted: line.repairsCompleted } : { ...lockedLine(), repairsCompleted: line.repairsCompleted };

@@ -60,13 +60,27 @@ export interface Content {
     /** Fraction of a repair one tap adds, at tap power ×1. */
     progressPerTap: number;
   };
-  /** Upper bounds checked when a save is loaded; a save above them is rejected. */
+  deposit: {
+    /** Index = cap level; level 0 is free. Hours ascending. */
+    capLevels: { hours: number; cost: number }[];
+  };
+  offline: {
+    /** Absences shorter than this pay coins like online play (no deposit, no return screen). */
+    minAwaySeconds: number;
+    /** Absences at least this long show the return screen (shorter ones fill the deposit quietly). */
+    returnScreenSeconds: number;
+    /** Most game time one return can add. */
+    maxAwaySeconds: number;
+    /** How far the last-seen wall-clock stamp may stay ahead of the wall clock. */
+    maxClockDebtSeconds: number;
+  };
+  /** Upper bounds for values loaded from a save; values above them are clamped (game time is rebased). */
   saveLimits: {
     /** Highest line level. */
     maxLineLevel: number;
     /** Highest coins and coins earned this run. */
     maxCoins: number;
-    /** Highest game time in seconds. */
+    /** Highest game time in seconds; a save above it is rebased (all game-time stamps shifted down). */
     maxElapsedSeconds: number;
   };
 }

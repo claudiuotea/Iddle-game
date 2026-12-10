@@ -45,7 +45,7 @@ describe("AC 1-4: new game, manual repairs, taps", () => {
   it("AC1 new game", () => {
     const s = createInitialState(42);
     expect(s.coins).toBe(0);
-    expect(s.saveVersion).toBe(2);
+    expect(s.saveVersion).toBe(3);
     expect(s.lines.bicycle).toMatchObject({ level: 1, hasMechanic: false, repairing: false });
     expect(s.lines.scooter!.level).toBe(0);
     expect(s.lines.motorbike!.level).toBe(0);
@@ -493,10 +493,10 @@ describe("AC 16-19: save", () => {
     return s;
   }
 
-  it("AC16 round trip deep-equals and has saveVersion 2", () => {
+  it("AC16 round trip deep-equals and has saveVersion 3", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(2);
+    expect(JSON.parse(json).saveVersion).toBe(3);
     const r = parseSave(json);
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -543,7 +543,6 @@ describe("AC 16-19: save", () => {
       JSON.stringify({ ...createInitialState(1), stats: null }),
       JSON.stringify({ ...createInitialState(1), stats: {} }),
       JSON.stringify({ ...createInitialState(1), eraIndex: 5 }),
-      JSON.stringify({ ...createInitialState(1), coins: -5 }),
       JSON.stringify({ ...createInitialState(1), coins: null }),
       '{"saveVersion":2,"coins":1e999}',
       JSON.stringify({ saveVersion: 1, rngState: 7, coins: "abc", elapsedSeconds: 50 }),
@@ -554,6 +553,11 @@ describe("AC 16-19: save", () => {
       expect(() => (r = parseSave(json))).not.toThrow();
       expect(r!).toMatchObject({ ok: false });
     }
+  });
+
+  it("negative coins load clamped to 0 (M2.md §3.6: the loader clamps instead of rejecting)", () => {
+    const r = parseSave(JSON.stringify({ ...createInitialState(1), coins: -5 }));
+    expect(r).toMatchObject({ ok: true, state: { coins: 0 } });
   });
 
   it("random byte corruption of a real save never throws", () => {

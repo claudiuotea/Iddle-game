@@ -14,6 +14,8 @@ export const CONTENT: Content = {
     milestoneSpeedMultiplier: ECONOMY.lines.milestoneSpeedMultiplier,
   },
   taps: { ...ECONOMY.taps },
+  deposit: { capLevels: ECONOMY.deposit.capLevels.map((l) => ({ ...l })) },
+  offline: { ...ECONOMY.offline },
   saveLimits: { ...ECONOMY.saveLimits },
 };
 

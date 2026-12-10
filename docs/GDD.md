@@ -88,6 +88,19 @@ About 8–12 items per era. Its job is to give the player a goal between line un
 - Once you reach the Galaxy era, you can prestige again inside it, as many times as you like.
 - **Kept on prestige:** Blueprints, energy, shields, the deposit cap upgrade, purchases, and daily login and mission progress.
 
+**Deposit on era change (decided 2026-12-10, built in M4):** the uncollected deposit is collected, counted toward
+Blueprints, and **carried into the new era's starting coins**, so no money is lost. Rules the M4 plan must include,
+each with a test:
+1. **One single core action** does it all (collect, Blueprints, reset, carry). It is never split into separate
+   actions in `src/game`, so no save can capture a half-finished era change. The game saves right after it; if the
+   app is killed before that save, the old save (old era, deposit intact) is still there.
+2. **Time away is credited before the era change is possible** (the return is applied when the game opens or becomes
+   visible, before any input), so absence earnings never land in the new era at its lower income.
+3. **No era change while the "Welcome back" screen is open:** the era button is part of the input guard, and every
+   exit from that screen collects first.
+4. **A stale second tab can't change era:** the another-tab guard stops it from saving.
+5. **Raids (M6) are applied on return, before any input,** so no raid can happen between collect and era change.
+
 Pacing targets:
 
 | Era | Target time to finish |
@@ -103,7 +116,14 @@ Pacing targets:
 
 - While you are away, automated lines earn into the **deposit**, not into your coins.
 - The deposit stops filling at its **time cap**: 2 h at the start, upgradable with coins to 3 h, 4 h, 5 h, 6 h and 8 h (maximum).
-- Collecting moves the deposit into your coins. Opening the game shows "Collect" and "Watch ad: collect ×2".
+- **The cap counts the fill time since the last Collect,** added up over several absences.
+- **What happens on return depends on the time away:**
+  - Under 1 minute: the earnings go straight to coins.
+  - 1 to 30 minutes: the deposit fills quietly; the deposit chip at the top shows it and collects on tap.
+  - 30 minutes or more: the "Welcome back" screen opens.
+- Collecting moves the deposit into your coins. After 30 minutes or more away, the game shows "Collect" and (from M8)
+  "Watch ad: collect ×2". Every way out of that screen collects.
+- On an era change the deposit is collected automatically and carried over (section 5).
 - **Raids steal from the deposit only.** Coins you have already collected are never at risk.
 - Open question: a paid "Vault" upgrade for +2 h (cap 10 h).
 
@@ -222,7 +242,10 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
   - `game/`: the Phaser scenes and UI, which only read the state and send actions.
   - `sim/`: the balance simulator (section 14).
 - **Save:** saved locally (Capacitor Preferences / localStorage) as a versioned JSON save. Offline progress is worked out from timestamps when the game opens.
-- **Time cheating:** for version 1, accept that changing the phone's clock can cheat offline time (single player, bots). The server check comes with real players.
+- **Time cheating:** for version 1, accept that changing the phone's clock can cheat offline time (single player, bots). The server check comes with real players. Until then:
+  - Setting the clock back earns nothing.
+  - After a rollback, already-counted time has to pass again before time away counts, but never more than 24 h. (This limit protects players whose clock was wrong; it is also what the known clock-rollback trick uses, see `docs/STATUS.md`.)
+  - One return counts at most 30 days.
 - **Ads and purchases:** Capacitor plugins for AdMob and in-app purchases, behind an interface so a fake version can be used in development and in the simulator.
 - **Remote config (later):** economy constants can be changed after release without a new app version.
 - **Real players later:** raids already go through a "target provider" interface. Bots now, a Supabase/Firebase backend later.
@@ -355,7 +378,7 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | M8 | Ads and purchases (test mode) | All rewards work through the fake provider, then the real plugins |
 | M9 | Long-run balancing (14.1) | 90-day simulation with all systems, best parameter set chosen, HTML report |
 | M10 | Art, sound, polish, Android build | Installs and plays on a phone |
-| Later | Real players backend, events, VIP pass, iOS | — |
+| Later | Real players backend (with **server time**, which closes the clock-rollback trick, see docs/STATUS.md), events, VIP pass, iOS | — |
 
 ### 15.1 Marketing-related additions to milestone plans (approved 2026-12-10)
 

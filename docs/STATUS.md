@@ -1,31 +1,37 @@
 # Status and next steps
 
-Last updated: 2026-12-10 (end of M1). Updated at the end of every milestone.
+Last updated: 2026-12-10 (end of M2). Updated at the end of every milestone.
+
+## Resume here
+M2 is finished and merged into `main`. Next: the `architect` and `balance-designer` plan M3 in `docs/milestones/M3.md`,
+starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves the plan before any code is written.
 
 ## Where we are
 - **Done:** M0 project setup. **M1, the Garage economy** (tapping, vehicle lines, mechanics, levels ×1/×10/Max,
   Shop, goal bar, versioned saving with backups), merged into `main` on 2026-12-10. All checks passed
   (qa-tester, ui-designer, exploit-hunter); architect's final review: `docs/milestones/M1-review.md`.
-- **Next: M2, offline earnings and the deposit.** The architect plans it first, using the M2 notes in
-  `docs/milestones/M1-review.md` (time handling, the game-time limit known issue, deposit math, analytics interface).
+- **M2, offline earnings and the deposit** (time away, the "Welcome back" screen, deposit chip and cap upgrades, clock
+  rules, analytics interface, another-tab banner), merged into `main` on 2026-12-10. Final review:
+  `docs/milestones/M2-review.md`.
+- **Next: M3, simulator v1:** tune the Garage to about 20 minutes.
 - **Play it:** `npm run dev`, then open http://localhost:5173. The Garage pacing is still far too fast on purpose
   (placeholder numbers, tuned in M3).
 
 ## Known issues (accepted for now)
-- **Game time at the save limit (M2):** a save edited to `elapsedSeconds` = 1e12 (about 31,700 years of game time,
-  unreachable in normal play) loads, but after a second of play it is over the limit and the next start rejects it.
-  Freezing game time at the limit is not a fix: tap times would never age out and tapping would stay blocked.
-  Solve it in M2, where time handling is redesigned. Test: `it.fails` in `src/core/save.exploit.test.ts`.
+- **Clock-rollback trick (must fix before real-player raids):** setting the device clock back more than 24 h,
+  opening the game, then setting it to the real time pays a full deposit, repeatably. Without a trusted clock this
+  can't be told apart from an honest player whose clock was wrong, so the user decided (2026-12-10) to leave it open
+  while the game is single player: it gains no more than editing coins. **Fix it with server time when the backend
+  for real-player raids is built** (the clock is behind `src/game/clock.ts`, so only that file changes).
+  Test: `it.fails` in `src/core/offline.exploit.test.ts`.
 
 ## Small UI follow-ups (from the M1 reviews)
-- **Another-tab warning (M2):** after the 5 s toast, show a small permanent banner "Not saving: open in another tab · Reload".
 - **"Please update the game" screen (M10):** add an "Update" button once there is a store build.
 - Coin pops of automated lines float into the empty row above the cards, and the "SPEED ×2!" banner covers the milestone label (M7, with the Turbo meter row).
 
 ## Next milestones
 | # | Milestone |
 |---|---|
-| M2 | Offline earnings and the deposit |
 | M3 | Simulator v1: tune the Garage to about 20 minutes |
 | M4 | All 6 eras and prestige (Blueprints) |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
@@ -43,7 +49,7 @@ Run these in a terminal in the project folder.
 |---|---|
 | `npm run dev` | Starts the game. Open http://localhost:5173 in the browser, or `http://<this computer's IP>:5173` on your phone (same Wi-Fi). Stop it with Ctrl+C. |
 | `npm test` | Runs all automated tests |
-| `npm run sim` | Runs the balance simulator and prints pacing (first mechanic, coins at 20 min, …) |
+| `npm run sim` | Runs the balance simulator and prints pacing (first mechanic, coins at 20 min, …), deposit returns and analytics counts |
 | `npm run typecheck` | Checks the TypeScript code for type errors |
 | `npm run build` | Builds the game for release into `dist/` |
 | `git log --oneline` | Shows the saved steps (commits) |
@@ -64,4 +70,4 @@ Testing tips: in the game, **Settings → Reset save** starts over (from M1). In
 
 ## The team (`.claude/agents/`)
 architect, implementer, qa-tester, ui-designer, balance-designer, exploit-hunter, monetization, marketing-launch.
-How they work together: `CLAUDE.md`.
+All of them run on Opus 5.5 at medium effort. How they work together: `CLAUDE.md`.
