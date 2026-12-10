@@ -137,8 +137,8 @@ Active median 18:32. Too slow is 0% in every row, and every rule passes in every
 ## 6. For later milestones
 
 - **Deposits are huge next to a 20-minute era.** At the end of the Garage 2 h of income is about 60 times the goal, so Casual players reach the goal with a median of
-  63 times its price earned (Active 1.9, Idle 5.6). With the GDD §5 formula that is about 39 Blueprints for Casual and 6 for Active, and the same money would be
-  carried into the Workshop. M4 has to decide about it (options in the M3 phase B report).
+  63 times its price earned (Active 1.9, Idle 5.6). With the GDD §5 formula that is about 39 Blueprints for Casual and 6 for Active, and an uncollected deposit would be
+  carried into the Workshop (M3-review.md, M4 note 1). M4 has to decide about it (options in the M3 phase B report).
 - **The third visit has nothing but the goal** for most Casual, Impulsive and Idle players. It counts as a visit worth making, but the goal button comes in M4; until
   then a tester who has bought everything only sees levels.
 - **Needs a human playtest:** how long it takes a person; whether the purchases in the first 20 s of a return feel like a reward or a blur; whether 8% per tap feels

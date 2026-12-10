@@ -1,11 +1,14 @@
 # Status and next steps
 
-Last updated: 2026-12-10 (M3 checks done). Updated at the end of every milestone.
+Last updated: 2026-12-10 (end of M3). Updated at the end of every milestone.
 
 ## Resume here
-M3 is built, tuned and checked on branch `m3-simulator-tuning`. Left before the merge: the architect's final review
-(`docs/milestones/M3-review.md`) and the user's playtest of about 20 minutes, **starting with Settings → Reset save** (old saves are far too
-rich). Then: merge into `main`, the Android ad test, and the M4 plan.
+M3 is finished and merged into `main`. Next: the M4 plan (`docs/milestones/M4.md`), starting from `docs/milestones/M3-review.md` §M4. Its three
+open decisions (leftover money on an era change, Blueprints from offline money, M4 as one or two milestones) go to the user first. The Android
+ad test is approved and also comes now. Old saves are far too rich for the new prices: Settings → Reset save.
+
+## Dependencies (checked 2026-12-10, start of M4)
+0 known vulnerabilities. Phaser 4.3.0 came out today: wait about two weeks, then look at it (and at the flicker). TypeScript 7: wait. `@types/node`: tiny, no need.
 
 ## Where we are
 - **Done:** M0 project setup. **M1, the Garage economy** (tapping, vehicle lines, mechanics, levels ×1/×10/Max,
@@ -14,7 +17,9 @@ rich). Then: merge into `main`, the Android ad test, and the M4 plan.
 - **M2, offline earnings and the deposit** (time away, the "Welcome back" screen, deposit chip and cap upgrades, clock
   rules, analytics interface, another-tab banner), merged into `main` on 2026-12-10. Final review:
   `docs/milestones/M2-review.md`.
-- **M3, simulator v1 and the tuned Garage:** built and checked, not merged yet (see above).
+- **M3, simulator v1 and the tuned Garage:** merged into `main` on 2026-12-10. The user played
+  a little and found it not too slow, and chose to merge before a full 20-minute playtest; the stretch after the Motorbike is untested by a person.
+  Final review: `docs/milestones/M3-review.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
@@ -96,7 +101,6 @@ other recommendations are **not decided yet**; each is brought to the user befor
 ## Next milestones
 | # | Milestone |
 |---|---|
-| M3 | Simulator v1: tune the Garage to about 20 minutes |
 | Android ad test (after M3, approved 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer) |
 | M4 | All 6 eras and prestige (Blueprints), help for stuck players, then the Turbo meter as the last part |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
@@ -114,7 +118,7 @@ Run these in a terminal in the project folder.
 |---|---|
 | `npm run dev` | Starts the game. Open http://localhost:5173 in the browser, or `http://<this computer's IP>:5173` on your phone (same Wi-Fi). Stop it with Ctrl+C. |
 | `npm test` | Runs all automated tests |
-| `npm run sim` | Runs the balance simulator and prints pacing (first mechanic, coins at 20 min, …), deposit returns and analytics counts |
+| `npm run sim` | Runs the balance simulator: 1,000 players of each type against the pacing targets (options in `README.md`) |
 | `npm run typecheck` | Checks the TypeScript code for type errors |
 | `npm run build` | Builds the game for release into `dist/` |
 | `git log --oneline` | Shows the saved steps (commits) |
