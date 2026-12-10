@@ -63,7 +63,7 @@ Six eras. Each has 3 vehicle lines (stored as data, so later eras can get 4–5 
 | Scooter | $100 | 4 s | $40 | ×1.12, base $100 | $800 |
 | Motorbike | $1,500 | 10 s | $500 | ×1.13, base $1,500 | $10,000 |
 
-- Level cost: `cost(L) = base × growth^L`
+- Level cost: the upgrade from level L to L+1 costs `base × growth^(L-1)`, so the first upgrade costs exactly the base
 - Pay per repair: `pay = basePay × level × milestoneMultipliers × shopMultipliers × prestigeBonus`
 - Later eras: the same structure with all money values scaled by an era factor (start at ×500 per era; tune).
 - Era goal "Move to the Workshop": $250,000 (tune so the first era change takes **about 20 minutes**).

@@ -8,17 +8,21 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 - `qa-tester`: independent checks against the acceptance criteria, extra `*.qa.test.ts` tests, plays the game in Chrome.
 - `balance-designer`: numbers in `src/content/`, simulator in `src/sim/`, keeps `docs/GDD.md` current.
 - `ui-designer`: screens, style guide and game feel in `docs/ui/`, reviews the game in Chrome.
+- `exploit-hunter`: tries to cheat and break the game (saves, clock, taps, economy; later raids, ads, purchases); adds `*.exploit.test.ts`.
+- `monetization-growth`: researches and proposes ads, offers, events and store/launch marketing in `docs/monetization/`; never edits code, content or UI files.
 
 ## Workflow
 **Milestones** use the full pipeline:
 1. `architect` (+ `ui-designer` for screens, `balance-designer` for numbers) writes the plan.
 2. **The user approves the plan** before any code is written.
 3. `implementer` builds it.
-4. `qa-tester` and `ui-designer` (and `balance-designer` when numbers are involved) check it in parallel.
+4. `qa-tester` and `ui-designer` (and `balance-designer` when numbers are involved, `exploit-hunter` when saves, time, money, raids, ads or purchases are involved) check it in parallel.
 5. Fixes go back to `implementer`, then `architect` does the final review.
 6. Commit locally on the milestone's branch.
 
 **Small fixes** are done directly in the main session, without the pipeline.
+
+`monetization-growth` proposals go to `docs/monetization/`; the main session passes them to `ui-designer` (layout) and `balance-designer` (numbers), and the user approves them.
 
 Give agents the plan file and the requirements, not another agent's reasoning, so their checks stay independent.
 
