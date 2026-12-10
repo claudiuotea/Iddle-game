@@ -3,8 +3,8 @@
 Last updated: 2026-12-10 (end of M3). Updated at the end of every milestone.
 
 ## Resume here
-M3 is finished and merged into `main`. Next: the M4 plan (`docs/milestones/M4.md`), starting from `docs/milestones/M3-review.md` §M4. Its three
-open decisions (leftover money on an era change, Blueprints from offline money, M4 as one or two milestones) go to the user first. The Android
+M3 is finished and merged into `main`. Next: the M4 plan (`docs/milestones/M4.md`), starting from `docs/milestones/M3-review.md` §M4. The user's
+answers to its three open decisions are under "Era change" below. The Android
 ad test is approved and also comes now. Old saves are far too rich for the new prices: Settings → Reset save.
 
 ## Dependencies (checked 2026-12-10, start of M4)
@@ -78,13 +78,20 @@ ad test is approved and also comes now. Old saves are far too rich for the new p
   speed up is part of the game, and mechanics would be worth less.
 - First playtest impression (short, not the full 20 minutes): not too slow.
 
-## Help for stuck players and the Turbo meter (2026-12-10, both for the M4 plan)
+## Era change (2026-12-10, for the M4 plan)
+- **User decision: leftover money moves with the player up to a limit,** the same whether it is in coins or still in the deposit. All of it counts
+  for Blueprints. Nobody should be frustrated, and nobody should get everything at once. This replaces the deposit rule in GDD §5.
+- **Blueprints: choose what keeps most players coming back** (the user's criterion; ads and purchases depend on it). Recommended: a limit per era
+  change in eras 1-5, none in Galaxy. The plan shows the tested numbers and the user approves them there.
+- **User decision: two parts.** M4a: the 6 eras, the era change, goal button, simulator for 6 eras. M4b: help for stuck players and the Turbo
+  meter, then a short retuning. Each has its own checks and save version.
+
+## Help for stuck players and the Turbo meter (2026-12-10, both for M4b)
 - **User decision: visible help, the same rules for everyone,** never hidden changes to prices or income. First a hint on the goal strip after
   about 3 minutes without a meaningful purchase ("Save up: 2 minutes to go!"), then a "rush order": a well-paid repair the player accepts with
   a tap. It always pays less than waiting on purpose costs, with a pause between orders. Numbers are first guesses to test.
 - The simulator gets a "never saves" player type (about 52 minutes for the M3 Garage, stalls of about 9 minutes) to check this help.
-- **User idea: the Turbo meter (GDD §10) comes earlier, in M4 instead of M7, if it isn't too much.** Our answer: yes, as the last part of
-  M4, so it can move out if M4 gets too big. Its boosts change the pace, so it should exist before the later eras are tuned.
+- **User idea: the Turbo meter (GDD §10) comes earlier, in M4 instead of M7, if it isn't too much.** Our answer: yes, in M4b. Its boosts change the pace, so it should exist before the later eras are tuned.
 - **User decision: every era has something of its own,** so the Turbo meter doesn't share the Workshop with raids.
   Proposed order (not decided, part of the M4 plan): Garage = basics and the deposit; Workshop = raids; Factory = Turbo meter;
   Launch Pad = being raided, shields and revenge; Orbit = open, needs an idea; Galaxy = endless era changes. Login rewards start early
@@ -102,7 +109,8 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | # | Milestone |
 |---|---|
 | Android ad test (after M3, approved 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer) |
-| M4 | All 6 eras and prestige (Blueprints), help for stuck players, then the Turbo meter as the last part |
+| M4a | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
+| M4b | Help for stuck players, Turbo meter, short retuning |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
