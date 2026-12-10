@@ -46,9 +46,12 @@ describe("serious problems (M4a §7)", () => {
   });
 
   it("S2: waiting pays when it is more than 5% faster", () => {
-    const faster = (factor: number) => crowd(hundred().runs.map((r) => inEra(r, 2, { elapsed: (r.eras[2]!.start.elapsed + r.eras[2]!.elapsed) * factor - r.eras[2]!.start.elapsed })), "activeWaits");
+    const faster = (factor: number, id = "activeWaits") => crowd(hundred().runs.map((r) => inEra(r, 2, { elapsed: (r.eras[2]!.start.elapsed + r.eras[2]!.elapsed) * factor - r.eras[2]!.start.elapsed })), id);
     expect(blocking(hundred(), faster(0.951))).toEqual([]);
-    expect(blocking(hundred(), faster(0.949))).toEqual(["S2 waiting before an era change is faster by"]);
+    expect(blocking(hundred(), faster(0.949))).toEqual(["S2 waiting before every era change is faster by"]);
+    // Waiting only once is judged on its own, also next to the other one.
+    expect(blocking(hundred(), faster(0.951, "activeWaitsOnce"))).toEqual([]);
+    expect(blocking(hundred(), faster(1.1), faster(0.949, "activeWaitsOnce"))).toEqual(["S2 waiting before the first era change is faster by"]);
     expect(findProblems([faster(0.5)], CONTENT).some((c) => c.id === "S2")).toBe(false);
   });
 

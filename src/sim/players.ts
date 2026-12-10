@@ -28,8 +28,11 @@ export interface PlayerTraits {
    * was tuned without it. 0 for planners, who decide by value.
    */
   savesBetweenVisits: number;
-  /** 1 = with the goal affordable, stops buying and changes era one absence later (to see if waiting pays); 0 = changes era at once. */
-  waitsForReturn: 0 | 1;
+  /**
+   * In these eras the player stops buying once the goal is affordable and changes era one absence later (to see if
+   * waiting pays). Everywhere else they change era at once.
+   */
+  waitsForReturn: "never" | "firstEra" | "everyEra";
 }
 
 export const PRESETS: PlayerTraits[] = [
@@ -44,7 +47,7 @@ export const PRESETS: PlayerTraits[] = [
     saveForGoalSeconds: 120,
     mistakes: 0.05,
     savesBetweenVisits: 1,
-    waitsForReturn: 0,
+    waitsForReturn: "never",
   },
   {
     id: "optimizer",
@@ -57,7 +60,7 @@ export const PRESETS: PlayerTraits[] = [
     saveForGoalSeconds: 0,
     mistakes: 0,
     savesBetweenVisits: 0,
-    waitsForReturn: 0,
+    waitsForReturn: "never",
   },
   {
     id: "casual",
@@ -70,7 +73,7 @@ export const PRESETS: PlayerTraits[] = [
     saveForGoalSeconds: 120,
     mistakes: 0.1,
     savesBetweenVisits: 1,
-    waitsForReturn: 0,
+    waitsForReturn: "never",
   },
   {
     id: "impulsive",
@@ -83,7 +86,7 @@ export const PRESETS: PlayerTraits[] = [
     saveForGoalSeconds: 60,
     mistakes: 0.1,
     savesBetweenVisits: 0.25,
-    waitsForReturn: 0,
+    waitsForReturn: "never",
   },
   {
     id: "slow",
@@ -96,7 +99,7 @@ export const PRESETS: PlayerTraits[] = [
     saveForGoalSeconds: 0,
     mistakes: 0.02,
     savesBetweenVisits: 0,
-    waitsForReturn: 0,
+    waitsForReturn: "never",
   },
   {
     id: "idle",
@@ -109,7 +112,7 @@ export const PRESETS: PlayerTraits[] = [
     saveForGoalSeconds: 120,
     mistakes: 0.05,
     savesBetweenVisits: 1,
-    waitsForReturn: 0,
+    waitsForReturn: "never",
   },
 ];
 
@@ -120,7 +123,9 @@ export const EXTRA_PRESETS: PlayerTraits[] = [
   /** Spends everything on the cheapest thing: can such a player get stuck? */
   { ...ACTIVE, id: "neverSaves", planning: 0, saveForGoalSeconds: 0, savesBetweenVisits: 0 },
   /** Waits one absence before every era change: does that trick pay? */
-  { ...ACTIVE, id: "activeWaits", waitsForReturn: 1 },
+  { ...ACTIVE, id: "activeWaits", waitsForReturn: "everyEra" },
+  /** The stronger version: waits only before leaving the first era, where an absence is worth many times the goal. */
+  { ...ACTIVE, id: "activeWaitsOnce", waitsForReturn: "firstEra" },
 ];
 
 /** Names for the report. */
@@ -133,6 +138,7 @@ export const PRESET_NAMES: Record<string, string> = {
   idle: "Idle",
   neverSaves: "Never saves",
   activeWaits: "Active who waits",
+  activeWaitsOnce: "Active who waits once",
 };
 
 /** Mixed crowds: percent of each preset (must add up to 100). */

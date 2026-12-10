@@ -32,8 +32,9 @@ ad test waits until just before M8. Old saves are far too rich for the new price
 
 ## Put off (with the milestone that handles it)
 How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decision, 2026-12-10).
-- **M9:** fine tuning of all eras. Known small misses of the proposed numbers (`docs/milestones/M4-numbers.md`): Active and Idle players have slightly too
-  few meaningful purchases in the Workshop; Impulsive players have up to 4 empty visits in a row in Orbit (3 allowed).
+- **M9:** fine tuning of all eras. The list is in `docs/milestones/M4-numbers.md` §12: waiting once before leaving the Garage still pays (Optimizer 7%, Active 3%;
+  a Blueprint limit of 8 or 7 instead of 10 would fix it, to settle **before launch**), empty visits of Active and Idle players in the Workshop and
+  of Impulsive players in Orbit and Galaxy, and repeated Galaxy runs that get shorter than planned.
 - **Repeated Galaxy runs (research 2026-12-10):** most known games have no fixed goal; the player chooses when to reset and the formula gives
   less and less for staying ([Pecorella, 2017](https://gamedeveloper.com/design/the-math-of-idle-games-part-iii)). One developer found a fixed
   goal repetitive and gave every run other requirements

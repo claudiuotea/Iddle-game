@@ -4,6 +4,7 @@
  */
 import type { Content } from "../content";
 import { playedEras, quantiles, type CrowdRun, type PlayedEra, type Quantiles, type RepeatRun } from "./metrics";
+import { PRESET_NAMES } from "./players";
 import { MAX_LATER_ERA_SECONDS } from "./simulate";
 
 export interface EraRow {
@@ -142,7 +143,7 @@ export const MOST_EMPTY_IN_A_ROW = 6;
 export const PROBLEM_LIMITS = {
   /** S1: a type's players who leave an era's first visit without a mechanic. */
   noMechanic: 0.05,
-  /** S2: how much sooner the waiting player may finish the first Galaxy (median). */
+  /** S2: how much sooner a waiting player may finish the first Galaxy (median). */
   waitingGain: 0.05,
   /** S3: a type's visits without a meaningful purchase in one era; players with more than MOST_EMPTY_IN_A_ROW in a row. */
   emptyVisits: 0.4,
@@ -204,10 +205,11 @@ export function findProblems(types: Crowd[], content: Content): ProblemCheck[] {
     const crowd = types.find((c) => c.id === id);
     return crowd && quantiles(crowd.runs.map((r) => allErasDone(r, content))).median;
   };
-  const [active, waits] = [done("active"), done("activeWaits")];
-  if (active !== undefined && waits !== undefined && Number.isFinite(active)) {
-    const gain = 1 - waits / active;
-    add({ id: "S2", title: "waiting before an era change is faster by", who: "Active who waits", era: "", value: gain, limit: PROBLEM_LIMITS.waitingGain, unit: "percent" });
+  const active = done("active");
+  for (const [id, title] of [["activeWaits", "waiting before every era change is faster by"], ["activeWaitsOnce", "waiting before the first era change is faster by"]] as const) {
+    const waits = done(id);
+    if (active === undefined || waits === undefined || !Number.isFinite(active)) continue;
+    add({ id: "S2", title, who: PRESET_NAMES[id]!, era: "", value: 1 - waits / active, limit: PROBLEM_LIMITS.waitingGain, unit: "percent" });
   }
   return checks;
 }

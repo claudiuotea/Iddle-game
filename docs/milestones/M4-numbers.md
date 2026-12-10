@@ -1,6 +1,6 @@
 # M4 numbers: proposal for the 6 eras
 
-Status: **proposal** (2026-12-10) by the `balance-designer`, input for `M4.md`. Nothing here is in `src/content/` yet, and these are starting numbers, not tuned ones.
+Status: proposal (2026-12-10) by the `balance-designer`, approved with `M4a.md` and now in `src/content/`. Starting numbers, rough until M9. **Check with the real simulator: §12.**
 
 **Labels:** **[S]** simulated, **[C]** calculated, **[G]** guessed. All [S] numbers come from a throwaway 6-era copy of the M3 simulator with the real core rules, in fast
 mode, seed 1, 40-200 players per type (§10 lists what it leaves out). Its Garage gives the same results as `npm run sim` (Active 18:30, Casual 15 h).
@@ -387,3 +387,37 @@ Proposal **[G]**: while the game is open, the meter also fills on its own by 1 t
 3. The simulator buys levels in steps of 10 or Max after big returns, otherwise Orbit (about 160 levels per line) is slow. My version: 90 days with many Galaxy runs cost about 1 s per player on one thread (average); a run until the first Galaxy about 70 ms.
 4. Save once the first 6-era content is in: run seed 1 to tune and seed 2 to accept, as in M3.
 5. If accepted, GDD §4.2 (scale), §4.1 (milestones), §5 (Blueprints, carry limit, era lengths), §6 (cap prices) and §14 (targets, player types) change with M4a. Nothing in the GDD was edited now. `docs/ui/era-change.md` assumes ×500 per era: with these prices "aa" appears already in the **Factory**.
+
+## 12. Result of the check (M4a phase 3, 2026-12-11)
+
+**No serious problem (S1-S4 of `M4a.md` §7), so no content number was changed.** Real simulator, fast mode, the 6 player types and the 3 extra ones:
+`--until galaxy` with 1,000 players per type on seeds 3 and 7, and `--days 90` with 200 per type on seed 3. All M3 Garage rules and guidelines pass on seeds 3 and 7.
+
+| Check | Limit | Seed 3 | Seed 7 | 90 days, seed 3 |
+|---|---|---|---|---|
+| S1 stuck players | 0 | 0 | 0 | 0 |
+| S1 first visit of an era without a mechanic, worst type | 5% | 0.0% | 0.1% (Optimizer, Launch Pad) | 0.0% |
+| S2 Active waits before **every** era change | 5% sooner | 10% **later** | 10% later | 10% later |
+| S2 Active waits **only before leaving the Garage** | 5% sooner | 3.4% sooner | 3.2% sooner | 3.2% sooner |
+| S3 visits without a purchase, worst type and era | 40% | 28.5% (Impulsive, Galaxy) | 28.4% (same) | 30.0% (Active who waits, Galaxy 2 and later) |
+| S3 players with more than 6 such visits in a row | 1% | 0% | 0% | 0% |
+| S4 broken rules; highest money | 0; 1e100 | 0; 1.6e42 | 0; 1.4e42 | 0; 4.3e43 |
+
+| Median (seed 3; seed 7 is the same within 2%) | Casual | Active | Optimizer | Impulsive | Slow | Idle | Never saves |
+|---|---|---|---|---|---|---|---|
+| Day the first Galaxy is finished | 9.4 | 5.1 | 2.6 | 6.5 | 12.2 | 29.2 | 7.9 |
+| p10 / p90 | 8.9 / 9.9 | 4.9 / 5.3 | 2.5 / 2.7 | 6.0 / 7.0 | 11.3 / 13.1 | 27.7 / 30.8 | 7.3 / 8.5 |
+| Repeated Galaxy runs finished by day 90 | 62 | 143 | 339 | 143 | 46 | 12 | 108 |
+| Length of Galaxy 2 → last run | 1.8 d → 1.0 d | 1.1 d → 11.6 h | 14.8 h → 4.1 h | 1.3 d → 9.8 h | 2.1 d → 1.4 d | 5.0 d → 4.6 d | 1.6 d → 12.9 h |
+
+The proposal's numbers hold: first Galaxy within 5% of §2.1 for every type.
+
+**List for M9** (nothing here blocks)
+1. **Waiting once before leaving the Garage still pays a little.** Same players with and without the wait, 500 per type, seed 3: Active 3% sooner, Slow and steady 2%, **Optimizer 7%** (4.7 hours of 2.6 days), Casual 2% and Idle 3% later.
+   The Optimizer is above the 5% that `M4a.md` §7 sets for Active. It's the type that leaves the Garage with 6 of 10 Blueprints and needs only about 1.6 hours for the next visit. A limit of 8 instead of 10 gives Active 1%, Optimizer 3.5%,
+   and Casual finishes 3% later; a limit of 7 gives 0%, 2% and 5%. The limit of 10 is a user decision, so it stays.
+2. **Visits without a purchase in the Workshop:** Active 20% (goal 15%), Idle 13% (goal 10%).
+3. **Impulsive players in the late eras:** 26% of visits without a purchase in Orbit and 28% in Galaxy (goal 25%), up to 4 in a row in Orbit (goal 3). Raids and Turbo will fill some of them.
+4. **Repeated Galaxy runs get shorter,** most of all for frequent players: the Optimizer's last runs take 4 hours, about 4 visits. §7 expected 18 h for Active, the real simulator says 11.6 h. If runs should keep their length, the goal has to rise by more than 15% later on.
+5. **Over 90 days, calendar time differs by 11 times** between Idle and the Optimizer. Decide how "works for every play style" is measured over all eras (visits or active time).
+6. The lengths above leave out raids, Turbo, ads, login rewards and sleep (§10).

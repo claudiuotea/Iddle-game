@@ -307,7 +307,8 @@ class PlayerRun {
   /** Whether the player changes era at this look: the first one with enough money, or one absence after it. */
   private changesEraNow(): boolean {
     if (!canPay(this.state, eraGoalCost(this.state, this.content))) return false;
-    if (this.traits.waitsForReturn === 0) return true;
+    const { waitsForReturn } = this.traits;
+    if (waitsForReturn === "never" || (waitsForReturn === "firstEra" && this.state.eraIndex > 0)) return true;
     if (this.waitingSinceVisit !== null) return this.visits > this.waitingSinceVisit;
     this.waitingSinceVisit = this.visits;
     this.decide();

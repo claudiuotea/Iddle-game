@@ -270,6 +270,16 @@ describe("several eras (M4a §5.2)", () => {
     expect(waits.blueprints).toBeGreaterThan(now.blueprints);
   });
 
+  it("the player who waits once does so only in the first era", () => {
+    const as = (id: string) => play({ ...findPreset(id), id: "active" }, 0, all).eras;
+    const [every, once] = [as("activeWaits"), as("activeWaitsOnce")];
+    expect(once[0]).toEqual(every[0]);
+    // The next era starts the same; only the player who waits everywhere stays an absence longer.
+    expect(once[1]!.start).toEqual(every[1]!.start);
+    expect(once[1]!.goalElapsed ?? once[1]!.elapsed).toBeLessThan(every[1]!.goalElapsed ?? every[1]!.elapsed);
+    expect(once[1]!.visits).toBeLessThan(every[1]!.visits);
+  });
+
   it("saving between visits changes nothing in the Garage", () => {
     const changed = { ...findPreset("casual"), savesBetweenVisits: 0 };
     expect(play(changed, 5)).toEqual(play("casual", 5));

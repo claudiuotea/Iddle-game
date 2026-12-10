@@ -26,7 +26,7 @@ they take, where they stall and which pacing targets hold. For several or later 
 | `npm run sim -- --exact` | Simulates every tap (the reference for fast mode) |
 | `npm run sim -- --until galaxy` | From a new game to the goal of the first Galaxy (or of any other era) |
 | `npm run sim -- --days 90 --mix standard --runs 200` | 90 days, with repeated Galaxy runs |
-| `npm run sim -- --until galaxy --preset active --preset activeWaits --preset neverSaves` | Two extra types, played only when named: one waits an absence before every era change (does it pay?), one never saves (does it get stuck?) |
+| `npm run sim -- --until galaxy --preset active --preset activeWaits --preset activeWaitsOnce --preset neverSaves` | Three extra types, played only when named: one waits an absence before every era change (does it pay?), one never saves (does it get stuck?) |
 | `npm run sim -- --era factory` | Starts at the beginning of an era and plays it, with all details. `--blueprints 20` sets the Blueprints; `--until` or `--days` plays on from there |
 | `npm run sim -- --compare` | Checks fast against exact mode in the Garage; a failed limit gives exit code 1 |
 | `npm run sim -- --compare --era orbit` | The same for a later era (200 players per type) |
