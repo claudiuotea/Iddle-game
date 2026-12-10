@@ -102,7 +102,8 @@ x 60                                                        660
 ```
 
 - **Full:** the cap bar fills in `goal` orange (not red: nothing bad happened, it's a nudge), the "FULL" stamp
-  lands on the jar, the note line says how much time was **not stored**. Default wording uses **time, not
+  lands on the jar, the note line says how much time was **not stored**. Under 60 s it only says
+  "Deposit full after 2h". Default wording uses **time, not
   money** ("1h 40m not stored"): it explains the cap without a loss-aversion punch. The money variant
   ("you missed $40.1K") is a question for the user (§10).
 - **Upgrade nudge** (full state only): a 464×64 row, `goal` outline, "▲ Hold up to 3h" + next price.
