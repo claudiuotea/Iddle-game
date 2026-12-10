@@ -9,6 +9,12 @@ Last updated: 2026-12-10. Updated at the end of every milestone.
 - **Next in M1:** checks in parallel (qa-tester, ui-designer, exploit-hunter), fixes, the architect's final review,
   commit, merge into `main`.
 
+## Known issues (accepted for now)
+- **Game time at the save limit (M2):** a save edited to `elapsedSeconds` = 1e12 (about 31,700 years of game time,
+  unreachable in normal play) loads, but after a second of play it is over the limit and the next start rejects it.
+  Freezing game time at the limit is not a fix: tap times would never age out and tapping would stay blocked.
+  Solve it in M2, where time handling is redesigned. Test: `it.fails` in `src/core/save.exploit.test.ts`.
+
 ## Next milestones
 | # | Milestone |
 |---|---|
