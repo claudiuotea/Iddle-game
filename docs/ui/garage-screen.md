@@ -173,7 +173,8 @@ When the repair time drops below 0.25 s (milestones and shop speed items make th
 bar that fills several times per second just flickers. In fast mode:
 - The bar stays full with animated stripes.
 - The label shows `$/s` for this line instead of a time.
-- Coin pops are combined: one pop every 0.5 s with the sum ("+$68").
+- Coin pops are combined: one pop for a fixed number of repairs (as many as take about 0.5 s) with the sum ("+$68"), so the
+  number only changes when the pay does.
 
 ### 5.5 Mechanic slot states
 

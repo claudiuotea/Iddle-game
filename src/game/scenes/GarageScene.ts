@@ -411,7 +411,7 @@ export class GarageScene extends Phaser.Scene {
       if (!done || line.status === "locked") return;
       const card = this.cards[i]!;
       const fast = line.status === "automated" && line.repairSeconds < FAST_MODE_SECONDS;
-      card.repairDone(done.earned, fast);
+      card.repairDone(done.earned, done.count, fast);
       playSfx("sfx.coin", now);
       if (line.status === "manual") {
         playSfx("sfx.repairDone", now);

@@ -34,7 +34,8 @@ const BAR = { x: 12, y: 148, w: 664, h: 28 };
 const TAP_AREA_H = BAR.y + BAR.h + 4;
 const MILESTONE_BAR = { x: 244, y: 120, w: 432, h: 16 };
 const TAP_HINT_IDLE_MS = 3000;
-const FAST_POP_MS = 500;
+/** Fast mode: one pop for the number of repairs that take about this long. */
+const FAST_POP_SECONDS = 0.5;
 const MAX_POPS = 6;
 const LOCKED_LATER_ALPHA = 0.6;
 
@@ -107,7 +108,7 @@ export class LineCard {
   private barFlashMs = 0;
   private stripeOffset = 0;
   private fastPopAmount = 0;
-  private fastPopMs = 0;
+  private fastPopCount = 0;
   private livePops = 0;
   private prev = { canBuyLevel: false, canHire: false, canUnlock: false };
   private lastMechPulse = 0;
@@ -313,16 +314,6 @@ export class LineCard {
     const showHint = view.status === "manual" && (ctx.hintAlways || this.idleMs >= TAP_HINT_IDLE_MS);
     this.tapHint.setVisible(showHint);
     if (showHint) this.tapHint.y = STAGE.y + 22 + Math.sin(timeMs / 180) * 5;
-
-    // Fast mode: one combined pop every 0.5 s.
-    if (fast) {
-      this.fastPopMs += dtMs;
-      if (this.fastPopMs >= FAST_POP_MS && this.fastPopAmount > 0) {
-        this.spawnPop(`+${formatMoney(this.fastPopAmount, "down", true)}`);
-        this.fastPopAmount = 0;
-        this.fastPopMs = 0;
-      }
-    }
   }
 
   private drawStatic(view: LineView): void {
@@ -632,13 +623,26 @@ export class LineCard {
     }
   }
 
-  /** A repair finished: coin pop (combined in fast mode). */
-  repairDone(amount: number, fast: boolean): void {
-    if (fast) {
-      this.fastPopAmount += amount;
+  /**
+   * `count` repairs finished and paid `amount` together: coin pop. Fast mode combines a fixed number of repairs
+   * (not a fixed time, which caught 2 repairs in one pop and 3 in the next: the same bike seemed to pay
+   * different amounts).
+   */
+  repairDone(amount: number, count: number, fast: boolean): void {
+    if (!fast || !this.view) {
+      this.spawnPop(`+${formatMoney(amount, "down", true)}`);
       return;
     }
-    this.spawnPop(`+${formatMoney(amount, "down", true)}`);
+    this.fastPopAmount += amount;
+    this.fastPopCount += count;
+    const perPop = Math.ceil(FAST_POP_SECONDS / this.view.repairSeconds);
+    if (this.fastPopCount < perPop) return;
+    const rest = this.fastPopCount % perPop;
+    // Rounded to cents, so a division can't turn $468 into $467.
+    const restAmount = Math.round((this.fastPopAmount * rest * 100) / this.fastPopCount) / 100;
+    this.spawnPop(`+${formatMoney(this.fastPopAmount - restAmount, "down", true)}`);
+    this.fastPopAmount = restAmount;
+    this.fastPopCount = rest;
   }
 
   private spawnPop(label: string): void {

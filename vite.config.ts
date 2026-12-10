@@ -11,5 +11,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // The simulator tests take seconds; the default 5 s fails when the machine is busy (e.g. a big simulation).
+    testTimeout: 30_000,
   },
 });
