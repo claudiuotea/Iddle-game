@@ -74,3 +74,18 @@ export function formatTime(seconds: number): string {
 export function formatHours(seconds: number): string {
   return Number.isInteger(seconds / 3600) && seconds > 0 ? `${seconds / 3600}h` : formatTime(seconds);
 }
+
+/**
+ * Durations in whole minutes from 1 minute up (the return screen, deposit-and-return.md §11 #7):
+ * "45 s" under a minute (as formatTime), then "45m", "2h 05m", "1d 4h". Minutes round down.
+ */
+export function formatTimeMinutes(seconds: number): string {
+  if (!Number.isFinite(seconds)) return "—";
+  const s = Math.max(0, seconds);
+  // formatTime rounds seconds up, so anything that would read "1m 00s" reads "1m" here.
+  if (Math.ceil(s - NOISE) < 60) return formatTime(s);
+  const minutes = Math.max(1, Math.floor(s / 60 + NOISE));
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+  return `${Math.floor(minutes / (24 * 60))}d ${Math.floor((minutes % (24 * 60)) / 60)}h`;
+}

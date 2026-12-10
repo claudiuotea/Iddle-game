@@ -1,13 +1,14 @@
 /**
  * "Welcome back" return modal (docs/ui/deposit-and-return.md §3, M2 parts only; the M6 raid rows and
  * the M8 ad button are not drawn). Shown after 30 minutes or more away with money in the deposit.
- * There is no close button: every way out collects (M2.md §7 decision 3).
+ * There is no close button: every way out collects (M2.md §7 decision 3). A return while it is open
+ * rebuilds it with the new data, so the amount shown always equals what Collect pays.
  */
 import * as Phaser from "phaser";
-import { formatHours, formatMoney, formatTime } from "../format";
+import { formatHours, formatMoney, formatTimeMinutes } from "../format";
 import { playSfx } from "../sound";
 import { Button } from "./Button";
-import { COLOR, CSS, DEPTH, FONT, H, MEANING, T, W, addText, drawCoin, drawJar } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, H, JAR_MIN_FILL, MEANING, T, W, addText, drawCoin, drawJar } from "./theme";
 
 const BOX = { x: 60, y: 300, w: 600, h: 700 };
 const JAR = { cx: 360, cy: 490, w: 160, h: 140 };
@@ -35,6 +36,8 @@ export interface ReturnModalData {
   full: boolean;
   nextCapHours: number | null;
   nextCapCost: number | null;
+  /** Some line has a mechanic: "earned by your mechanics", else "earned while you were away". */
+  byMechanics: boolean;
 }
 
 export interface ReturnModalCallbacks {
@@ -66,8 +69,14 @@ export class ReturnModal {
     return this.root !== null;
   }
 
+  /** The data on screen while open, else null. */
+  get shown(): ReturnModalData | null {
+    return this.root ? this.data : null;
+  }
+
+  /** Opens the modal; if it is already open, rebuilds it with the new data (no collect, no fade). */
   show(data: ReturnModalData): void {
-    if (this.root) return;
+    if (this.root) this.destroyNow();
     this.data = data;
     this.counting = false;
     this.finished = false;
@@ -94,7 +103,7 @@ export class ReturnModal {
     const ox = OX;
     const oy = OY;
     const title = addText(s, W / 2 + ox, 340 + oy, "WELCOME BACK!", FONT.title, CSS.white, true).setOrigin(0.5);
-    const away = addText(s, W / 2 + ox, 384 + oy, `You were away ${formatTime(data.awaySeconds)}`, FONT.body, CSS.lightMuted).setOrigin(0.5);
+    const away = addText(s, W / 2 + ox, 384 + oy, `You were away ${formatTimeMinutes(data.awaySeconds)}`, FONT.body, CSS.lightMuted).setOrigin(0.5);
     this.jar = s.add.graphics().setPosition(ox, oy);
     this.stamp = s.add.container(JAR.cx + 96 + ox, JAR.cy - 40 + oy).setAngle(-8).setVisible(false);
     const stampBg = s.add.graphics();
@@ -106,7 +115,8 @@ export class ReturnModal {
 
     this.amountText = addText(s, W / 2 + 32 + ox, AMOUNT_Y + oy, "$0", FONT.hero, CSS.coin, true).setOrigin(0.5);
     this.amountCoin = s.add.graphics();
-    const earnedBy = addText(s, W / 2 + ox, 650 + oy, "earned by your mechanics", FONT.small, CSS.lightMuted).setOrigin(0.5);
+    const earnedByText = data.byMechanics ? "earned by your mechanics" : "earned while you were away";
+    const earnedBy = addText(s, W / 2 + ox, 650 + oy, earnedByText, FONT.small, CSS.lightMuted).setOrigin(0.5);
     this.bar = s.add.graphics().setPosition(ox, oy);
     this.barLabel = addText(s, BAR.x + BAR.w / 2 + ox, BAR.y + BAR.h / 2 + oy, "", FONT.small, CSS.white, true).setOrigin(0.5);
 
@@ -115,7 +125,7 @@ export class ReturnModal {
     if (data.full) {
       const note =
         data.notStoredSeconds >= 1
-          ? `Deposit full after ${formatHours(data.capSeconds)} · ${formatTime(data.notStoredSeconds)} not stored`
+          ? `Deposit full after ${formatHours(data.capSeconds)} · ${formatTimeMinutes(data.notStoredSeconds)} not stored`
           : `Deposit full after ${formatHours(data.capSeconds)}`;
       this.details.add(addText(s, W / 2 + ox, NOTE_Y + oy, note, FONT.small, CSS.white, true).setOrigin(0.5));
     }
@@ -196,7 +206,8 @@ export class ReturnModal {
     this.amountCoin.clear();
     drawCoin(this.amountCoin, this.amountText.x - this.amountText.displayWidth / 2 - 40, AMOUNT_Y + OY, 56);
     this.jar.clear();
-    drawJar(this.jar, JAR.cx, JAR.cy, JAR.w, JAR.h, fill, d.full && k >= 1);
+    // Any deposit > 0 shows at least JAR_MIN_FILL once the count-up starts (deposit-and-return.md §11 #6).
+    drawJar(this.jar, JAR.cx, JAR.cy, JAR.w, JAR.h, k > 0 && d.amount > 0 ? Math.max(JAR_MIN_FILL, fill) : fill, d.full && k >= 1);
     const g = this.bar;
     g.clear();
     g.fillStyle(COLOR.track, 0.6);
@@ -208,7 +219,7 @@ export class ReturnModal {
     }
     g.lineStyle(3, COLOR.outline, 1);
     g.strokeRoundedRect(BAR.x, BAR.y, BAR.w, BAR.h, BAR.h / 2);
-    this.barLabel.setText(d.full && k >= 1 ? `FULL · ${formatHours(d.capSeconds)}` : `${formatTime(d.filledSeconds * k)} / ${formatHours(d.capSeconds)}`);
+    this.barLabel.setText(d.full && k >= 1 ? `FULL · ${formatHours(d.capSeconds)}` : `${formatTimeMinutes(d.filledSeconds * k)} / ${formatHours(d.capSeconds)}`);
   }
 
   /** Ends the count-up (naturally or skipped by a tap): final values, FULL stamp, details, Collect pulse. */
@@ -252,14 +263,29 @@ export class ReturnModal {
     else this.cb.onCollect(from);
   }
 
-  private close(): void {
-    const root = this.root;
-    if (!root) return;
+  /** Stops the count-up and the timers (shared by close and the rebuild in show). */
+  private stop(): void {
     this.root = null;
     this.counting = false;
     for (const t of this.timers) t.remove(false);
     this.timers = [];
     this.scene.tweens.killTweensOf(this.counter);
+  }
+
+  /** Removes the open modal at once, without collecting (show() rebuilds it right after). */
+  private destroyNow(): void {
+    const root = this.root;
+    if (!root) return;
+    this.stop();
+    const box = root.list[1] as Phaser.GameObjects.Container;
+    this.scene.tweens.killTweensOf([root, box, ...root.list, this.jar, this.stamp, this.details]);
+    root.destroy();
+  }
+
+  private close(): void {
+    const root = this.root;
+    if (!root) return;
+    this.stop();
     // The box shrinks and fades (200 ms); taps during the fade do nothing (root is already null).
     this.scene.tweens.add({ targets: root, alpha: 0, duration: 200, onComplete: () => root.destroy() });
     const box = root.list[1] as Phaser.GameObjects.Container;

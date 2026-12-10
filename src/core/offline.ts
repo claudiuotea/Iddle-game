@@ -113,7 +113,8 @@ export function returnScreenDue(report: AwayReport, content: Content = CONTENT):
 
 /**
  * Whether to tell the player the device clock went back and the time away couldn't be counted.
- * A small backward drift (under offline.minAwaySeconds, e.g. a clock sync) is not worth a message.
+ * A small backward drift (under offline.minAwaySeconds, 60 s, e.g. a clock sync) is not worth a message;
+ * this 60 s threshold replaces the UI doc's earlier "< 2 min".
  */
 export function clockNoteDue(report: AwayReport, content: Content = CONTENT): boolean {
   return report.clock === "backward" && report.rawDeltaSeconds !== null && -report.rawDeltaSeconds >= content.offline.minAwaySeconds;

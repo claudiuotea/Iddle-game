@@ -159,6 +159,21 @@ describe("save", () => {
     expect(loaded.state.recentTapTimes).toEqual([max - 0.5, max]);
   });
 
+  it("rebases a huge game time exactly: stamps equal to it land on the limit, order kept", () => {
+    const good = JSON.parse(serializeSave(createInitialState(1)));
+    const max = CONTENT.saveLimits.maxElapsedSeconds;
+    // 1e300 + (1e12 - 1e300) is 0 in floating point; the rebase must not go through that sum.
+    const huge = parseSave(JSON.stringify({ ...good, elapsedSeconds: 1e300, recentTapTimes: [1e300, 1e300] }));
+    expect(huge).toMatchObject({ ok: true, state: { elapsedSeconds: max, recentTapTimes: [max, max] } });
+    // Stamps below a huge game time keep their order and end at or below the limit (older ones drop out of the window).
+    const g = 2 ** 60;
+    const mixed = parseSave(JSON.stringify({ ...good, elapsedSeconds: g, recentTapTimes: [g - 512, g] }));
+    if (!mixed.ok) throw new Error(mixed.error);
+    expect(mixed.state.elapsedSeconds).toBe(max);
+    for (const t of mixed.state.recentTapTimes) expect(t).toBeLessThanOrEqual(max);
+    expect(mixed.state.recentTapTimes.at(-1)).toBe(max);
+  });
+
   it("a save at the game-time limit loads after a second of play, rebased, and tapping works (AC 13)", () => {
     const max = CONTENT.saveLimits.maxElapsedSeconds;
     const first = parseSave(JSON.stringify({ ...JSON.parse(serializeSave(createInitialState(1))), elapsedSeconds: max }));

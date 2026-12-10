@@ -14,6 +14,9 @@ const MAX_BOUNCES_PER_SECOND = 4;
 /** Spend ghost: rise and the linear fade at the end of t.float. */
 const SPENT_RISE = 32;
 const FADE_MS = 300;
+/** Collect "+$X": gap after the coin amount, and rise. */
+const GAINED_GAP = 16;
+const GAINED_RISE = 24;
 
 export class Hud {
   private readonly eraText: Phaser.GameObjects.Text;
@@ -74,10 +77,14 @@ export class Hud {
     this.countUpMs = T.collect;
   }
 
-  /** A "+$X" float under the coins (deposit collected). */
+  /**
+   * A "+$X" float right of the coin amount (deposit collected), rising 24 gu. Never under the coins:
+   * rising from there it covers the number (deposit-and-return.md §11 #2).
+   */
   gained(amount: number): void {
-    const t = addText(this.scene, COINS_X, COINS_Y + 40, `+${formatMoney(amount, "down")}`, FONT.pop, CSS.coin, true).setOrigin(0.5).setDepth(DEPTH.hud);
-    this.scene.tweens.add({ targets: t, y: COINS_Y + 40 - SPENT_RISE, duration: T.float, ease: "Cubic.out" });
+    const x = this.coinsText.x + this.coinsText.displayWidth / 2 + GAINED_GAP;
+    const t = addText(this.scene, x, COINS_Y, `+${formatMoney(amount, "down")}`, FONT.pop, CSS.coin, true).setOrigin(0, 0.5).setDepth(DEPTH.hud);
+    this.scene.tweens.add({ targets: t, y: COINS_Y - GAINED_RISE, duration: T.float, ease: "Cubic.out" });
     this.scene.tweens.add({ targets: t, alpha: 0, delay: T.float - FADE_MS, duration: FADE_MS, onComplete: () => t.destroy() });
   }
 

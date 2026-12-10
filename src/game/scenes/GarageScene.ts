@@ -46,6 +46,9 @@ const COLLECT_COINS_CHIP = 8;
 const COLLECT_COIN_STAGGER_MS = 30;
 /** HUD roll-up starts when the modal is gone. */
 const COLLECT_ROLL_DELAY_MS = 200;
+/** Garage input is ignored this long after the return modal closes, so a quick double tap on Collect
+ * doesn't hit the card under it. */
+const MODAL_INPUT_GUARD_MS = 400;
 
 export class GarageScene extends Phaser.Scene {
   private state!: GameState;
@@ -80,6 +83,8 @@ export class GarageScene extends Phaser.Scene {
   private lastFrameMs: number | null = null;
   /** The save is from a newer game version: nothing runs, only the update message shows. */
   private blocked = false;
+  /** this.time.now until which garage input is ignored (after the return modal closes). */
+  private inputGuardUntil = -Infinity;
 
   constructor() {
     super("garage");
@@ -93,6 +98,7 @@ export class GarageScene extends Phaser.Scene {
     this.warnedExternalSave = false;
     this.sinceSaveMs = 0;
     this.lastFrameMs = null;
+    this.inputGuardUntil = -Infinity;
     this.pendingRepairs = [];
     this.shownClockNote = false;
     this.shownNoMechanicToast = false;
@@ -113,7 +119,9 @@ export class GarageScene extends Phaser.Scene {
     this.shownHireToast = this.view.lines.some((l) => l.status === "automated");
 
     this.fx = this.add.container(0, 0).setDepth(DEPTH.feedback);
-    this.hud = new Hud(this, () => this.settings.show());
+    this.hud = new Hud(this, () => {
+      if (!this.inputGuarded()) this.settings.show();
+    });
     this.hud.setEraName(this.view.eraName);
     this.goal = new GoalStrip(this, () => this.onGoalTap());
     this.view.lines.forEach((line, i) => {
@@ -127,7 +135,9 @@ export class GarageScene extends Phaser.Scene {
       this.cards.push(card);
     });
     this.toggle = new BuyToggle(this, () => this.onToggleBuyAmount());
-    this.nav = new BottomNav(this, () => this.openShop());
+    this.nav = new BottomNav(this, () => {
+      if (!this.inputGuarded()) this.openShop();
+    });
     this.shop = new ShopSheet(this, {
       onBuy: (id) => this.onBuyShopItem(id),
       onLockedTap: (lineName) => {
@@ -143,9 +153,14 @@ export class GarageScene extends Phaser.Scene {
     });
     this.tabBanner = new TabBanner(this, () => window.location.reload());
     this.settings = new SettingsPanel(this, () => this.resetSave());
+    // Every exit of the return modal collects (decision 3), so these two cover every way it closes.
     this.returnModal = new ReturnModal(this, {
-      onCollect: (from) => this.collect(from, COLLECT_COINS_MODAL),
+      onCollect: (from) => {
+        this.guardInput();
+        this.collect(from, COLLECT_COINS_MODAL);
+      },
       onBiggerDeposit: (from) => {
+        this.guardInput();
         this.collect(from, COLLECT_COINS_MODAL);
         this.openDepositSheet();
       },
@@ -209,6 +224,12 @@ export class GarageScene extends Phaser.Scene {
       }
       return false;
     }
+    // The return modal is still open (the tab was hidden meanwhile): show the new total, so the
+    // amount on screen always equals what Collect pays.
+    if (this.returnModal.isOpen && report.mode === "deposit") {
+      this.openReturnModal(report);
+      return true;
+    }
     if (returnScreenDue(report)) {
       if (this.state.deposit.amount > 0) {
         this.openReturnModal(report);
@@ -224,21 +245,33 @@ export class GarageScene extends Phaser.Scene {
     return false;
   }
 
+  /** Opens the return modal, or rebuilds it with the new totals if it is still open (away times add up). */
   private openReturnModal(report: AwayReport): void {
     if (this.shop.isOpen) this.shop.close();
     this.depositSheet.close();
     if (this.settings.isOpen) this.settings.hide();
     const d = getGarageView(this.state, this.buyAmount).deposit;
+    const prev = this.returnModal.shown;
     this.returnModal.show({
       amount: d.amount,
-      awaySeconds: report.awaySeconds,
-      notStoredSeconds: Math.max(0, report.awaySeconds - report.creditedSeconds),
+      awaySeconds: report.awaySeconds + (prev?.awaySeconds ?? 0),
+      notStoredSeconds: Math.max(0, report.awaySeconds - report.creditedSeconds) + (prev?.notStoredSeconds ?? 0),
       filledSeconds: d.filledSeconds,
       capSeconds: d.capSeconds,
       full: d.full,
       nextCapHours: d.nextCapHours,
       nextCapCost: d.nextCapCost,
+      byMechanics: Object.values(this.state.lines).some((l) => l.hasMechanic),
     });
+  }
+
+  private guardInput(): void {
+    this.inputGuardUntil = this.time.now + MODAL_INPUT_GUARD_MS;
+  }
+
+  /** Whether garage input is ignored right now (just after the return modal closed). */
+  private inputGuarded(): boolean {
+    return this.time.now < this.inputGuardUntil;
   }
 
   /** Sends game events to analytics, and keeps tick and tap repairs for the card popups. */
@@ -471,6 +504,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private onDepositChipTap(): void {
+    if (this.inputGuarded()) return;
     if (this.state.deposit.amount > 0) this.collect(this.depositChip.jarCenter(), COLLECT_COINS_CHIP);
     else this.openDepositSheet();
   }
@@ -523,6 +557,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private onToggleBuyAmount(): void {
+    if (this.inputGuarded()) return;
     this.buyAmount = BUY_AMOUNTS[(BUY_AMOUNTS.indexOf(this.buyAmount) + 1) % BUY_AMOUNTS.length]!;
     playSfx("sfx.toggle", this.time.now);
     // Every level-up button shows the new amount in the same frame.
@@ -530,6 +565,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private onTapVehicle(lineId: string, x: number, y: number): void {
+    if (this.inputGuarded()) return;
     const result = tapLine(this.state, lineId);
     const card = this.cardFor(lineId);
     if (!result.ok) {
@@ -547,6 +583,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private onLevelUp(lineId: string, repeat: number): boolean {
+    if (this.inputGuarded()) return false;
     const line = this.lineView(lineId);
     if (!line) return false;
     const count = line.levelCount;
@@ -565,6 +602,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private onMechanic(lineId: string): void {
+    if (this.inputGuarded()) return;
     const line = this.lineView(lineId);
     if (line?.status === "automated") {
       this.toast.show("Works even while you're away");
@@ -586,6 +624,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private onUnlock(lineId: string): void {
+    if (this.inputGuarded()) return;
     const line = this.lineView(lineId);
     if (!line) return;
     if (this.apply(unlockLine(this.state, lineId), line.unlockCost, this.cardFor(lineId)?.spendAnchor("unlock") ?? null)) {
@@ -597,6 +636,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private onLockedCardTap(lineId: string): void {
+    if (this.inputGuarded()) return;
     const i = this.view.lines.findIndex((l) => l.id === lineId);
     const previous = i > 0 ? this.view.lines[i - 1]!.name : "the previous line";
     playSfx("sfx.nope", this.time.now);
@@ -638,6 +678,7 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private onGoalTap(): void {
+    if (this.inputGuarded()) return;
     const g = this.view.goal;
     if (g.kind === "unlockLine") this.cardFor(g.id)?.highlight();
     else if (g.kind === "shopItem") this.openShop(g.id);

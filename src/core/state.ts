@@ -114,15 +114,29 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
 
 /**
  * Moves game time by deltaSeconds, together with every game-time stamp in the state, so their
- * distances stay the same (used to rebase a save whose game time is too large). Each milestone that
- * adds a game-time stamp (energy, boosts, raid timers) must shift it here and add it to the list in
- * state.test.ts.
+ * distances stay the same. Each milestone that adds a game-time stamp (energy, boosts, raid timers)
+ * must map it in mapGameTime and add it to the list in state.test.ts.
  */
 export function shiftGameTime(state: GameState, deltaSeconds: number): GameState {
+  return mapGameTime(state, (t) => t + deltaSeconds);
+}
+
+/**
+ * Sets game time to toSeconds and moves every game-time stamp with it, keeping each stamp's distance
+ * to the game time (used to rebase a save whose game time is too large). Unlike adding a shift, it
+ * stays exact for huge values: a stamp equal to the game time lands exactly on toSeconds, and stamps
+ * at or below the game time end at or below toSeconds, in the same order.
+ */
+export function rebaseGameTime(state: GameState, toSeconds: number): GameState {
+  return mapGameTime(state, (t) => toSeconds - (state.elapsedSeconds - t));
+}
+
+/** Applies f to game time and to every game-time stamp in the state. */
+function mapGameTime(state: GameState, f: (t: number) => number): GameState {
   return {
     ...state,
-    elapsedSeconds: state.elapsedSeconds + deltaSeconds,
-    recentTapTimes: state.recentTapTimes.map((t) => t + deltaSeconds),
+    elapsedSeconds: f(state.elapsedSeconds),
+    recentTapTimes: state.recentTapTimes.map(f),
   };
 }
 

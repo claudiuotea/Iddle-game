@@ -192,6 +192,9 @@ export function drawPadlock(g: Phaser.GameObjects.Graphics, cx: number, cy: numb
   g.fillCircle(cx, cy + bodyH * 0.05, size * 0.07);
 }
 
+/** Smallest jar fill drawn for a deposit > 0, so a short absence doesn't look like an empty jar (deposit-and-return.md §11 #6). */
+export const JAR_MIN_FILL = 0.15;
+
 /**
  * Draws the coin jar (deposit icon), centered at (cx, cy), filled with coin color from the bottom
  * (`fill` 0..1). `overflow` draws coins heaped over the rim (full deposit).
@@ -202,8 +205,8 @@ export function drawJar(g: Phaser.GameObjects.Graphics, cx: number, cy: number, 
   const bodyH = h - lidH;
   const r = Math.min(w * 0.22, 24);
   const stroke = w < 60 ? 3 : 5;
-  // Glass.
-  g.fillStyle(COLOR.white, 0.25);
+  // Glass: the empty part is a dark tint (deposit-and-return.md §11 #6).
+  g.fillStyle(COLOR.bgDeep, 0.6);
   g.fillRoundedRect(cx - w / 2, bodyTop, w, bodyH, r);
   // Coins inside, from the bottom.
   const f = Math.max(0, Math.min(1, fill));

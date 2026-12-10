@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { tick } from "./production";
-import { PRESTIGE_RULES, SAVE_VERSION, createInitialState, currentEra, findLineDef, shiftGameTime } from "./state";
+import { PRESTIGE_RULES, SAVE_VERSION, createInitialState, currentEra, findLineDef, rebaseGameTime, shiftGameTime } from "./state";
 
 /** Dotted paths of a state, descending into objects until a path classified in PRESTIGE_RULES. */
 function statePaths(value: unknown, prefix = ""): string[] {
@@ -77,7 +77,7 @@ describe("game state", () => {
 
   it("shiftGameTime moves exactly the game-time stamps (elapsedSeconds, recentTapTimes)", () => {
     // The list of game-time stamp fields. A milestone adding one (energy, boosts, raid timers) adds it here
-    // and to shiftGameTime.
+    // and to mapGameTime (used by shiftGameTime and rebaseGameTime).
     const GAME_TIME_STAMPS = ["elapsedSeconds", "recentTapTimes"];
     const base = createInitialState(1);
     const s = {
@@ -94,5 +94,14 @@ describe("game state", () => {
     const changed = (Object.keys(s) as (keyof typeof s)[]).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(shifted[k]));
     expect(changed.sort()).toEqual(GAME_TIME_STAMPS);
     expect(s.elapsedSeconds).toBe(100);
+  });
+
+  it("rebaseGameTime sets game time exactly and keeps each stamp's distance to it", () => {
+    const base = createInitialState(1);
+    const s = { ...base, elapsedSeconds: 100, recentTapTimes: [99.5, 100] };
+    expect(rebaseGameTime(s, 40)).toMatchObject({ elapsedSeconds: 40, recentTapTimes: [39.5, 40] });
+    // Where adding a shift loses everything (1e300 + (10 - 1e300) === 0), the rebase is exact.
+    const huge = { ...base, elapsedSeconds: 1e300, recentTapTimes: [1e300] };
+    expect(rebaseGameTime(huge, 10)).toMatchObject({ elapsedSeconds: 10, recentTapTimes: [10] });
   });
 });

@@ -8,7 +8,7 @@
 import { CONTENT, type Content, type LineId } from "../content";
 import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
-import { SAVE_VERSION, createInitialState, lockedLine, shiftGameTime, type GameState, type LineState } from "./state";
+import { SAVE_VERSION, createInitialState, lockedLine, rebaseGameTime, type GameState, type LineState } from "./state";
 
 /** Thrown by serializeSave for a state that can't be saved faithfully. */
 export class SaveWriteError extends Error {}
@@ -222,7 +222,7 @@ function normalize(raw: GameState, content: Content): GameState {
   const filledSeconds = clamp(raw.deposit.filledSeconds, 0, depositCapSeconds(state, content));
   state = { ...state, deposit: { ...state.deposit, filledSeconds } };
   if (state.elapsedSeconds > limits.maxElapsedSeconds) {
-    state = shiftGameTime(state, limits.maxElapsedSeconds - state.elapsedSeconds);
+    state = rebaseGameTime(state, limits.maxElapsedSeconds);
   }
 
   const fresh = createInitialState(state.rngState, content);

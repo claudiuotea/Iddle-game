@@ -5,14 +5,23 @@
 import * as Phaser from "phaser";
 import type { DepositView } from "../../core/view";
 import { formatHours, formatMoney } from "../format";
-import { COLOR, CSS, DEPTH, FONT, HIT_PAD, MEANING, T, addText, drawJar, styleText } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, HIT_PAD, JAR_MIN_FILL, MEANING, T, addText, drawJar, styleText } from "./theme";
 
 const BOX = { x: 16, y: 96, w: 160, h: 64 };
 const EDGE = 4;
 const RADIUS = 32;
 const JAR = { cx: 44 - BOX.x, cy: 128 - BOX.y, w: 40, h: 48 };
 const TEXT_X = 76 - BOX.x;
-const BAR = { x: 72 - BOX.x, y: 144 - BOX.y, w: 96, h: 8 };
+/** Text keeps 12 gu clear of the chip's right edge (§11 #3); longer text is scaled down to fit. */
+const TEXT_MAX_W = BOX.w - 12 - TEXT_X;
+/** Fill bar in the money and full states (§11 #3). */
+const BAR = { x: 72 - BOX.x, y: 52, w: 96, h: 6 };
+/** Chip-local text rows: [line1 y, line2 y] when empty, and with money (§11 #3: amount y 4, "COLLECT" y 30). */
+const ROWS_EMPTY = [12, 32] as const;
+const ROWS_MONEY = [4, 30] as const;
+/** Floats start on the chip and rise (§11 #1). */
+const FLOAT_Y = BOX.y + 16;
+const FLOAT_RISE = 32;
 /** Jar fill catches up with the real fill in about this time (rise on return, "slurp" on collect). */
 const FILL_MS = 400;
 const GLINT_EVERY_MS = 3000;
@@ -50,17 +59,17 @@ export class DepositChip {
     this.shine = scene.add.rectangle(-40, BOX.h / 2, 24, BOX.h + 20, COLOR.white, 0.45).setAngle(20).setVisible(false);
     this.face.add([this.bg, this.jar, this.line1, this.line2, this.bar, this.shine]);
 
-    // "FULL" tab on the top edge.
-    this.fullTab = scene.add.container(BOX.w / 2 + 16, 0).setVisible(false);
+    // "FULL" tab over the jar (§11 #4): 56×24, centered at (28, −6).
+    this.fullTab = scene.add.container(28, -6).setVisible(false);
     const tabBg = scene.add.graphics();
     tabBg.fillStyle(MEANING.goal.fill, 1);
-    tabBg.fillRoundedRect(-30, -14, 60, 24, 10);
+    tabBg.fillRoundedRect(-28, -12, 56, 24, 10);
     tabBg.lineStyle(3, COLOR.outline, 1);
-    tabBg.strokeRoundedRect(-30, -14, 60, 24, 10);
-    this.fullTab.add([tabBg, addText(scene, 0, -2, "FULL", FONT.tiny, CSS.white, true).setOrigin(0.5)]);
+    tabBg.strokeRoundedRect(-28, -12, 56, 24, 10);
+    this.fullTab.add([tabBg, addText(scene, 0, 0, "FULL", FONT.tiny, CSS.white, true).setOrigin(0.5)]);
 
-    // Green "+" badge: the next cap is affordable.
-    this.badge = scene.add.container(BOX.w - 6, 6).setVisible(false);
+    // Green "+" badge: the next cap is affordable. On the top-right corner, half outside, like the Shop badge (§11 #5).
+    this.badge = scene.add.container(BOX.w, 0).setVisible(false);
     const badgeBg = scene.add.graphics();
     badgeBg.fillStyle(MEANING.buy.fill, 1);
     badgeBg.fillCircle(0, 0, 14);
@@ -85,7 +94,8 @@ export class DepositChip {
 
   update(view: DepositView, dtMs: number, timeMs: number): void {
     const state: ChipState = view.amount <= 0 ? "empty" : view.full ? "full" : "money";
-    const target = state === "empty" ? 0 : Math.min(1, view.filledSeconds / view.capSeconds);
+    // Any deposit > 0 shows at least JAR_MIN_FILL (§11 #6).
+    const target = state === "empty" ? 0 : Math.max(JAR_MIN_FILL, Math.min(1, view.filledSeconds / view.capSeconds));
     this.fill += (target - this.fill) * Math.min(1, dtMs / (FILL_MS / 3));
     if (Math.abs(target - this.fill) < 0.002) this.fill = target;
 
@@ -102,8 +112,8 @@ export class DepositChip {
       this.draw(state);
     }
     // Empty: "DEPOSIT" over the cap ("2h"). With money: the amount (rounded down) over "COLLECT".
-    this.line1.setText(state === "empty" ? "DEPOSIT" : formatMoney(view.amount, "down"));
-    this.line2.setText(state === "empty" ? formatHours(view.capSeconds) : "COLLECT");
+    this.setLine(this.line1, state === "empty" ? "DEPOSIT" : formatMoney(view.amount, "down"));
+    this.setLine(this.line2, state === "empty" ? formatHours(view.capSeconds) : "COLLECT");
 
     const showBadge = state === "empty" && view.canUpgrade;
     if (showBadge !== this.badgeShown) {
@@ -122,10 +132,20 @@ export class DepositChip {
     const empty = state === "empty";
     const top = empty ? FONT.tiny : FONT.small;
     const bottom = empty ? FONT.small : FONT.tiny;
-    this.line1.setFontSize(top.size).setLetterSpacing(empty ? 2 : 0).setY(empty ? 12 : 6);
-    this.line2.setFontSize(bottom.size).setLetterSpacing(empty ? 0 : 2).setY(empty ? 32 : 30);
+    const rows = empty ? ROWS_EMPTY : ROWS_MONEY;
+    this.line1.setFontSize(top.size).setLetterSpacing(empty ? 2 : 0).setY(rows[0]);
+    this.line2.setFontSize(bottom.size).setLetterSpacing(empty ? 0 : 1).setY(rows[1]);
     styleText(this.line1, empty ? CSS.lightMuted : CSS.textDark, 0);
     styleText(this.line2, empty ? CSS.white : CSS.textDark, empty ? FONT.small.stroke : 0);
+    fitText(this.line1);
+    fitText(this.line2);
+  }
+
+  /** Sets a text line, scaled down to fit when it changes (not every frame: capUp pops line2's scale). */
+  private setLine(t: Phaser.GameObjects.Text, text: string): void {
+    if (t.text === text) return;
+    t.setText(text);
+    fitText(t);
   }
 
   private draw(state: ChipState): void {
@@ -174,8 +194,22 @@ export class DepositChip {
 
   /** A short absence filled the deposit (§4.4): pop and a "+$X" float rising from the chip. */
   filled(amount: number): void {
-    this.scene.tweens.add({ targets: this.root, scale: { from: 1.08, to: 1 }, duration: T.pop, ease: "Back.out" });
+    this.pop();
     this.float(`+${formatMoney(amount, "down")}`, CSS.coin);
+  }
+
+  /** Scale pop 1.08 → 1 around the chip's center (the root's origin is its top-left corner). */
+  private pop(): void {
+    const k = { s: 1.08 };
+    this.scene.tweens.killTweensOf(k);
+    this.scene.tweens.add({
+      targets: k,
+      s: 1,
+      duration: T.pop,
+      ease: "Back.out",
+      onUpdate: () => this.root.setScale(k.s).setPosition(BOX.x + (BOX.w / 2) * (1 - k.s), BOX.y + (BOX.h / 2) * (1 - k.s)),
+      onComplete: () => this.root.setScale(1).setPosition(BOX.x, BOX.y),
+    });
   }
 
   /** The cap went up: "+1h" float. */
@@ -185,10 +219,10 @@ export class DepositChip {
   }
 
   private float(text: string, color: string): void {
+    // Above the HUD (§11 #1): a depth under DEPTH.hud hides it behind the chip and the goal strip.
     const x = BOX.x + BOX.w / 2;
-    const y = BOX.y + BOX.h + 16;
-    const t = addText(this.scene, x, y, text, FONT.small, color, true).setOrigin(0.5).setDepth(DEPTH.feedback + 1);
-    this.scene.tweens.add({ targets: t, y: y - 32, duration: T.float, ease: "Cubic.out" });
+    const t = addText(this.scene, x, FLOAT_Y, text, FONT.small, color, true).setOrigin(0.5).setDepth(DEPTH.hud + 1);
+    this.scene.tweens.add({ targets: t, y: FLOAT_Y - FLOAT_RISE, duration: T.float, ease: "Cubic.out" });
     this.scene.tweens.add({ targets: t, alpha: 0, delay: T.float - 300, duration: 300, onComplete: () => t.destroy() });
   }
 
@@ -196,4 +230,9 @@ export class DepositChip {
   jarCenter(): { x: number; y: number } {
     return { x: BOX.x + JAR.cx, y: BOX.y + JAR.cy };
   }
+}
+
+/** Scales a chip text down so it ends at least 12 gu before the chip's right edge. */
+function fitText(t: Phaser.GameObjects.Text): void {
+  t.setScale(Math.min(1, TEXT_MAX_W / Math.max(1, t.width)));
 }

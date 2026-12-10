@@ -338,7 +338,7 @@ expect.
 |---|---|
 | Clock went backwards, the modal would show anyway (M6 raids) | Note line in the modal: "(i) Your device's clock changed, so this time away couldn't be counted." |
 | Clock went backwards, no modal | Toast once: "Your device's clock changed. Time away couldn't be counted this time." |
-| Small backward drift (< 2 min, e.g. clock sync) **(rule)** | Nothing: treat as 0 away, no message |
+| Small backward drift (< 1 min: `offline.minAwaySeconds`, 60 s, e.g. clock sync) **(rule)** | Nothing: treat as 0 away, no message |
 | Forward jump | Nothing special: normal return modal, capped as usual |
 
 - Tone: an (i) info icon, `text.lightMuted`, never `danger`, never "cheat", "suspicious" or "tampering". The
