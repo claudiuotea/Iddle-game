@@ -47,6 +47,11 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   confirm a changed file is served, e.g. `curl -s http://localhost:5173/<changed file> | grep -c <new code>`.
 
 ### Decisions recorded from the user
+- **The user takes the decisions.** Agents may run (research, plans, checks, approved work), but they and the main
+  session only recommend. Before each decision (plans, scope, game rules, balance targets, merging into `main`,
+  starting the next milestone), the main session gives the user a short brief and waits for the answer:
+  what is happening now, the options with pros and cons, and a recommendation.
+  Agents report open decisions with their pros and cons; they don't settle them.
 - **Stay inside this folder:** the main session and all agents read and write only inside the project folder.
   Temporary files go in `.tmp/`, not in `/tmp` or a scratchpad. This comes on top of the Chrome privacy rule above.
 - **All project agents use Opus 5.5 at medium effort** (`model` and `effort` in each `.claude/agents/*.md` file).
