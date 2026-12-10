@@ -101,11 +101,11 @@ each with a test:
 4. **A stale second tab can't change era:** the another-tab guard stops it from saving.
 5. **Raids (M6) are applied on return, before any input,** so no raid can happen between collect and era change.
 
-Pacing targets:
+Pacing guidelines (they can be adapted, see section 14):
 
 | Era | Target time to finish |
 |---|---|
-| Garage | 15–25 min |
+| Garage | roughly 15–30 min of active play |
 | Workshop | 2–4 h |
 | Factory | about 1 day |
 | Launch Pad | about 3 days |
@@ -313,14 +313,15 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
    - how often shields run out, and how many free shields go unused
 4. **Targets to tune against:**
    - First mechanic within 2 minutes.
-   - First era change in 15–25 minutes.
+   - **Most important: always something to do and something to come back to** (user decision, 2026-12-10): no long stalls, and at least 90% of visits have a meaningful purchase. The deposit, raids, daily systems and events all serve this. Finish times, including section 5, are guidelines that can be adapted, never a reason to make the pacing worse.
+   - First era change after roughly 15–30 minutes of active play, in one or several visits.
    - The era times in section 5.
    - An average non-payer loses at most about 15% of offline earnings to raids.
    - The net raid balance is positive for a player who uses their energy, so raids are worth doing overall.
    - Raids make up roughly 10–25% of total income for active players: noticeable, but not more than idle income.
    - A casual player's shields run out less than about once every 3 days.
    - Payers are at most about 2–3× faster than non-payers.
-   - Every preset reaches the Workshop on day 1, and none is more than about 3× slower than the Optimizer overall. The game should work for every play style, not just the ideal one.
+   - Guideline: casual players reach the Workshop in about a day or so, once-a-day players in about 2–4 days. No preset is more than about 3× slower than the Optimizer overall. The game should work for every play style, not just the ideal one.
    - Impulsive players progress more slowly than planners, but never hit a wall. Slow and steady players, who are away longer and raided more, still stay within the 15% raid-loss limit.
 5. **Long-run engagement simulation (90 days of play):** see 14.1.
 6. **Playtests:** people test early versions to judge the feel, which the simulator can't measure.
