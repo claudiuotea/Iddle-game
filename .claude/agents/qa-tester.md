@@ -29,3 +29,5 @@ not what the implementer believes they built.
 3. Tests you added and their results.
 4. Anything you couldn't check.
 Report facts you observed; mark guesses as guesses.
+
+**Browser privacy:** in Chrome, only use tabs you created yourself. Never look at, read, screenshot or act on the user's own tabs or their browsing data. Never use `http://localhost:5173` in the user's Chrome (that is where the user plays); see CLAUDE.md.

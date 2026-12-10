@@ -35,6 +35,10 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
 - Browser checks share one dev server (started by the main session) but each checker gets its **own address**,
   so each has its own saved game: qa-tester `http://localhost:5173`, ui-designer `http://127.0.0.1:5173`,
   exploit-hunter `http://<LAN IP>:5173`. Each agent uses its own tab and closes it when done.
+- **Privacy rule for the user's Chrome (Claude in Chrome extension):** only use tabs you created yourself in your own
+  tab group. Never list, switch to, read, screenshot or act on the user's own tabs, and never read browsing history,
+  bookmarks, cookies or saved data of other sites. Close your tabs when done. In the user's Chrome, don't use
+  `http://localhost:5173` (the user plays there and has a saved game); use the LAN address or `127.0.0.1` instead.
 - The Claude in Chrome extension is usually **not available to background agents**. Their fallback is headless
   Chrome driven through the DevTools protocol, with a separate profile per run in the scratchpad, at their own
   address. The implementer never uses a browser.
