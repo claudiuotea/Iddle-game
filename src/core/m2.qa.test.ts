@@ -2,7 +2,7 @@
  * QA tests for M2 (offline time and the deposit), written from docs/milestones/M2.md §5 and §7,
  * independent of the implementer's tests. Only reads game code.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine } from "./actions";
 import { toAnalytics } from "./analytics";
@@ -14,6 +14,8 @@ import { parseSave, serializeSave } from "./save";
 import { PRESTIGE_RULES, SAVE_VERSION, createInitialState, type GameState } from "./state";
 import { getDepositView } from "./view";
 import { deepFreeze, ok, withLineFields } from "./testing";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const T = 1_765_000_000_000;
 const SEC = 1000;

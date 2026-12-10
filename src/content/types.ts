@@ -42,6 +42,8 @@ export interface EraDef {
   /** In unlock order. */
   lines: LineDef[];
   shop: ShopItemDef[];
+  /** What finishing the era costs (GDD §5). Data only in M3: the simulator uses it, the game from M4. */
+  goal: { name: string; cost: number };
 }
 
 export interface Content {

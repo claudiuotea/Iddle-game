@@ -3,8 +3,18 @@
  * so the UI never re-implements a rule.
  */
 import { CONTENT, type Content, type LineId, type ModifierStat, type ShopItemDef, type ShopItemId } from "../content";
-import { levelCost, maxAffordableLevels, nextLockedLineId, shopItemLineLocked } from "./actions";
-import { depositCapSeconds } from "./deposit";
+import {
+  cannotPay,
+  levelCost,
+  maxAffordableLevels,
+  mechanicCost,
+  mechanicLevelReached,
+  nextLockedLineId,
+  shopItemCost,
+  shopItemLineLocked,
+  unlockCost,
+} from "./actions";
+import { depositCapCost, depositCapSeconds, nextDepositCapLevel } from "./deposit";
 import { payMultiplier } from "./modifiers";
 import { incomePerSecond, lineStats } from "./production";
 import { currentEra, type GameState } from "./state";
@@ -75,6 +85,8 @@ export interface DepositView {
   full: boolean;
   /** Production per second while away (automated lines only). */
   fillRatePerSecond: number;
+  /** Any mechanic hired: time away fills the deposit. */
+  earnsAway: boolean;
   capLevel: number;
   /** Cap hours of every level (the cap ladder), index = cap level. */
   capHours: number[];
@@ -101,6 +113,9 @@ export interface GarageView {
   deposit: DepositView;
 }
 
+/** Affordability for every button: the same rule as the actions. */
+const canPay = (state: GameState, cost: number): boolean => cannotPay(state, cost) === null;
+
 export function getGarageView(state: GameState, buyAmount: BuyAmount = 1, content: Content = CONTENT): GarageView {
   const era = currentEra(state, content);
   const income = incomePerSecond(state, content);
@@ -122,7 +137,9 @@ export function getDepositView(state: GameState, content: Content = CONTENT): De
   const levels = content.deposit.capLevels;
   const capSeconds = depositCapSeconds(state, content);
   const income = incomePerSecond(state, content);
-  const next = levels[state.deposit.capLevel + 1] ?? null;
+  const nextLevel = nextDepositCapLevel(state, content);
+  const next = nextLevel === null ? null : levels[nextLevel]!;
+  const nextCapCost = nextLevel === null ? null : depositCapCost(state, nextLevel, content);
   const nextCapSeconds = next ? next.hours * 3600 : null;
   return {
     amount: state.deposit.amount,
@@ -130,13 +147,14 @@ export function getDepositView(state: GameState, content: Content = CONTENT): De
     capSeconds,
     full: state.deposit.filledSeconds >= capSeconds,
     fillRatePerSecond: income,
+    earnsAway: Object.values(state.lines).some((l) => l.hasMechanic),
     capLevel: state.deposit.capLevel,
     capHours: levels.map((l) => l.hours),
     capAmount: capSeconds * income,
     nextCapAmount: nextCapSeconds === null ? null : nextCapSeconds * income,
     nextCapHours: next ? next.hours : null,
-    nextCapCost: next ? next.cost : null,
-    canUpgrade: next !== null && Number.isFinite(next.cost) && state.coins >= next.cost,
+    nextCapCost,
+    canUpgrade: nextCapCost !== null && canPay(state, nextCapCost),
   };
 }
 
@@ -152,14 +170,16 @@ function lineView(state: GameState, lineId: LineId, buyAmount: BuyAmount, conten
   const nextMilestone = milestones.find((m) => m > line.level) ?? null;
   const previousMilestone = [...milestones].reverse().find((m) => m <= line.level) ?? 0;
   const payMult = payMultiplier(state, lineId, content);
-  const mechanicAvailable = unlocked && line.level >= content.lines.mechanicLevel;
+  const mechanicAvailable = mechanicLevelReached(state, lineId, content);
+  const unlockPrice = unlockCost(state, lineId, content);
+  const mechanicPrice = mechanicCost(state, lineId, content);
   return {
     id: lineId,
     name: def.name,
     status: !unlocked ? "locked" : line.hasMechanic ? "automated" : "manual",
     isNextUnlock,
-    unlockCost: def.unlockCost,
-    canUnlock: isNextUnlock && state.coins >= def.unlockCost,
+    unlockCost: unlockPrice,
+    canUnlock: isNextUnlock && canPay(state, unlockPrice),
     level: line.level,
     repairing: line.repairing,
     progress: line.progress,
@@ -170,32 +190,33 @@ function lineView(state: GameState, lineId: LineId, buyAmount: BuyAmount, conten
     incomePerSecond: stats.incomePerSecond,
     levelCount,
     levelCost: cost,
-    canBuyLevel: unlocked && Number.isFinite(cost) && state.coins >= cost,
+    canBuyLevel: unlocked && canPay(state, cost),
     payGain: def.basePay * levelCount * payMult,
     nextMilestone,
     previousMilestone,
     mechanicLevel: content.lines.mechanicLevel,
     mechanicAvailable,
-    mechanicCost: def.mechanicCost,
-    canHireMechanic: mechanicAvailable && !line.hasMechanic && state.coins >= def.mechanicCost,
+    mechanicCost: mechanicPrice,
+    canHireMechanic: mechanicAvailable && !line.hasMechanic && canPay(state, mechanicPrice),
   };
 }
 
 function shopItemView(state: GameState, item: ShopItemDef, content: Content): ShopItemView {
   const owned = state.shopOwned.includes(item.id);
   const locked = shopItemLineLocked(state, item);
+  const cost = shopItemCost(state, item.id, content);
   const target = item.effect.stat === "tapPower" ? "taps" : item.effect.target;
   const lineName = (id: string) => currentEra(state, content).lines.find((l) => l.id === id)?.name ?? id;
   return {
     id: item.id,
     name: item.name,
     description: item.description,
-    cost: item.cost,
+    cost,
     stat: item.effect.stat,
     target: item.effect.stat === "tapPower" ? "all" : item.effect.target,
     multiplier: item.effect.multiplier,
     owned,
-    canBuy: !owned && !locked && state.coins >= item.cost,
+    canBuy: !owned && !locked && canPay(state, cost),
     targetName: target === "taps" ? "Taps" : target === "all" ? "All lines" : lineName(target),
     lockedLineName: locked ? lineName(item.effect.target) : null,
   };
@@ -209,19 +230,20 @@ export function getGoal(state: GameState, content: Content = CONTENT): GoalView 
   const era = currentEra(state, content);
   const income = incomePerSecond(state, content);
   const eta = (cost: number): number | null =>
-    state.coins >= cost ? 0 : income > 0 ? (cost - state.coins) / income : null;
+    canPay(state, cost) ? 0 : income > 0 ? (cost - state.coins) / income : null;
 
   const lineId = nextLockedLineId(state, content);
   if (lineId !== null) {
     const def = era.lines.find((l) => l.id === lineId)!;
-    const cost = def.unlockCost;
-    return { kind: "unlockLine", id: lineId, name: def.name, cost, canBuy: state.coins >= cost, etaSeconds: eta(cost) };
+    const cost = unlockCost(state, lineId, content);
+    return { kind: "unlockLine", id: lineId, name: def.name, cost, canBuy: canPay(state, cost), etaSeconds: eta(cost) };
   }
   const item = [...era.shop]
     .sort((a, b) => a.cost - b.cost)
     .find((i) => !state.shopOwned.includes(i.id) && !shopItemLineLocked(state, i));
   if (item) {
-    return { kind: "shopItem", id: item.id, name: item.name, cost: item.cost, canBuy: state.coins >= item.cost, etaSeconds: eta(item.cost) };
+    const cost = shopItemCost(state, item.id, content);
+    return { kind: "shopItem", id: item.id, name: item.name, cost, canBuy: canPay(state, cost), etaSeconds: eta(cost) };
   }
   return { kind: "none" };
 }

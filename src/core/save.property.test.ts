@@ -2,7 +2,7 @@
  * Property test (M2.md §4 step 7, AC 11-12): random play, including wall-clock changes in every
  * direction, always leaves a state that is sane and survives a save and load.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine, type ActionResult } from "./actions";
 import { buyDepositCap, collectDeposit } from "./deposit";
@@ -11,6 +11,8 @@ import { tick } from "./production";
 import { createRng, type Rng } from "./rng";
 import { parseSave, serializeSave } from "./save";
 import { createInitialState, type GameState } from "./state";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const T = 1_700_000_000_000;
 const LINE_IDS = CONTENT.eras[0]!.lines.map((l) => l.id);

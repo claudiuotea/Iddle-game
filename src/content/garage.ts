@@ -6,6 +6,7 @@ import type { EraDef } from "./types";
 export const GARAGE: EraDef = {
   id: "garage",
   name: "Garage",
+  goal: { name: "Move to the Workshop", cost: 250_000 },
   lines: [
     {
       id: "bicycle",

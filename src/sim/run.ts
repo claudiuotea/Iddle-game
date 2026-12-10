@@ -1,183 +1,214 @@
 /**
- * Balance sanity check: `npm run sim` (docs/milestones/M1.md §3.9, M2.md §3.11).
- *
- * A scripted player taps 5 times per second on the first line that is repairing or idle and, once
- * per second, buys the cheapest affordable thing (unlock, level, mechanic, Shop item or deposit cap).
- * It plays 60 minutes in 0.2 s steps and prints when things happened. After 20 minutes of play it
- * leaves for 3 h, comes back, collects the deposit and buys the next cap if it can; after 10 more
- * minutes it leaves for 8 h, comes back and collects. Time away uses a fake wall clock (no real clock).
- * Every game event goes through toAnalytics into a RecordingAnalytics.
- * Deterministic: same output every run. This is not the M3 simulator (player types, event jumping).
+ * Balance simulator, command line (docs/milestones/M3.md §3.7): `npm run sim -- --help`.
+ * Standard output is the same for the same arguments; how long it took goes to standard error.
  */
-import { CONTENT } from "../content";
-import {
-  buyLevels,
-  buyShopItem,
-  findShopItem,
-  hireMechanic,
-  levelCost,
-  nextLockedLineId,
-  shopItemLineLocked,
-  tapLine,
-  unlockLine,
-  type ActionResult,
-} from "../core/actions";
-import { RecordingAnalytics, toAnalytics } from "../core/analytics";
-import { buyDepositCap, collectDeposit } from "../core/deposit";
-import type { GameEvent } from "../core/events";
-import { noteWallClock, returnFromAway } from "../core/offline";
-import { incomePerSecond, tickWithEvents } from "../core/production";
-import { createInitialState, currentEra, type GameState } from "../core/state";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { parseArgs } from "node:util";
+import { CONTENT, type Content } from "../content";
+import { compareRuns } from "./compare";
+import { defaultWorkers, mixJobs, presetJobs, runCrowd, runJob, type Job } from "./crowd";
+import { eraPurchases, summarize, type CrowdRun, type Summary } from "./metrics";
+import { parseAssignment, patchContent } from "./patch";
+import { MIXES, PRESETS, PRESET_NAMES, findPreset, mixCounts } from "./players";
+import { agreementTable, crowdTable, detailsText, playerText, targetTable, toJson } from "./report";
+import type { SimOptions } from "./simulate";
+import { bandOf, judge } from "./targets";
 
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
-const money = (n: number) => `$${compact.format(n)}`;
+const HELP = `Usage: npm run sim -- [options]
 
-const STEP_SECONDS = 0.2;
-const RUN_SECONDS = 60 * 60;
-const TAPS_PER_SECOND = 5;
-const REPORT_COINS_AT_SECONDS = 20 * 60;
-/** Fake wall clock start (ms since the epoch); the simulator never reads the real clock. */
-const WALL_START_MS = 1_700_000_000_000;
-/** Absences: after this many seconds of play, leave for awaySeconds. */
-const ABSENCES = [
-  { afterPlaySeconds: 20 * 60, awaySeconds: 3 * 3600 },
-  { afterPlaySeconds: 30 * 60, awaySeconds: 8 * 3600 },
-];
+  (no options)             fast mode, 1,000 players per preset and the standard mixed crowd, seed 1
+  --preset <id>            only this preset (repeatable): ${PRESETS.map((p) => p.id).join(", ")}
+  --mix <name>             only this mixed crowd: ${Object.keys(MIXES).join(", ")}
+  --runs <n>               players per crowd (default 1000)
+  --seed <n>               base seed (default 1)
+  --exact                  simulate every tap
+  --compare                exact against fast, per preset; a failed limit gives exit code 1
+  --days <n>               play on after the goal for this many days
+  --player <preset>:<n>    one player of a crowd, with the timeline
+  --set <path>=<value>     change a content number (repeatable), e.g. eras.garage.goal.cost=400000
+  --sweep <path>=<a,b,c>   one result per value
+  --workers <n>            worker threads (default: half the processor threads, at most 8)
+  --json <file>            also write the results as JSON, e.g. sim-reports/x.json
+`;
 
-interface Option {
-  label: string;
-  cost: number;
-  buy: (s: GameState) => ActionResult;
+const DEFAULT_RUNS = 1000;
+
+/** A mistake in the arguments: the message is enough, without a stack trace. */
+class UsageError extends Error {}
+
+function integer(name: string, text: string, min: number): number {
+  const n = Number(text);
+  if (text.trim() === "" || !Number.isSafeInteger(n) || n < min) throw new UsageError(`--${name} must be a whole number of at least ${min}, got "${text}"`);
+  return n;
 }
 
-/** Everything the player could buy right now, affordable or not. */
-function options(s: GameState): Option[] {
-  const era = currentEra(s);
-  const result: Option[] = [];
-  const next = nextLockedLineId(s);
-  if (next !== null) {
-    const def = era.lines.find((l) => l.id === next)!;
-    result.push({ label: `unlock ${def.name}`, cost: def.unlockCost, buy: (st) => unlockLine(st, next) });
+function number(text: string): number {
+  if (text.trim() === "" || !Number.isFinite(Number(text))) throw new UsageError(`not a number: "${text}"`);
+  return Number(text);
+}
+
+/** Turns errors about names and paths from the arguments into usage errors. */
+function fromArguments<T>(f: () => T): T {
+  try {
+    return f();
+  } catch (error) {
+    throw new UsageError((error as Error).message);
   }
-  for (const def of era.lines) {
-    const line = s.lines[def.id]!;
-    if (line.level < 1) continue;
-    result.push({ label: `level ${def.name}`, cost: levelCost(s, def.id, 1), buy: (st) => buyLevels(st, def.id, 1) });
-    if (!line.hasMechanic && line.level >= CONTENT.lines.mechanicLevel) {
-      result.push({ label: `mechanic ${def.name}`, cost: def.mechanicCost, buy: (st) => hireMechanic(st, def.id) });
+}
+
+function readArguments() {
+  const { values } = fromArguments(() =>
+    parseArgs({
+      options: {
+        help: { type: "boolean" },
+        preset: { type: "string", multiple: true },
+        mix: { type: "string" },
+        runs: { type: "string" },
+        seed: { type: "string" },
+        exact: { type: "boolean" },
+        compare: { type: "boolean" },
+        days: { type: "string" },
+        player: { type: "string" },
+        set: { type: "string", multiple: true },
+        sweep: { type: "string" },
+        workers: { type: "string" },
+        json: { type: "string" },
+      },
+    }),
+  );
+  if (values.compare && (values.exact || values.mix !== undefined || values.days !== undefined || values.sweep !== undefined)) {
+    throw new UsageError("--compare can't be combined with --exact, --mix, --days or --sweep");
+  }
+  if (values.player !== undefined && (values.compare || values.mix !== undefined || values.preset || values.sweep !== undefined || values.runs !== undefined)) {
+    throw new UsageError("--player can't be combined with --compare, --mix, --preset, --sweep or --runs");
+  }
+  if (values.preset && new Set(values.preset).size !== values.preset.length) throw new UsageError("the same --preset was given twice");
+  return values;
+}
+
+type Arguments = ReturnType<typeof readArguments>;
+
+/** Which crowds to report: by default every preset and the standard mix. */
+function chosenCrowds(args: Arguments, runs: number): { presets: string[]; mixes: string[] } {
+  const presets = args.preset ?? (args.mix === undefined ? PRESETS.map((p) => p.id) : []);
+  const mixes = args.mix !== undefined ? [args.mix] : args.preset ? [] : ["standard"];
+  for (const id of presets) fromArguments(() => findPreset(id));
+  for (const name of mixes) {
+    const mix = Object.hasOwn(MIXES, name) ? MIXES[name] : undefined;
+    if (!mix) throw new UsageError(`unknown mix "${name}" (known: ${Object.keys(MIXES).join(", ")})`);
+    fromArguments(() => mixCounts(mix, runs));
+  }
+  return { presets, mixes };
+}
+
+/** Simulates the chosen crowds. A player who is in a preset's crowd and in a mix is simulated once. */
+async function simulateCrowds(
+  chosen: { presets: string[]; mixes: string[] },
+  runs: number,
+  options: SimOptions,
+  workers: number,
+): Promise<{ summaries: Summary[]; results: CrowdRun[] }> {
+  const key = (j: { traits: { id: string }; player: number }) => `${j.traits.id}:${j.player}`;
+  const crowds = [
+    ...chosen.presets.map((id) => ({ id, name: PRESET_NAMES[id] ?? id, jobs: presetJobs(id, runs, options) })),
+    ...chosen.mixes.map((id) => ({ id: `mix ${id}`, name: `Mix: ${id}`, jobs: mixJobs(MIXES[id]!, runs, options) })),
+  ];
+  const unique = new Map<string, Job>(crowds.flatMap((c) => c.jobs).map((j) => [key(j), j]));
+  const results = await runCrowd([...unique.values()], workers);
+  const byPlayer = new Map([...unique.keys()].map((k, i) => [k, results[i]!]));
+  const summaries = crowds.map((c) => summarize(c.id, c.name, c.jobs.map((j) => byPlayer.get(key(j))!), bandOf, eraPurchases(options.content.eras[0]!)));
+  return { summaries, results };
+}
+
+function sayTime(results: CrowdRun[], milliseconds: number, workers: number): void {
+  const decisions = results.reduce((n, r) => n + r.total.decisions, 0);
+  const purchases = results.reduce((n, r) => n + r.total.purchases, 0);
+  const each = (n: number) => ((milliseconds * 1000) / n).toFixed(1);
+  console.error(
+    `(${results.length} players, ${purchases} purchases and ${decisions} decisions in ${(milliseconds / 1000).toFixed(2)} s on ${workers} worker(s): ` +
+      `${(milliseconds / results.length).toFixed(2)} ms per player, ${each(decisions)} µs per decision)`,
+  );
+}
+
+async function main(): Promise<void> {
+  const args = readArguments();
+  if (args.help) return console.log(HELP);
+  const runs = args.runs === undefined ? DEFAULT_RUNS : integer("runs", args.runs, 1);
+  const seed = args.seed === undefined ? 1 : integer("seed", args.seed, 0);
+  const workers = args.workers === undefined ? defaultWorkers() : integer("workers", args.workers, 1);
+  const until: SimOptions["until"] = args.days === undefined ? { kind: "goal" } : { kind: "days", days: integer("days", args.days, 1) };
+  const chosen = chosenCrowds(args, runs);
+
+  const patch = (content: Content, path: string, value: string): Content => fromArguments(() => patchContent(content, path, number(value)));
+  const content = (args.set ?? []).reduce((c, text) => {
+    const { path, value } = fromArguments(() => parseAssignment(text));
+    return patch(c, path, value);
+  }, CONTENT);
+  const options: SimOptions = { content, seed, mode: args.exact ? "exact" : "fast", until };
+
+  const settings = [
+    `${args.compare ? "fast against exact" : `${options.mode} mode`}, seed ${seed}`,
+    until.kind === "days" ? `${until.days} days` : "until the goal",
+    ...(args.set ?? []),
+  ].join(", ");
+  const json: Record<string, unknown> = { settings };
+  console.log(`Garage to Galaxy simulator: ${settings}\n`);
+  const started = performance.now();
+
+  if (args.player !== undefined) {
+    const at = args.player.lastIndexOf(":");
+    const traits = fromArguments(() => findPreset(args.player!.slice(0, Math.max(0, at))));
+    const player = integer("player", args.player.slice(at + 1), 0);
+    const run = runJob({ traits, player, options });
+    console.log(playerText(PRESET_NAMES[traits.id] ?? traits.id, player, run));
+    json.player = run;
+  } else if (args.compare) {
+    const jobs = (mode: SimOptions["mode"]) => chosen.presets.flatMap((id) => presetJobs(id, runs, { ...options, mode }));
+    const exact = await runCrowd(jobs("exact"), workers);
+    const fast = await runCrowd(jobs("fast"), workers);
+    const agreement = chosen.presets.map((id) => {
+      const of = (results: CrowdRun[]) => results.filter((r) => r.preset === id);
+      return { preset: id, rows: compareRuns(of(exact), of(fast)) };
+    });
+    for (const { preset, rows } of agreement) console.log(agreementTable(`${PRESET_NAMES[preset] ?? preset} (${runs} players)`, rows) + "\n");
+    const failed = agreement.flatMap((a) => a.rows).filter((r) => !r.ok).length;
+    console.log(failed === 0 ? "AGREEMENT: every limit holds" : `AGREEMENT: ${failed} limit(s) failed`);
+    if (failed > 0) process.exitCode = 1;
+    json.agreement = agreement;
+    sayTime([...exact, ...fast], performance.now() - started, workers);
+  } else if (args.sweep !== undefined) {
+    const { path, value } = fromArguments(() => parseAssignment(args.sweep!));
+    const variants = value.split(",").map((v) => ({ value: v, content: patch(content, path, v) }));
+    const results: CrowdRun[] = [];
+    json.sweep = [];
+    for (const variant of variants) {
+      const run = await simulateCrowds(chosen, runs, { ...options, content: variant.content }, workers);
+      const targets = judge(run.summaries, variant.content);
+      results.push(...run.results);
+      console.log(`===== ${path} = ${variant.value} =====\n\n${crowdTable(run.summaries)}\n\n${targetTable(targets)}\n`);
+      (json.sweep as unknown[]).push({ path, value: Number(variant.value), summaries: run.summaries, targets });
     }
+    sayTime(results, performance.now() - started, workers);
+  } else {
+    const { summaries, results } = await simulateCrowds(chosen, runs, options, workers);
+    const targets = judge(summaries, content);
+    console.log(`${crowdTable(summaries)}\n`);
+    for (const s of summaries) console.log(`${detailsText(s)}\n`);
+    console.log(targetTable(targets));
+    json.summaries = summaries;
+    json.targets = targets;
+    sayTime(results, performance.now() - started, workers);
   }
-  for (const item of era.shop) {
-    if (s.shopOwned.includes(item.id) || shopItemLineLocked(s, item)) continue;
-    result.push({ label: `shop ${item.name}`, cost: item.cost, buy: (st) => buyShopItem(st, item.id) });
-  }
-  const nextCap = CONTENT.deposit.capLevels[s.deposit.capLevel + 1];
-  if (nextCap) result.push({ label: `deposit cap ${nextCap.hours}h`, cost: nextCap.cost, buy: (st) => buyDepositCap(st) });
-  return result;
-}
 
-const events: { t: number; what: string }[] = [];
-const note = (t: number, what: string) => events.push({ t, what });
-const analytics = new RecordingAnalytics();
-
-let s = createInitialState(42);
-let wallMs = WALL_START_MS;
-/** Applies a step's game events: analytics sees every one. */
-const track = (gameEvents: GameEvent[]) => {
-  for (const e of toAnalytics(gameEvents, s)) analytics.track(e);
-};
-/** Applies an action if it succeeds; returns whether it did. */
-const act = (r: ActionResult): boolean => {
-  if (!r.ok) return false;
-  s = r.state;
-  track(r.events);
-  return true;
-};
-
-const first = returnFromAway(s, wallMs);
-s = first.state;
-track(first.events);
-
-let coinsAt20Min = -1;
-let earnedAt20Min = 0;
-const stepsPerSecond = Math.round(1 / STEP_SECONDS);
-const tapEverySteps = stepsPerSecond / TAPS_PER_SECOND;
-const totalSteps = Math.round(RUN_SECONDS / STEP_SECONDS);
-let levelBuys = 0;
-const returns: string[] = [];
-const start = performance.now();
-
-for (let step = 0; step < totalSteps; step++) {
-  const absence = ABSENCES.find((a) => Math.round(a.afterPlaySeconds / STEP_SECONDS) === step);
-  if (absence) {
-    s = noteWallClock(s, wallMs);
-    wallMs += absence.awaySeconds * 1000;
-    const back = returnFromAway(s, wallMs);
-    s = back.state;
-    track(back.events);
-    const r = back.report;
-    const deposit = s.deposit.amount;
-    act(collectDeposit(s));
-    const capBought = act(buyDepositCap(s));
-    returns.push(
-      `away ${absence.awaySeconds / 3600}h: credited ${r.creditedSeconds / 3600}h, deposit ${money(deposit)} collected` +
-        (capBought ? `, bought deposit cap ${CONTENT.deposit.capLevels[s.deposit.capLevel]!.hours}h` : ""),
-    );
-    note(s.elapsedSeconds, `back after ${absence.awaySeconds / 3600}h, collected ${money(deposit)}`);
-  }
-  if (step % tapEverySteps === 0) {
-    const target = currentEra(s).lines.find((l) => (s.lines[l.id]?.level ?? 0) >= 1 && (!s.lines[l.id]!.hasMechanic));
-    const tapId = target?.id ?? currentEra(s).lines[0]!.id;
-    act(tapLine(s, tapId));
-  }
-  if (step % stepsPerSecond === 0) {
-    // Buy the cheapest affordable thing (one purchase per second).
-    const pick = options(s)
-      .filter((o) => o.cost <= s.coins)
-      .sort((a, b) => a.cost - b.cost)[0];
-    if (pick && act(pick.buy(s))) {
-      if (pick.label.startsWith("level")) levelBuys++;
-      else note(s.elapsedSeconds, pick.label);
-    }
-  }
-  const ticked = tickWithEvents(s, STEP_SECONDS);
-  s = ticked.state;
-  track(ticked.events);
-  wallMs += STEP_SECONDS * 1000;
-  if (coinsAt20Min < 0 && (step + 1) * STEP_SECONDS >= REPORT_COINS_AT_SECONDS - 1e-9) {
-    coinsAt20Min = s.coins;
-    earnedAt20Min = s.stats.coinsEarnedThisRun;
+  if (args.json !== undefined) {
+    mkdirSync(dirname(args.json), { recursive: true });
+    writeFileSync(args.json, toJson(json));
+    console.error(`(wrote ${args.json})`);
   }
 }
-const ms = performance.now() - start;
 
-const clock = (t: number) => {
-  const h = Math.floor(t / 3600);
-  const m = Math.floor((t % 3600) / 60);
-  const sec = Math.floor(t % 60);
-  return `${String(h).padStart(2)}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
-};
-
-const counts = new Map<string, number>();
-for (const e of analytics.events) counts.set(e.name, (counts.get(e.name) ?? 0) + 1);
-
-console.log("M2 scripted player: taps 5/s on the first manual line, buys the cheapest affordable thing each second,");
-console.log("leaves for 3 h after 20 min of play and for 8 h after 30 min, collecting the deposit each time.");
-console.log("Times are game time (h:mm:ss), which includes time away.\n");
-for (const e of events) console.log(`  ${clock(e.t)}  ${e.what}`);
-const firstMechanic = events.find((e) => e.what.startsWith("mechanic"));
-const notOwned = currentEra(s).shop.filter((i) => !s.shopOwned.includes(i.id)).map((i) => findShopItem(s, i.id)!.name);
-console.log("");
-console.log(`First mechanic:       ${firstMechanic ? clock(firstMechanic.t).trim() : "never"}`);
-console.log(`At 20 min of play:    coins ${money(coinsAt20Min)}, earned ${money(earnedAt20Min)}`);
-console.log(`After 60 min of play: coins ${money(s.coins)}, earned ${money(s.stats.coinsEarnedThisRun)}, income ${money(incomePerSecond(s))}/s`);
-console.log(`Levels:               ${currentEra(s).lines.map((l) => `${l.name} ${s.lines[l.id]!.level}`).join(", ")} (${levelBuys} level buys)`);
-console.log(`Shop items not owned: ${notOwned.length === 0 ? "none" : notOwned.join(", ")}`);
-console.log(`Deposit cap:          ${CONTENT.deposit.capLevels[s.deposit.capLevel]!.hours}h`);
-console.log(`Taps accepted:        ${s.stats.totalTaps}`);
-console.log("Returns:");
-for (const r of returns) console.log(`  ${r}`);
-console.log("Analytics events:");
-for (const [name, n] of [...counts].sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${name.padEnd(22)}${n}`);
-// Timing goes to stderr so stdout stays identical between runs.
-console.error(`(simulated ${RUN_SECONDS / 60} minutes of play in ${ms.toFixed(0)} ms)`);
+main().catch((error: unknown) => {
+  console.error(error instanceof UsageError ? `${error.message}\nSee: npm run sim -- --help` : error);
+  process.exitCode = 1;
+});

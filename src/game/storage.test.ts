@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createInitialState } from "../core/state";
 import { serializeSave } from "../core/save";
 import { SAVE_VERSION } from "../core/state";
 import { BACKUP_KEYS, MemorySaveStorage, SaveSlot, addBackup, loadGame, saveGame } from "./storage";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 describe("save storage", () => {
   it("starts a new game when nothing is saved", () => {

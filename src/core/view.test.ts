@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { levelCost, maxAffordableLevels } from "./actions";
 import { createInitialState, type GameState } from "./state";
 import { withLineFields } from "./testing";
 import { getDepositView, getGarageView, getGoal } from "./view";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const rich = (coins: number, s: GameState = createInitialState(1)): GameState => ({ ...s, coins });
 const unlockAll = (s: GameState) => withLineFields(withLineFields(s, "scooter", { level: 1 }), "motorbike", { level: 1 });
@@ -119,6 +121,7 @@ describe("getDepositView", () => {
       capSeconds: 7200,
       full: false,
       fillRatePerSecond: 0,
+      earnsAway: false,
       capLevel: 0,
       capHours: [2, 3, 4, 5, 6, 8],
       capAmount: 0,
@@ -133,7 +136,7 @@ describe("getDepositView", () => {
   it("shows a full deposit, the fill rate and what each cap holds", () => {
     const s: GameState = { ...b5(), coins: 2000, deposit: { amount: 48_000, filledSeconds: 7200, capLevel: 0 } };
     const v = getDepositView(s);
-    expect(v).toMatchObject({ amount: 48_000, full: true, canUpgrade: true, capAmount: 48_000, nextCapAmount: 72_000 });
+    expect(v).toMatchObject({ amount: 48_000, full: true, earnsAway: true, canUpgrade: true, capAmount: 48_000, nextCapAmount: 72_000 });
     expect(v.fillRatePerSecond).toBeCloseTo(10 / 1.5, 12);
     expect(getDepositView({ ...s, deposit: { ...s.deposit, filledSeconds: 7199 } }).full).toBe(false);
   });

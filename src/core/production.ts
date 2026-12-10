@@ -3,7 +3,7 @@
  * advanceProduction handles any dt in constant time per line.
  */
 import { CONTENT, type Content, type LineId } from "../content";
-import { payMultiplier, speedMultiplier } from "./modifiers";
+import { payMultiplier, speedMultiplier, tapPower } from "./modifiers";
 import type { GameEvent } from "./events";
 import { currentEra, findLineDef, type GameState, type LineState } from "./state";
 
@@ -50,43 +50,117 @@ export interface LineCompletion {
   earned: number;
 }
 
+/** Progress one tap adds to a running repair. */
+export function tapProgress(state: GameState, content: Content = CONTENT): number {
+  return content.taps.progressPerTap * tapPower(state, content);
+}
+
+/**
+ * Averaged play during one jump, for the simulator's fast mode (the game never uses it; see architecture.test.ts).
+ * Without it, advanceProduction behaves exactly as in the game.
+ */
+export interface SteadyPlay {
+  /** Speed-up taps, spread evenly over the jump, all on one line. A whole number. */
+  taps: { lineId: LineId; count: number } | null;
+  /** Manual lines the player keeps restarting: average idle seconds between a payout and the next start. */
+  restartSeconds: Record<LineId, number>;
+}
+
+/** Average length of a repair that steady taps speed up: each adds perTap progress, next to the repair's own speed. */
+export function tappedRepairSeconds(repairSeconds: number, tapsPerSecond: number, perTap: number): number {
+  return 1 / (1 / repairSeconds + tapsPerSecond * perTap);
+}
+
+/** The taps of a jump that count: none on a locked line, and at most taps.maxPerSecond per second on average. */
+function acceptedTaps(state: GameState, dtSeconds: number, play: SteadyPlay, content: Content): number {
+  if (!play.taps) return 0;
+  const { lineId, count } = play.taps;
+  if (!Number.isInteger(count) || count < 0) throw new RangeError(`taps.count must be an integer >= 0, got ${count}`);
+  if (!findLineDef(state, lineId, content) || (state.lines[lineId]?.level ?? 0) < 1) return 0;
+  const { maxPerSecond, windowSeconds } = content.taps;
+  return Math.min(count, Math.floor((dtSeconds / windowSeconds) * maxPerSecond + PROGRESS_EPSILON));
+}
+
+/**
+ * A manual line the player keeps restarting: repairs of repairSeconds with idleSeconds between them, for
+ * dtSeconds. A repair pays when it ends; the line can end idle. Taps during idle time add no progress.
+ */
+function runCycles(
+  line: LineState,
+  dtSeconds: number,
+  repairSeconds: number,
+  idleSeconds: number,
+): { line: LineState; count: number; busySeconds: number } {
+  const cycle = repairSeconds + idleSeconds;
+  // Time since the start of the current cycle. An idle line first waits its idle time, then starts a cycle.
+  const start = line.repairing ? line.progress * repairSeconds : -idleSeconds;
+  const end = start + dtSeconds;
+  if (end < 0) return { line, count: 0, busySeconds: 0 };
+  const { completions: cycles, progress: rest } = splitProgress(end / cycle);
+  const progress = (rest * cycle) / repairSeconds;
+  const done = progress >= 1 - PROGRESS_EPSILON;
+  const count = cycles + (done ? 1 : 0);
+  return {
+    line: { ...line, repairing: !done, progress: done ? 0 : progress, repairsCompleted: line.repairsCompleted + count },
+    count,
+    busySeconds: (count + (done ? 0 : progress)) * repairSeconds - Math.max(0, start),
+  };
+}
+
 /**
  * Runs the repairs for dtSeconds. Returns the new state, the money earned and the repairs finished
  * per line, without adding the money to coins (the caller decides where it goes: coins, or the deposit).
- * Game time is not advanced either.
+ * Game time is not advanced either. With `play` (simulator only) taps and restarts are averaged:
+ * automated lines get all taps of the jump as progress, restarted manual lines run cycles of repair + idle time.
  */
 export function advanceProduction(
   state: GameState,
   dtSeconds: number,
   content: Content = CONTENT,
-): { state: GameState; earned: number; completed: LineCompletion[] } {
+  play?: SteadyPlay,
+): { state: GameState; earned: number; completed: LineCompletion[]; taps: number; tapEarned: number } {
   checkDt(dtSeconds);
+  const taps = play ? acceptedTaps(state, dtSeconds, play, content) : 0;
+  const perTap = taps > 0 ? tapProgress(state, content) : 0;
   let earned = 0;
+  let tapEarned = 0;
   const completed: LineCompletion[] = [];
   const lines: Record<LineId, LineState> = { ...state.lines };
   for (const def of currentEra(state, content).lines) {
     const line = lines[def.id];
-    if (!line || line.level < 1 || !line.repairing) continue;
+    if (!line || line.level < 1) continue;
+    const idleSeconds = line.hasMechanic ? undefined : play?.restartSeconds[def.id];
+    if (!line.repairing && idleSeconds === undefined) continue;
     const { repairSeconds, payPerRepair } = lineStats(state, def.id, content);
-    const total = line.progress + dtSeconds / repairSeconds;
+    const lineTaps = play?.taps?.lineId === def.id ? taps : 0;
+    const total = line.progress + dtSeconds / repairSeconds + lineTaps * perTap;
+    let tapped = lineTaps * perTap;
     let count = 0;
-    if (line.hasMechanic) {
+    if (idleSeconds !== undefined) {
+      const tapsPerSecond = dtSeconds > 0 ? lineTaps / dtSeconds : 0;
+      const run = runCycles(line, dtSeconds, tappedRepairSeconds(repairSeconds, tapsPerSecond, perTap), idleSeconds);
+      count = run.count;
+      lines[def.id] = run.line;
+      tapped = tapsPerSecond * perTap * run.busySeconds;
+    } else if (line.hasMechanic) {
       const split = splitProgress(total);
       count = split.completions;
       lines[def.id] = { ...line, progress: split.progress, repairsCompleted: line.repairsCompleted + count };
     } else if (total >= 1 - PROGRESS_EPSILON) {
       count = 1;
+      tapped = Math.min(tapped, 1 - line.progress);
       lines[def.id] = { ...line, repairing: false, progress: 0, repairsCompleted: line.repairsCompleted + 1 };
     } else {
       lines[def.id] = { ...line, progress: total };
     }
+    tapEarned += tapped * payPerRepair;
     if (count > 0) {
       const lineEarned = count * payPerRepair;
       earned += lineEarned;
       completed.push({ lineId: def.id, count, earned: lineEarned });
     }
   }
-  return { state: { ...state, lines }, earned, completed };
+  return { state: { ...state, lines }, earned, completed, taps, tapEarned };
 }
 
 /** Advances the game by dtSeconds: production, coins and game time. The input is not changed. */
@@ -99,6 +173,25 @@ export function tickWithEvents(
   return {
     state: addEarnings(advanceGameTime(next, dtSeconds, content), earned),
     events: completed.map((c) => ({ type: "repairsCompleted", ...c, via: "tick" })),
+  };
+}
+
+/**
+ * tickWithEvents with averaged play (simulator only). The taps count in stats.totalTaps. `tapEarned` is the money
+ * worth of the progress the speed-up taps added.
+ */
+export function tickWithPlay(
+  state: GameState,
+  dtSeconds: number,
+  play: SteadyPlay,
+  content: Content = CONTENT,
+): { state: GameState; events: GameEvent[]; tapEarned: number } {
+  const { state: next, earned, completed, taps, tapEarned } = advanceProduction(state, dtSeconds, content, play);
+  const after = addEarnings(advanceGameTime(next, dtSeconds, content), earned);
+  return {
+    state: taps === 0 ? after : { ...after, stats: { ...after.stats, totalTaps: after.stats.totalTaps + taps } },
+    events: completed.map((c) => ({ type: "repairsCompleted", ...c, via: "tick" })),
+    tapEarned,
   };
 }
 

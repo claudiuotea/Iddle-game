@@ -256,13 +256,13 @@ export class GarageScene extends Phaser.Scene {
     this.returnModal.show({
       amount: d.amount,
       awaySeconds: report.awaySeconds + (prev?.awaySeconds ?? 0),
-      notStoredSeconds: Math.max(0, report.awaySeconds - report.creditedSeconds) + (prev?.notStoredSeconds ?? 0),
+      notStoredSeconds: report.notStoredSeconds + (prev?.notStoredSeconds ?? 0),
       filledSeconds: d.filledSeconds,
       capSeconds: d.capSeconds,
       full: d.full,
       nextCapHours: d.nextCapHours,
       nextCapCost: d.nextCapCost,
-      byMechanics: Object.values(this.state.lines).some((l) => l.hasMechanic),
+      byMechanics: d.earnsAway,
     });
   }
 

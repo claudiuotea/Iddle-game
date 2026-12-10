@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { tapLine } from "./actions";
 import { buyDepositCap, collectDeposit, depositCapSeconds } from "./deposit";
-import { acceptWallClock, clockNoteDue, noteWallClock, returnFromAway, returnScreenDue } from "./offline";
+import { acceptWallClock, clockNoteDue, creditAway, noteWallClock, returnFromAway, returnScreenDue } from "./offline";
+import { createRng } from "./rng";
 import { createInitialState, type GameState } from "./state";
 import { deepFreeze, ok, withLineFields } from "./testing";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const T = 1_700_000_000_000;
 const MIN = 60_000;
@@ -34,7 +37,7 @@ describe("returnFromAway", () => {
   it("first return on a new game only stamps the wall clock (AC 1)", () => {
     const s = deepFreeze(createInitialState(1));
     const { state, report } = returnFromAway(s, T);
-    expect(report).toEqual({ mode: "none", awaySeconds: 0, creditedSeconds: 0, earned: 0, clock: "first", rawDeltaSeconds: null });
+    expect(report).toEqual({ mode: "none", awaySeconds: 0, creditedSeconds: 0, notStoredSeconds: 0, earned: 0, clock: "first", rawDeltaSeconds: null });
     expect(state).toEqual({ ...s, wallClock: { lastSeenMs: T, firstSeenMs: T } });
     expect(depositCapSeconds(s)).toBe(7200);
   });
@@ -46,7 +49,7 @@ describe("returnFromAway", () => {
     expect(state.coins).toBe(s.coins);
     expect(state.stats).toEqual(s.stats);
     expect(state.elapsedSeconds).toBe(s.elapsedSeconds + 7200);
-    expect(report).toEqual({ mode: "deposit", awaySeconds: 7200, creditedSeconds: 7200, earned: 48_000, clock: "ok", rawDeltaSeconds: 7200 });
+    expect(report).toEqual({ mode: "deposit", awaySeconds: 7200, creditedSeconds: 7200, notStoredSeconds: 0, earned: 48_000, clock: "ok", rawDeltaSeconds: 7200 });
     expect(state.wallClock).toEqual({ lastSeenMs: T + 2 * HOUR, firstSeenMs: T });
   });
 
@@ -55,7 +58,7 @@ describe("returnFromAway", () => {
     const { state, report } = returnFromAway(s, T + 3 * HOUR);
     expect(state.deposit.amount).toBe(48_000);
     expect(state.elapsedSeconds).toBe(10_800);
-    expect(report).toMatchObject({ awaySeconds: 10_800, creditedSeconds: 7200 });
+    expect(report).toMatchObject({ awaySeconds: 10_800, creditedSeconds: 7200, notStoredSeconds: 3600 });
   });
 
   it("the cap counts fill time since the last collect, across absences (AC 4)", () => {
@@ -110,7 +113,7 @@ describe("returnFromAway", () => {
     expect(state.stats.coinsEarnedThisRun).toBe(200);
     expect(state.deposit).toEqual(s.deposit);
     expect(state.elapsedSeconds).toBe(30);
-    expect(report).toMatchObject({ mode: "short", awaySeconds: 30, creditedSeconds: 0, earned: 200 });
+    expect(report).toMatchObject({ mode: "short", awaySeconds: 30, creditedSeconds: 0, notStoredSeconds: 0, earned: 200 });
     expect(events).toContainEqual({ type: "repairsCompleted", lineId: "bicycle", count: 20, earned: 200, via: "away" });
     // Exactly the minimum goes to the deposit.
     expect(returnFromAway(s, T + MIN).report.mode).toBe("deposit");
@@ -170,6 +173,58 @@ describe("returnFromAway", () => {
     const s = b5();
     expect(returnFromAway(s, T + 20_000, content).report.mode).toBe("deposit");
     expect(returnFromAway(s, T + 200_000, content).report).toMatchObject({ clock: "forwardCapped", awaySeconds: 100 });
+  });
+});
+
+describe("creditAway", () => {
+  /** Everything a credit changes, with amounts compared relatively. */
+  function expectSame(a: GameState, b: GameState): void {
+    expect(Math.abs(a.deposit.amount - b.deposit.amount)).toBeLessThanOrEqual(1e-9 * Math.max(1, b.deposit.amount));
+    expect(a.deposit.filledSeconds).toBeCloseTo(b.deposit.filledSeconds, 6);
+    expect(a.elapsedSeconds).toBeCloseTo(b.elapsedSeconds, 6);
+    expect(a.coins).toBe(b.coins);
+    for (const id of Object.keys(b.lines)) {
+      expect(a.lines[id]!.repairsCompleted).toBe(b.lines[id]!.repairsCompleted);
+      expect(a.lines[id]!.repairing).toBe(b.lines[id]!.repairing);
+      expect(a.lines[id]!.progress).toBeCloseTo(b.lines[id]!.progress, 6);
+    }
+  }
+
+  const states: Record<string, GameState> = {
+    "one mechanic": b5(),
+    "no mechanic": createInitialState(1),
+    "a manual repair running": withLineFields(createInitialState(1), "bicycle", { repairing: true, progress: 0.25 }),
+    "a mechanic and a slower manual repair": withLineFields(b5(), "motorbike", { level: 3, repairing: true, progress: 0.1 }),
+    "a partly filled deposit": { ...b5(), deposit: { amount: 777, filledSeconds: 5000, capLevel: 1 } },
+  };
+
+  for (const [name, s] of Object.entries(states)) {
+    it(`crediting a then b equals a + b, also across the cap: ${name} (M3 AC 8)`, () => {
+      const rng = createRng(8);
+      const pairs = Array.from({ length: 300 }, () => [10 ** (rng.next() * 5.5 - 1), 10 ** (rng.next() * 5.5 - 1)] as const);
+      for (const [a, b] of [...pairs, [0, 3600], [3600, 0], [0.5, 9000], [7200, 7200]] as const) {
+        const first = creditAway(deepFreeze(s), a);
+        const second = creditAway(first.state, b);
+        const whole = creditAway(s, a + b);
+        expectSame(second.state, whole.state);
+        // Credited time without earnings is never kept, so it can't add up.
+        if (whole.earned > 0) expect(first.creditedSeconds + second.creditedSeconds).toBeCloseTo(whole.creditedSeconds, 6);
+      }
+    });
+  }
+
+  it("an emptied deposit at the cap fills again from the next credit (M2 rule)", () => {
+    const emptied: GameState = { ...b5(), deposit: { amount: 0, filledSeconds: 7200, capLevel: 0 } };
+    const next = creditAway(emptied, 3600).state;
+    expect(next.deposit).toMatchObject({ amount: 0, filledSeconds: 0 });
+    expect(creditAway(next, 3600).earned).toBe(24_000);
+  });
+
+  it("is what returnFromAway does with the accepted time", () => {
+    const back = returnFromAway(b5(), T + 3 * HOUR);
+    const credit = creditAway(b5(), 10_800);
+    expect(back.state).toEqual({ ...credit.state, wallClock: back.state.wallClock });
+    expect(back.report).toMatchObject({ creditedSeconds: credit.creditedSeconds, earned: credit.earned });
   });
 });
 

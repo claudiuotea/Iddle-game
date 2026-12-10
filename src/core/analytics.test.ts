@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NoopAnalytics, RecordingAnalytics, toAnalytics } from "./analytics";
 import { buyLevels, hireMechanic, tapLine, unlockLine, type ActionResult } from "./actions";
 import { buyDepositCap, collectDeposit } from "./deposit";
@@ -6,6 +6,8 @@ import type { GameEvent } from "./events";
 import { noteWallClock, returnFromAway } from "./offline";
 import { tickWithEvents } from "./production";
 import { createInitialState, type GameState } from "./state";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const T = 1_700_000_000_000;
 const HOUR = 3_600_000;

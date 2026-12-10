@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { activeModifiers, milestonesReached, payMultiplier, speedMultiplier, tapPower } from "./modifiers";
 import { createInitialState, type GameState } from "./state";
 import { withLineFields } from "./testing";
+
+vi.mock("../content", () => import("../content/fixture"));
 
 const own = (s: GameState, ...ids: string[]): GameState => ({ ...s, shopOwned: [...s.shopOwned, ...ids] });
 
