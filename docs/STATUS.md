@@ -51,6 +51,18 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
   clock; it runs the same `src/core/` rules; it checks whether progress is possible in the time played; and what happens to progress made
   offline before that, because local saves can be edited. Until then, keep all rules in `src/core/` (no screen or browser code).
 
+## Raids and introducing features (2026-12-10)
+- **User decision: features arrive step by step,** one at a time, so players learn by doing and always have something new. Raids are not in
+  the Garage; they unlock in the Workshop (era 2). The M4 and M5 plans include the full unlock order.
+- **User decision: loot is based on the raider's own income,** never on how rich the target is. Not on coins held (that would reward hoarding).
+- **Why it needs retuning in M5:** GDD §8.2 pays about 16 minutes of income for a Safe raid, close to a whole 20-minute Garage, and 10 energy
+  would give over 2 hours. Proposal to test in the simulator: different minutes per era, a highest payout per raid as a share of the era
+  goal, and temporary boosts don't count toward loot. The numbers go to the user with the M5 plan.
+
+## Legal research (2026-12-10)
+`docs/legal/legal-research.md`: summary, design options, publishing from Romania, rollout by country, checklist. Research, not legal advice. Its
+recommendations are **not decided yet**; each is brought to the user before the milestone it affects. Before M5: is energy ever sold?
+
 ## Next milestones
 | # | Milestone |
 |---|---|
