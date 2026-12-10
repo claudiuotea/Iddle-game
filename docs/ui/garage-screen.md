@@ -1,6 +1,8 @@
 # Garage screen (main screen) — layout and states
 
-Status: v0.1, design for **M1** (Garage era only), with space reserved for M2–M7.
+Status: v0.2, design for **M1** (Garage era only), with space reserved for M2–M7.
+v0.2 (2026-12-10, after the M1 build review): buy-amount toggle placed (§6.1), goal strip narrowed and
+without the "have" amount (§6), spend feedback moved to the pressed button (§9 #5), deferred items listed (§12).
 Read with `docs/ui/style-guide.md` (colors, fonts, sizes, number formatting) and `docs/GDD.md` §4, §4.1, §4.3, §10.
 All coordinates are game units (gu) on the 720×1280 canvas, origin top-left.
 
@@ -21,7 +23,8 @@ Everything else is secondary.
 |---|---|---|---|---|
 | Top safe margin | 0–24 | 24 | yes | Empty (backdrop) |
 | HUD | 24–168 | 144 | yes (center only) | Coins, income/s. Left: settings, deposit (M2). Right: energy (M5), shields (M6) |
-| Goal strip | 176–256 | 80 | yes | Next goal + progress. Becomes the era goal / prestige button in M4 |
+| Goal strip | 176–256 | 80 | yes | x 16–568: next goal + progress. Becomes the era goal / prestige button in M4 |
+| Buy toggle | 176–256 | 80 | yes | x 584–704: ×1 / ×10 / MAX for level-ups (§6.1). Permanent place |
 | Turbo meter | 264–296 | 32 | **no (M7)** | Reserved. In M1 the backdrop shows through |
 | Line cards | 304–1144 | 840 | yes | 3 cards × 272 + 2 gaps × 12. Scroll container (needed for 4–5 lines in later eras) |
 | Toast area | 1080–1128 | 48 | yes | Floats over the bottom of the card list, short-lived |
@@ -44,8 +47,8 @@ x 0      160              360              560        720
   | {vault $3.2K }      (o) $12.3K              {◆ ◆ ◇}     |
   | {Collect   M2}       +$45.6/s               {M6 shields}| y 168
   +----------------------------------------------------------+
-  | (!)  Next: Unlock Motorbike             $1.2K / $1.5K   | y 176  GOAL STRIP
-  |      [###################--------]            ~32 s     | y 256
+  | (!)  Next: Unlock Motorbike   $1.5K |  |  BUY   |       | y 176  GOAL STRIP + BUY TOGGLE
+  |      [###############------]  ~32 s |  |   ×1   |       | y 256
   +----------------------------------------------------------+
   | {M7  TURBO  [/////////////-----------------]  32/50  }  | y 264-296
   +----------------------------------------------------------+
@@ -142,7 +145,7 @@ compute it from game rules. **Request to architect:** a core selector such as `i
 | State | When | Art stage | Text column | Repair bar | Level-up | Secondary slot |
 |---|---|---|---|---|---|---|
 | **Locked, next** | First locked line | Dark silhouette (`outline` @ 70%) + padlock | Name + "Earns $500 per repair" teaser | Hidden | Replaced by one wide **Unlock** button (664×80): "Unlock Motorbike (o) $1.5K", `goal` orange when affordable, `disabled` + coins/price fill when not | Hidden (Unlock button spans the row) |
-| **Locked, later** | Locked and not the next | Silhouette, "?" instead of padlock | Name only, "Unlock Motorbike first" | Hidden | Hidden | Hidden. Whole card `card.dim`, 60% opacity |
+| **Locked, later** | Locked and not the next | Silhouette, "?" instead of padlock | Name + "Unlock <previous line> first" (e.g. "Unlock Scooter first"), text at full opacity in `text.dark` | Hidden | Hidden | Hidden. Card body and art `card.dim` at 60% opacity; the text is **not** faded (it must stay readable) |
 | **Manual, idle** | Unlocked, no mechanic, no repair running | Full color, gentle idle bob; **"TAP!" hand hint** (see §5.3) | Normal | Empty track, centered label "Tap to repair" | Normal buy button | Mechanic slot (§5.5) |
 | **Manual, repairing** | Repair running | Vehicle shakes lightly (working), wrench sparks | Normal | Filling, label = time left (`2.6 s`) | Normal | Mechanic slot |
 | **Automated** | Mechanic hired | Mechanic character on stage, working loop | Normal | Loops continuously; label = time per repair (`4.0 s`) or `$/s` in fast mode | Normal | "AUTO" chip (`auto` blue, mechanic icon), not a button |
@@ -177,18 +180,26 @@ bar that fills several times per second just flickers. In fast mode:
 | Hired | "AUTO" chip with mechanic icon, `auto` blue outline on cream | Nothing (tap shows toast "Works even while you're away" from M2) |
 | Damaged (M6) | Replaced by the Repair button | Repair |
 
-## 6. Goal strip (y 176–256, x 16–704)
+## 6. Goal strip (y 176–256, x 16–568)
 
 ```
-+--------------------------------------------------------------------+
-| (!)  Next: Unlock Motorbike                     $1.2K / $1.5K       |
-| icon [######################-------------]               ~32 s     |
-+--------------------------------------------------------------------+
++-----------------------------------------------------+  +----------+
+| (!)  Next: Unlock Motorbike                 (o) $1.5K|  |   BUY    |
+| icon [###################---------------]     ~32 s |  |    ×1    |
++-----------------------------------------------------+  +----------+
+ x 16                                             568    584     704
 ```
 
-- Box: `bg.slate` with `goal` orange 4 gu outline, radius 20. Goal icon 56×56 at left (target symbol).
-- Line 1: "Next: <goal>" (`font.body`, white) left; "have / price" right (`font.small`).
-- Line 2: progress bar (coins / price, 20 tall), ETA right ("~32 s", from income per second; "—" when income is 0).
+- Box: x 16–568 (552×80), `bg.slate` with `goal` orange 4 gu outline, radius 20. Goal icon 56×56 at left
+  (target symbol).
+- Line 1: "Next: <goal>" (`font.body`, white) from x 88, max width 360 (scale down to fit); price right-aligned
+  at x 552 (`font.small`, rounds up). **No "have" amount**: coins are right above in the HUD, and two different
+  roundings of the same number (rolling HUD vs. exact) looked like a bug.
+- Line 2: progress bar x 88–456 (coins / price, 20 tall), ETA right-aligned at x 552 ("~32 s", from income per
+  second). When income is 0, **no ETA** (the old "—" read as a stray mark).
+- Labels: unlock goal "Next: Unlock Motorbike" / affordable "Unlock Motorbike!"; Shop goal "Next: Buy Tap Gloves"
+  / affordable "Buy Tap Gloves!" (always with the verb, a bare item name is not a call to action).
+- Affordable + Shop goal: a small "›" chevron at the right end (x 528–552) shows the strip opens something.
 - **Goal choice (M1, proposal):** the next locked line. When all three lines are unlocked: the cheapest Shop item
   not yet owned ("Next: Garage Lights"). When the Shop is complete: "Next: max out your lines" without a bar.
   From M4: the era goal "Move to the Workshop" once all lines are unlocked (order to be decided with the architect).
@@ -199,7 +210,24 @@ bar that fills several times per second just flickers. In fast mode:
 - **Tap:** scrolls to and flashes the target (card or Shop item; opens the Shop if the goal is a Shop item).
   It does not buy directly in M1 (one place to buy each thing). Exception from M4: the era goal has no other
   button, so the strip is that button (confirmation modal follows).
-- Hit area: whole strip, 688×80.
+- Hit area: whole strip, 552×80 (8 gu dead space to the buy toggle's hit area).
+
+### 6.1 Buy-amount toggle (y 176–256, x 584–704) — permanent place
+
+Decision (M1 review): the toggle sits to the right of the goal strip, directly above the card list, for all
+eras. Nav slot 5 stays reserved for the Log (M6). Reasons: it controls every level-up button in the list below,
+so it reads as a list control; the HUD corners are taken (energy, shields, deposit, settings); the nav has no
+free slot; it is a set-and-forget control, so the top of the screen is acceptable for reach.
+
+- Box 120×80, radius 20, 4 gu `outline`; hit area + 8 gu (not toward the goal strip: max 8 there).
+- Line 1 "BUY" (`font.tiny`, letter-spaced), line 2 the amount (`font.button`): "×1", "×10", "MAX".
+- ×1 (default): `bg.slate` fill, white text with stroke. ×10 / MAX: `card` cream fill, `text.dark`, so a
+  non-default mode is visible at a glance.
+- Tap: cycles ×1 → ×10 → MAX → ×1. Press (`t.press`), new label pops (`t.pop`); every Level-up button's
+  title/price updates in the same frame. Sound hook `sfx.toggle` (silent until M10).
+- The level-up button shows the count it will buy: "Level up ×10"; MAX shows the affordable count
+  ("Level up ×7"); MAX with nothing affordable shows the ×1 price, disabled.
+- The choice is a UI preference: saved with the game is fine, but it never changes rules.
 
 ## 7. Bottom nav (y 1152–1280)
 
@@ -296,7 +324,7 @@ Every action gets a visual **and** a sound hook (see style guide §9). Timings f
 | 2 | Tap vehicle during a repair (manual or automated) | Same squash; bar **jumps** forward with a white flash on the leading edge; small wrench icon at the finger | `sfx.tap`, pitch +1 semitone per fast tap (max +6), resets after 0.5 s | Taps over the 10/s limit: squash only, no spark, no jump (don't show progress that didn't happen) |
 | 3 | Repair finished | Coin pop "+$40" (`font.pop`, `coin` color, stroke) rises 64 gu from the stage and fades (`t.float`); 1–3 coin sprites fly to the HUD coin icon (manual lines only) | `sfx.repairDone` + `sfx.coin` | Automated lines: pop only, no flying coins; fast mode: combined pops every 0.5 s |
 | 4 | Coins go up | Counter rolls up to the new value (`t.count`), never above the real value; HUD coin icon bounces (scale 1.15, 120 ms), at most 4×/s | — | Big jumps (> 25% of balance) also pulse the number 1.08 |
-| 5 | Coins go down (purchase) | Counter rolls down quickly (150 ms); a "−$1.2K" ghost text drops 24 gu under the coins and fades | — | Use `text.lightMuted`, not red |
+| 5 | Coins go down (purchase) | Counter rolls down quickly (150 ms); a "−$1.2K" ghost text rises 32 gu from the **pressed button** (above its price) and fades (`t.float`) | — | `text.muted` on cream, `text.lightMuted` on slate, never red. Not under the HUD coins: there it covered the income/s line |
 | 6 | Income/s changes | Label flashes `income` green brighter, a "▲" appears for 1 s | — | Only on increases |
 | 7 | Level up (affordable) | Button press (`t.press`); Lv chip pops (`t.pop`) with new number; "+1 Lv" float from the chip; pay line flashes green with the new value | `sfx.buy` | Hold-to-repeat: same, lighter (no float text after the 3rd repeat, just chip ticks) |
 | 8 | Level up / any buy, too expensive | Button shakes ±6 gu horizontally ×3 (200 ms); price text flashes `text.dark` → `goal` orange | `sfx.nope` | No toast (the price is visible already) |
@@ -338,3 +366,12 @@ automated), level, pay per repair, repair time, repair progress (0–1), next le
 level and the previous one, mechanic availability / price / hired. Globally: coins, income per second, shop items
 with price / owned / available, the current goal (or enough to pick it). A preview of "pay after this level up"
 is the one most likely to be forgotten.
+
+## 12. Built in a simpler form in M1, finish later
+
+| Item | Status after M1 | When |
+|---|---|---|
+| Card list scroll container | 3 cards fit exactly, no scroll | M4 (first era with a 4th line). The list must then be masked between y 304 and 1144 |
+| Shop list mask | Opaque header/footer drawn over the list; taps under the header don't reach rows (checked) | Replace with a real mask when the sheet gets transparent parts or art (M10) |
+| Render scale on resize / rotation | Chosen once at start; growing the window afterwards is blurry | M10 at the latest (Capacitor portrait lock); earlier if cheap: on resize, if the needed scale grows, save and restart the scene with the new scale |
+| Unlock effect | White flash, card bounce, confetti; no padlock break, no silhouette-to-color tween | M10 with real art |

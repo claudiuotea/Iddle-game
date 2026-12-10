@@ -206,6 +206,15 @@ Suffixes: `K` 10³, `M` 10⁶, `B` 10⁹, `T` 10¹², `Qa` 10¹⁵, `Qi` 10¹⁸
 
 Repair times shorter than **0.25 s** are not shown as a time at all: the bar switches to "fast mode"
 (see garage-screen.md §5.4) and shows `$/s` instead.
+In the card's stats line such a line shows "super fast" instead of a time (`$208 / repair · super fast`).
+
+### 7.4 Prices below $1,000 (M1 note)
+
+Prices round **up** to whole dollars ($5.40 shows `$6`). The player is never shown a price lower than what
+is charged, but for a moment the HUD can show `$5` next to a green `$6` button (coins 5.50, price 5.40).
+Accepted for M1. Real fix (rule change, architect / balance-designer): core charges "display-exact" prices,
+rounded up to whole dollars below $1,000 and to 3 significant digits above. Then the shown price is the
+charged price and the rounding rules above can never contradict each other.
 
 ## 8. Motion
 
@@ -240,3 +249,4 @@ only has to add files. M1 may ship silent or with simple synthesized blips.
 | `sfx.hire` | Mechanic hired |
 | `sfx.unlock` | Line unlocked |
 | `sfx.sheetOpen` / `sfx.sheetClose` | Shop open / close |
+| `sfx.toggle` | Buy-amount toggle (×1 / ×10 / MAX) |
