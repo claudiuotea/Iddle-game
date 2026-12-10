@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 128" width="216" height="128">
+  <title>Scooter</title>
+  <defs>
+    <clipPath id="scooter-clip-tail"><path d="M24 82Q20 62 40 57L88 55Q104 60 106 86L103 103H80Q78 78 58 78 38 78 35 96 26 94 24 82Z"/></clipPath>
+    <clipPath id="scooter-clip-shield"><path d="M96 89H118Q126 89 128 80L137 43Q139 36 146 37 154 38 153 46L145 86Q142 103 128 103H96Z"/></clipPath>
+  </defs>
+  <g id="scooter" fill="none" stroke-linecap="round" stroke-linejoin="round">
+
+    <g id="wheel-back" transform="translate(58 96)">
+      <g id="wheel-back-spin">
+        <circle r="18" fill="#6A6280" stroke="#2A1E2E" stroke-width="4"/>
+        <circle r="10" fill="#D9DCE8" stroke="#2A1E2E" stroke-width="3.5"/>
+        <path stroke="#8F8AA3" stroke-width="3" d="M0-7V7M-6-3.5 6 3.5M6-3.5-6 3.5"/>
+      </g>
+      <path id="wheel-back-light" stroke="#A39BB8" stroke-width="2.6" d="M-13.8 2A14 14 0 0 1-8-11.5"/>
+    </g>
+
+    <g id="wheel-front" transform="translate(164 96)">
+      <g id="wheel-front-spin">
+        <circle r="18" fill="#6A6280" stroke="#2A1E2E" stroke-width="4"/>
+        <circle r="10" fill="#D9DCE8" stroke="#2A1E2E" stroke-width="3.5"/>
+        <path stroke="#8F8AA3" stroke-width="3" d="M0-7V7M-6-3.5 6 3.5M6-3.5-6 3.5"/>
+      </g>
+      <path id="wheel-front-light" stroke="#A39BB8" stroke-width="2.6" d="M-13.8 2A14 14 0 0 1-8-11.5"/>
+    </g>
+
+    <g id="body">
+      <g id="fork">
+        <path stroke="#2A1E2E" stroke-width="12" d="M148 66 164 96"/>
+        <path stroke="#D9DCE8" stroke-width="4.5" d="M148 66 164 96"/>
+        <path id="fender" fill="#2FB5A0" stroke="#2A1E2E" stroke-width="4" d="M141 90Q143 70 164 70 184 71 188 90 180 84 164 84 150 84 141 90Z"/>
+        <path stroke="#8FE6D3" stroke-width="2.6" d="M150 79Q155 75 163 74.5"/>
+      </g>
+
+      <g id="exhaust">
+        <path fill="#A9A6B8" stroke="#2A1E2E" stroke-width="4" d="M14 92Q12 92 12 95V101Q12 104 15 104L44 105Q50 105 50 100 50 96 44 95Z"/>
+      </g>
+
+      <g id="shield">
+        <path fill="#2FB5A0" d="M96 89H118Q126 89 128 80L137 43Q139 36 146 37 154 38 153 46L145 86Q142 103 128 103H96Z"/>
+        <g clip-path="url(#scooter-clip-shield)">
+          <path fill="#1F8478" d="M94 97H126Q136 97 139 84L149 36H160V106H94Z"/>
+        </g>
+        <path stroke="#8FE6D3" stroke-width="3" d="M141 46 134 76"/>
+        <path stroke="#2A1E2E" stroke-width="4" d="M96 89H118Q126 89 128 80L137 43Q139 36 146 37 154 38 153 46L145 86Q142 103 128 103H96Z"/>
+      </g>
+
+      <g id="tail">
+        <path fill="#2FB5A0" d="M24 82Q20 62 40 57L88 55Q104 60 106 86L103 103H80Q78 78 58 78 38 78 35 96 26 94 24 82Z"/>
+        <g clip-path="url(#scooter-clip-tail)">
+          <path fill="#1F8478" d="M20 92Q34 70 58 71 84 72 93 86L110 80V106H20Z"/>
+        </g>
+        <path stroke="#8FE6D3" stroke-width="3" d="M33 69Q36 63.5 44 62.5L58 62"/>
+        <path stroke="#2A1E2E" stroke-width="4" d="M24 82Q20 62 40 57L88 55Q104 60 106 86L103 103H80Q78 78 58 78 38 78 35 96 26 94 24 82Z"/>
+      </g>
+
+      <g id="seat">
+        <path fill="#8A5A3C" stroke="#2A1E2E" stroke-width="4" d="M34 50Q34 43 42 43 54 43 62 46 76 46 90 45 98 46 97 53 96 58 88 58H42Q34 58 34 50Z"/>
+        <path stroke="#C08A5E" stroke-width="2.6" d="M41 48.5Q52 48 60 50.5"/>
+      </g>
+
+      <g id="handlebar" transform="translate(0 2)">
+        <path fill="#2FB5A0" stroke="#2A1E2E" stroke-width="4" d="M132 22Q133 16 142 16H152Q160 17 160 26 160 36 150 36H142Q133 34 132 22Z"/>
+        <path fill="#FFE9A3" stroke="#2A1E2E" stroke-width="4" d="M153 17Q163 18 163 26 163 35 153 35.5 149 26 153 17Z"/>
+        <path stroke="#2A1E2E" stroke-width="12" d="M134 25 121 27"/>
+        <path stroke="#8A5A3C" stroke-width="5" d="M133 25 121 27"/>
+      </g>
+      <g id="mirror">
+        <path stroke="#2A1E2E" stroke-width="4" d="M140 17 134 8"/>
+        <circle cx="132" cy="8" r="5" fill="#D9DCE8" stroke="#2A1E2E" stroke-width="3.5"/>
+      </g>
+      <path id="taillight" fill="#FFB13D" stroke="#2A1E2E" stroke-width="3.5" d="M26 66Q18 66 18 72 18 77 23 77Z"/>
+
+      <g id="wear">
+        <path stroke="#9A4A22" stroke-width="3.4" d="M112 95H116M122 95H122.1M30 78 31 82"/>
+        <g transform="rotate(-22 86 72)">
+          <rect x="76" y="67" width="20" height="9.5" rx="4" fill="#F6EBD2" stroke="#2A1E2E" stroke-width="2.5"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

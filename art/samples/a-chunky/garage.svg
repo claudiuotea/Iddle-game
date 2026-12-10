@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  <title>Garage background</title>
+  <g id="garage" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g id="wall">
+      <rect width="720" height="1280" fill="#30355F"/>
+      <path fill="#2A2E55" d="M0 780H720V1000H0Z"/>
+      <path stroke="#262A4E" stroke-width="5" d="M0 780H720"/>
+      <path stroke="#292D54" stroke-width="5" d="M40 190H110M76 220H150M590 150H660M620 180H700M30 690H100M62 720H130M600 700H680M300 300H370M330 330H400"/>
+    </g>
+
+    <g id="roof">
+      <path fill="#3D4272" stroke="#1B1D3A" stroke-width="6" d="M-10-10H730V26H-10Z"/>
+      <path fill="#373C69" stroke="#1B1D3A" stroke-width="6" d="M-10 26H60L-10 112ZM730 26H660L730 112Z"/>
+      <path stroke="#50568A" stroke-width="5" d="M8 8H300"/>
+    </g>
+
+    <g id="light">
+      <path fill="#FFC86B" fill-opacity=".07" d="M96 116H204L330 780H-30Z"/>
+      <path fill="#FFC86B" fill-opacity=".07" d="M516 116H624L750 780H390Z"/>
+    </g>
+    <g id="lamps" stroke="#1B1D3A" stroke-width="6">
+      <path d="M150 28V72M570 28V72"/>
+      <circle cx="150" cy="114" r="14" fill="#E0A95A"/><circle cx="570" cy="114" r="14" fill="#E0A95A"/>
+      <path fill="#8C4A4C" d="M92 114Q98 74 150 70 202 74 208 114ZM512 114Q518 74 570 70 622 74 628 114Z"/>
+      <path stroke="#B56A62" stroke-width="5" d="M110 100Q118 86 138 83M530 100Q538 86 558 83"/>
+    </g>
+
+    <g id="pegboard" stroke="#1B1D3A" stroke-width="6">
+      <rect x="36" y="330" width="330" height="290" rx="14" fill="#4A4063"/>
+      <path stroke="#3C3454" stroke-width="7" d="M66 360H66.1M126 360H126.1M186 360H186.1M246 360H246.1M306 360H306.1M66 590H66.1M126 590H126.1M186 590H186.1M246 590H246.1M306 590H306.1"/>
+      <path id="wrench" fill="#7C80A8" d="M78 400Q70 378 88 366V386L100 392 112 386V366Q130 378 122 400L114 410V540Q114 554 100 554 86 554 86 540V410Z"/>
+      <path id="hammer" fill="#7C80A8" d="M150 378H208Q224 380 228 398H206V408H150Z"/>
+      <path fill="#7A5348" d="M172 408H194L198 552H168Z"/>
+      <path id="screwdriver" fill="#8C4A4C" d="M252 372H280V440L272 450H260L252 440Z"/>
+      <path fill="#7C80A8" d="M262 450H270V548H262Z"/>
+      <path id="tape" fill="#5D7C8C" fill-rule="evenodd" d="M322 392A26 26 0 1 1 321.9 392ZM322 408A10 10 0 1 0 322.1 408Z"/>
+      <path id="hex-key" stroke-width="18" d="M312 486V540H334"/>
+      <path stroke="#7C80A8" stroke-width="7" d="M312 486V540H334"/>
+    </g>
+
+    <g id="window" stroke="#1B1D3A" stroke-width="6">
+      <rect x="430" y="330" width="240" height="210" rx="14" fill="#5A4E66"/>
+      <rect x="450" y="350" width="200" height="170" rx="6" fill="#20244A"/>
+      <circle cx="604" cy="396" r="22" fill="#C9C4D8" stroke="none"/>
+      <path fill="#181B3A" stroke="none" d="M453 517V470L500 436 546 470V484H590V460H630V484H647V517Z"/>
+      <path stroke="#8A8FC0" stroke-width="5" d="M482 384H482.1M530 372H530.1M560 420H560.1"/>
+      <path d="M550 350V520M450 436H650"/>
+    </g>
+    <g id="shelf" stroke="#1B1D3A" stroke-width="6">
+      <rect x="450" y="620" width="54" height="66" rx="8" fill="#3E6474"/><rect x="516" y="640" width="46" height="46" rx="8" fill="#8C4A4C"/><rect x="576" y="612" width="76" height="74" rx="6" fill="#7A5348"/>
+      <path d="M450 642H504M576 640H652"/>
+      <rect x="424" y="686" width="252" height="18" rx="6" fill="#5F4A56"/>
+    </g>
+
+    <g id="floor">
+      <rect x="-10" y="1000" width="740" height="290" fill="#3B3F6B" stroke="#1B1D3A" stroke-width="6"/>
+      <path stroke="#333760" stroke-width="5" d="M0 1090H720M180 1003 110 1280M540 1003 610 1280"/>
+      <path fill="#2E3158" d="M300 1150Q310 1126 370 1130 440 1120 450 1150 470 1180 400 1186 300 1190 300 1150Z"/>
+    </g>
+    <g id="bench" stroke="#1B1D3A" stroke-width="6">
+      <path fill="#4A3C4E" d="M56 850H86V1030H56ZM374 850H404V1030H374Z"/>
+      <rect x="110" y="852" width="150" height="120" rx="8" fill="#8C4A4C"/>
+      <path d="M110 892H260M110 932H260M170 872H200M170 912H200M170 952H200"/>
+      <rect x="36" y="820" width="388" height="34" rx="8" fill="#7A5348"/>
+      <path stroke="#9A6E5C" stroke-width="5" d="M54 831H240"/>
+      <path id="vise" fill="#5D7C8C" d="M296 820V804H310V790H286V758H312V774H338V758H364V790H346V804H360V820Z"/>
+      <path d="M364 774H392M392 762V786"/>
+    </g>
+    <g id="tyres" stroke="#1B1D3A" stroke-width="6">
+      <rect x="502" y="976" width="170" height="52" rx="26" fill="#4A4668"/><rect x="510" y="924" width="170" height="52" rx="26" fill="#545074"/><rect x="498" y="872" width="170" height="52" rx="26" fill="#4A4668"/>
+      <path stroke="#6E6A92" stroke-width="5" d="M524 890H570M536 942H582M528 994H574"/>
+    </g>
+  </g>
+</svg>

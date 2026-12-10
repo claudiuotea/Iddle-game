@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 128" width="216" height="128">
+  <title>Motorbike</title>
+  <defs>
+    <linearGradient id="c-moto-tyre" gradientUnits="userSpaceOnUse" x1="-20" y1="-26" x2="16" y2="28"><stop offset="0" stop-color="#8A83A8"/><stop offset=".45" stop-color="#5A5377"/><stop offset="1" stop-color="#352F4C"/></linearGradient>
+    <radialGradient id="c-moto-rim" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#A4A9CA"/></radialGradient>
+    <radialGradient id="c-moto-paint" cx=".34" cy=".2" r=".9"><stop offset="0" stop-color="#FFE27A"/><stop offset=".42" stop-color="#FFB92E"/><stop offset="1" stop-color="#D4740F"/></radialGradient>
+    <linearGradient id="c-moto-fender" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#FFD75E"/><stop offset=".5" stop-color="#FFB327"/><stop offset="1" stop-color="#CF700E"/></linearGradient>
+    <radialGradient id="c-moto-seat" cx=".3" cy=".15" r=".95"><stop offset="0" stop-color="#C98A5E"/><stop offset=".5" stop-color="#95593A"/><stop offset="1" stop-color="#5E3322"/></radialGradient>
+    <linearGradient id="c-moto-steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".4" stop-color="#CDD1E6"/><stop offset="1" stop-color="#7B80A4"/></linearGradient>
+    <radialGradient id="c-moto-engine" cx=".35" cy=".2" r=".9"><stop offset="0" stop-color="#C9CDE3"/><stop offset=".5" stop-color="#9094B5"/><stop offset="1" stop-color="#575A7E"/></radialGradient>
+    <radialGradient id="c-moto-lamp" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".5" stop-color="#FFF0AE"/><stop offset="1" stop-color="#F2B93F"/></radialGradient>
+    <radialGradient id="c-moto-red" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFB0A0"/><stop offset=".5" stop-color="#F4604C"/><stop offset="1" stop-color="#A92A2A"/></radialGradient>
+    <radialGradient id="c-moto-shadow"><stop offset="0" stop-color="#3A2440" stop-opacity=".42"/><stop offset="1" stop-color="#3A2440" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g id="motorbike" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse id="shadow" cx="108" cy="116" rx="102" ry="7" fill="url(#c-moto-shadow)"/>
+
+    <g id="wheel-back" transform="translate(46 86)">
+      <circle r="29" fill="url(#c-moto-tyre)" stroke="#2C2742" stroke-width="1.5"/>
+      <circle r="16" fill="url(#c-moto-rim)" stroke="#2C2742" stroke-width="1.5"/>
+      <g id="wheel-back-spin" fill="#5F638A">
+        <circle cy="-9.5" r="3.3"/><circle cx="9" cy="-2.9" r="3.3"/><circle cx="5.6" cy="7.7" r="3.3"/><circle cx="-5.6" cy="7.7" r="3.3"/><circle cx="-9" cy="-2.9" r="3.3"/>
+      </g>
+      <path stroke="#FFFFFF" stroke-opacity=".5" stroke-width="4" d="M-22.5-6A23.5 23.5 0 0 1-9-21.8"/>
+      <path stroke="#B9A6E8" stroke-opacity=".5" stroke-width="2" d="M25.5 8A26.7 26.7 0 0 1 11 24.3"/>
+    </g>
+    <g id="wheel-front" transform="translate(170 86)">
+      <circle r="29" fill="url(#c-moto-tyre)" stroke="#2C2742" stroke-width="1.5"/>
+      <circle r="16" fill="url(#c-moto-rim)" stroke="#2C2742" stroke-width="1.5"/>
+      <g id="wheel-front-spin" fill="#5F638A">
+        <circle cy="-9.5" r="3.3"/><circle cx="9" cy="-2.9" r="3.3"/><circle cx="5.6" cy="7.7" r="3.3"/><circle cx="-5.6" cy="7.7" r="3.3"/><circle cx="-9" cy="-2.9" r="3.3"/>
+      </g>
+      <path stroke="#FFFFFF" stroke-opacity=".5" stroke-width="4" d="M-22.5-6A23.5 23.5 0 0 1-9-21.8"/>
+      <path stroke="#B9A6E8" stroke-opacity=".5" stroke-width="2" d="M25.5 8A26.7 26.7 0 0 1 11 24.3"/>
+    </g>
+
+    <g id="body">
+      <g id="frame">
+        <path stroke="#352F4C" stroke-width="11" d="M46 86 96 90M139 50 126 90"/>
+        <path stroke="#6E6890" stroke-width="7" d="M46 85 96 89M138.5 50 125.5 90"/>
+        <path stroke="#A9A3C6" stroke-width="2" d="M50 83.5 84 86"/>
+      </g>
+
+      <g id="fork">
+        <path stroke="#666A90" stroke-width="10.5" d="M146 36 170 86"/>
+        <path stroke="#B4B9D6" stroke-width="8" d="M146 36 170 86"/>
+        <path stroke="#FFFFFF" stroke-width="2.6" d="M146.5 41 166.5 83"/>
+        <circle cx="170" cy="86" r="6.5" fill="url(#c-moto-rim)" stroke="#666A90" stroke-width="1.5"/>
+        <path id="fender-front" fill="url(#c-moto-fender)" stroke="#A4560B" stroke-width="1.5" d="M141 66Q150 49 171 49 192 50 201 67 203 74 195 72 184 64 170 64 157 64 148 72 139 74 141 66Z"/>
+        <path stroke="#FFFFFF" stroke-opacity=".7" stroke-width="3" d="M153 59Q161 54.5 171 54.5"/>
+      </g>
+
+      <g id="engine">
+        <rect x="62" y="62" width="28" height="23" rx="8" fill="#4A4468" stroke="#2C2742" stroke-width="1.5"/>
+        <rect x="96" y="54" width="28" height="30" rx="5" fill="#6E7296"/>
+        <rect x="91" y="59" width="38" height="7.5" rx="3.75" fill="url(#c-moto-steel)"/>
+        <rect x="91" y="68" width="38" height="7.5" rx="3.75" fill="url(#c-moto-steel)"/>
+        <rect x="84" y="76" width="48" height="27" rx="13.5" fill="url(#c-moto-engine)" stroke="#4B4E72" stroke-width="1.5"/>
+        <circle cx="101" cy="89" r="8" fill="url(#c-moto-rim)" stroke="#4B4E72" stroke-width="1.5"/>
+      </g>
+
+      <g id="exhaust">
+        <path stroke="#666A90" stroke-width="9.5" d="M125 68Q139 72 137 88 135 103 120 103H76"/>
+        <path stroke="#B4B9D6" stroke-width="7.5" d="M125 68Q139 72 137 88 135 103 120 103H76"/>
+        <path stroke="#FFFFFF" stroke-width="2.4" d="M128 67.5Q137.5 73 135.5 87 133.5 101 119 101.3H88"/>
+        <rect x="18" y="93" width="66" height="17" rx="8.5" fill="url(#c-moto-steel)" stroke="#666A90" stroke-width="1.5"/>
+        <ellipse cx="25" cy="101.5" rx="4" ry="5" fill="#352F4C"/>
+        <path stroke="#B5703F" stroke-opacity=".75" stroke-width="4" d="M44 104 50 105M58 102H58.1"/>
+      </g>
+
+      <g id="tail">
+        <path fill="url(#c-moto-fender)" stroke="#A4560B" stroke-width="1.5" d="M20 45Q40 43 58 54L94 58Q94 74 78 74 62 74 52 65 40 56 22 58 13 58 13 51 13 45 20 45Z"/>
+        <path stroke="#FFFFFF" stroke-opacity=".65" stroke-width="2.8" d="M22 49.5Q30 49 37 51"/>
+        <ellipse cx="14" cy="51.5" rx="6" ry="7" fill="url(#c-moto-red)" stroke="#8E2226" stroke-width="1.5"/>
+      </g>
+      <g id="seat">
+        <path fill="url(#c-moto-seat)" stroke="#4E2A1D" stroke-width="1.5" d="M38 44C38 37 43 34.5 49 37 57 41 61 45 74 45H92C98 45 101 49 101 54 101 59 97 62 90 62H66C48 61 38 55 38 44Z"/>
+        <path stroke="#FFFFFF" stroke-opacity=".5" stroke-width="3" d="M46 41.5Q56 50 74 50"/>
+      </g>
+      <g id="tank">
+        <path fill="url(#c-moto-paint)" stroke="#A4560B" stroke-width="1.5" d="M89 52Q90 30 118 29 148 29 149 47 149 62 122 63 88 64 89 52Z"/>
+        <path fill="#FFFFFF" fill-opacity=".75" d="M98 45Q101 35 115 34 121 34 119 37.5 110 39 103 46 98 50 98 45Z"/>
+        <path stroke="#FFE08A" stroke-opacity=".75" stroke-width="2.2" d="M112 59.3Q136 60 143.5 52.5"/>
+        <g id="plaster" transform="rotate(-16 128 48)">
+          <rect x="117" y="43.5" width="22" height="11" rx="5.2" fill="#D9AE80"/>
+          <rect x="117" y="43" width="22" height="9.5" rx="4.75" fill="#FBE3C2"/>
+        </g>
+      </g>
+
+      <g id="handlebar">
+        <path stroke="#666A90" stroke-width="8" d="M147 36 142 20 133 17"/>
+        <path stroke="#E8EAF6" stroke-width="2.8" d="M145.5 34 141 20.5 134 18"/>
+        <path stroke="#4E2A1D" stroke-width="12.5" d="M134 17 122 19.5"/>
+        <path stroke="#95593A" stroke-width="10" d="M134 17 122 19.5"/>
+        <path stroke="#E2AC82" stroke-width="2.6" d="M132 14.8 122.5 16.8"/>
+      </g>
+      <g id="headlight">
+        <circle cx="158" cy="38" r="13" fill="url(#c-moto-paint)" stroke="#A4560B" stroke-width="1.5"/>
+        <ellipse cx="164" cy="38.5" rx="7.5" ry="11" fill="url(#c-moto-lamp)" stroke="#A4560B" stroke-width="1.5"/>
+      </g>
+    </g>
+  </g>
+</svg>
