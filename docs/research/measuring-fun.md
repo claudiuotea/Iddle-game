@@ -1,6 +1,7 @@
 # Measuring fun
 
-Status: **proposal** (2026-12-10), the user decides. Based on search summaries and abstracts, not on full papers.
+Status: proposal (2026-12-10). **Decided by the user:** other people first play the full version (after M10), not a
+part of it; until then only the user playtests. Based on search summaries and abstracts, not on full papers.
 Retention numbers come from secondary sources and must be re-checked before launch.
 
 ## Short answer
@@ -37,7 +38,7 @@ pacing that is likely to bore or frustrate.
 | Step | When | Who | What we measure |
 |---|---|---|---|
 | 1 | End of M3 | The user | Bored or stuck moments, with the time |
-| 2 | After M5 (raids exist) | About 6 people, watched, no help given | Where they hesitate, smile, sigh or stop; do they keep playing when told they may stop? |
+| 2 | Full version (after M10), before Google's closed test | About 6 people, watched, no help given | Where they hesitate, smile, sigh or stop; do they keep playing when told they may stop? |
 | 3 | Google's closed test (12+ testers, 14 days) | Testers | Who returns without a reminder, where they stop, the survey below |
 | 4 | Small-country release before the full launch | As many as affordable | Retention on day 1, 7 and 30, quit points, optional ads watched |
 
