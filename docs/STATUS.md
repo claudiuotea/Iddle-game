@@ -39,9 +39,9 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 ## Art and sound (user decisions, 2026-12-10)
 - **Images:** we draw them ourselves as vector graphics (the `artist` agent, files in `art/`). No image generator or paid MCP for now;
   Recraft's MCP is the first one to look at if our own drawings aren't good enough (account, cost and licence terms need the user's approval).
-- **Style samples first:** three suites (A chunky cartoon, B clean and modern, C toy-like), each with the bicycle, the motorbike and the
-  Garage screen, in `art/previews/`. The user picks one before more is drawn; the full set (18 vehicles, 6 backgrounds, raiders,
-  app icon, store picture) comes in M10.
+- **Style:** a mix of samples A (chunky cartoon) and C (toy-like), because C is funnier and more appealing. The `artist` chooses the color
+  palette. Suite D shows the mix (`art/previews/`); the user approves it before more is drawn. The full set (18 vehicles, 6
+  backgrounds, raiders, app icon, store picture) comes in M10.
 - **Sound (proposal, not decided yet):** free packs with clear commercial licences; the user picks from a short list.
 
 ## Next milestones
