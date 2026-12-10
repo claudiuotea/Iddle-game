@@ -130,8 +130,10 @@ compute it from game rules. **Request to architect:** a core selector such as `i
 - **Art stage** (x 12–228, y 12–140): the vehicle on a small work-bay floor. Placeholder: rounded rectangle in
   the line's color with the vehicle name initial and a simple shape. Real art (M10) must fit 216×128 with the
   vehicle centered and ~12 gu padding; a mechanic character stands at the stage's right edge (≈64×96).
-- **Tap area** = the art stage (x 12–228, y 12–140) plus the repair bar (x 12–676, y 148–176). The text
-  column is not part of it, so reading taps don't count by accident. Tap reacts on `pointerdown`.
+- **Tap area** = the whole card above its buttons (x 0–688, y 0–180), so a thumb that misses the art on a small
+  phone still counts (user decision, 2026-12-10; an extra tap never costs anything). The art stays the thing that
+  invites the tap: the "TAP!" hint points at it and the vehicle squashes wherever the card is tapped. One tap moves
+  one vehicle, never all of them (the user decided against it: it removes the choice). Reacts on `pointerdown`.
 - **Lv chip**: 104×40, right-aligned at x 676, `card.dim` fill, `font.small`.
 - **Milestone row**: label "Speed ×2 at Lv 25" + bar showing progress from the previous milestone to the next
   (e.g. Lv 10 → 25 at Lv 18 = 8/15 filled; the label shows `18/25`). After the last milestone (200):

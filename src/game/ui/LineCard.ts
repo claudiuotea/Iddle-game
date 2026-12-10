@@ -30,6 +30,8 @@ const STAGE = { x: 12, y: 12, w: 216, h: 128 };
 const TEXT_X = 244;
 const RIGHT = 676;
 const BAR = { x: 12, y: 148, w: 664, h: 28 };
+/** Everything above the buttons taps the vehicle, so a thumb that misses the art on a small phone still counts. */
+const TAP_AREA_H = BAR.y + BAR.h + 4;
 const MILESTONE_BAR = { x: 244, y: 120, w: 432, h: 16 };
 const TAP_HINT_IDLE_MS = 3000;
 const FAST_POP_MS = 500;
@@ -96,8 +98,7 @@ export class LineCard {
   private readonly unlockTitle: Phaser.GameObjects.Text;
   private readonly unlockPrice: Phaser.GameObjects.Text;
   private readonly unlockCoin: Phaser.GameObjects.Graphics;
-  private readonly stageZone: Phaser.GameObjects.Zone;
-  private readonly barZone: Phaser.GameObjects.Zone;
+  private readonly tapZone: Phaser.GameObjects.Zone;
   private readonly lockedZone: Phaser.GameObjects.Zone;
 
   private view: LineView | null = null;
@@ -187,16 +188,13 @@ export class LineCard {
     this.unlockCoin = scene.add.graphics();
     this.unlockBtn.face.add([this.unlockTitle, this.unlockCoin, this.unlockPrice]);
 
-    // Tap areas: the art stage plus the repair bar (reacts on pointerdown).
+    // Tap area: the card above its buttons (reacts on pointerdown).
     const toGu = (p: Phaser.Input.Pointer) => ({ x: p.x / getRenderScale(), y: p.y / getRenderScale() });
-    this.stageZone = scene.add.zone(STAGE.x + STAGE.w / 2, STAGE.y + STAGE.h / 2, STAGE.w, STAGE.h).setInteractive();
-    this.barZone = scene.add.zone(BAR.x + BAR.w / 2, BAR.y + BAR.h / 2, BAR.w, BAR.h + 8).setInteractive();
-    for (const zone of [this.stageZone, this.barZone]) {
-      zone.on("pointerdown", (p: Phaser.Input.Pointer) => {
-        const w = toGu(p);
-        cb.onTapVehicle(lineId, w.x, w.y);
-      });
-    }
+    this.tapZone = scene.add.zone(CARD_W / 2, TAP_AREA_H / 2, CARD_W, TAP_AREA_H).setInteractive();
+    this.tapZone.on("pointerdown", (p: Phaser.Input.Pointer) => {
+      const w = toGu(p);
+      cb.onTapVehicle(lineId, w.x, w.y);
+    });
     // Locked-later cards: the whole card explains why it can't be used yet.
     this.lockedZone = scene.add.zone(CARD_W / 2, CARD_H / 2, CARD_W, CARD_H).setInteractive();
     this.lockedZone.on("pointerdown", () => cb.onLockedTap(lineId));
@@ -220,8 +218,7 @@ export class LineCard {
       this.levelBtn,
       this.mechBtn,
       this.unlockBtn,
-      this.stageZone,
-      this.barZone,
+      this.tapZone,
       this.lockedZone,
       this.tapHint,
     ]);
@@ -288,8 +285,7 @@ export class LineCard {
     this.mechanic.setVisible(view.status === "automated");
     this.lockIcon.setVisible(locked && view.isNextUnlock);
     this.lockQuestion.setVisible(lockedLater);
-    this.stageZone.input!.enabled = !locked;
-    this.barZone.input!.enabled = !locked;
+    this.tapZone.input!.enabled = !locked;
     this.lockedZone.input!.enabled = lockedLater;
 
     this.nameText.setText(view.name);

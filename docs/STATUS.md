@@ -68,6 +68,11 @@ rich). Then: merge into `main`, the Android ad test, and the M4 plan.
   would give over 2 hours. Proposal to test in the simulator: different minutes per era, a highest payout per raid as a share of the era
   goal, and temporary boosts don't count toward loot. The numbers go to the user with the M5 plan.
 
+## Tapping (user decision, 2026-12-10)
+- The whole card above its buttons taps that vehicle, so it's easy on small phones. One tap never moves all vehicles: choosing what to
+  speed up is part of the game, and mechanics would be worth less.
+- First playtest impression (short, not the full 20 minutes): not too slow.
+
 ## Help for stuck players and the Turbo meter (2026-12-10, both for the M4 plan)
 - **User decision: visible help, the same rules for everyone,** never hidden changes to prices or income. First a hint on the goal strip after
   about 3 minutes without a meaningful purchase ("Save up: 2 minutes to go!"), then a "rush order": a well-paid repair the player accepts with

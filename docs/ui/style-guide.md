@@ -119,7 +119,7 @@ Draw order (Phaser depth), low to high:
 | Primary buttons (Level up, Unlock, Buy, Hire) | **80 gu tall**, 160 gu wide | Visual + 8 gu each side |
 | Large call to action (Collect M2, Raid M5, era goal M4) | 96 gu tall, 240 gu wide | Visual + 8 gu |
 | Icon buttons (Shop in nav, settings, close ✕) | 80×80 gu | Visual + 8 gu |
-| Vehicle tap area | 216×128 gu (the whole art stage) | Art stage + repair bar under it |
+| Vehicle tap area | 216×128 gu (the whole art stage) | The whole card above its buttons (688×180 gu) |
 | Bottom nav slots | 128 gu wide × 112 gu tall | Whole slot |
 
 - The brief's 48 gu minimum is too small at FIT scale (48 gu ≈ 26 pt). **80 gu ≈ 43 pt** is our floor for
