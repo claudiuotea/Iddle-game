@@ -63,6 +63,13 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
 - The GitHub repository should be **private** (it holds the agents). If the code ever goes public, move
   `.claude/` to a private submodule **before** the first public push.
 
+### Dependency updates
+- Versions stay pinned. At the start of every milestone (after launch: once a month), the main session runs `npm outdated` and
+  `npm audit` and gives the user a short list: what is new, pros and cons, update or wait. Once the Android build exists,
+  this includes the ad plugin, the ad networks' SDKs and Google Play's required Android version.
+- Take only stable releases that have been out for about two weeks, one at a time, with all tests and a test ad passing.
+  Security fixes and Google Play deadlines don't wait.
+
 ## Git
 - Commit locally at the end of each milestone and after meaningful fixes. No remote yet (GitHub comes later).
 - One branch per milestone (`m1-garage-economy`, …), merged into `main` after the final review.
