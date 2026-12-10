@@ -5,8 +5,10 @@ Last updated: 2026-12-10 (end of M1). Updated at the end of every milestone.
 ## Resume here (paused 2026-12-10, on branch `m2-offline-deposit`)
 M2 is built, checked and approved by the architect ("ready to merge", `docs/milestones/M2-review.md`).
 Left to do before merging M2 into `main`:
-1. Read the ui-designer's browser re-check of the M2 fixes (it was still running when the session paused; if it
-   didn't finish or its notes aren't in `docs/ui/deposit-and-return.md`, run it again).
+1. Done: the ui-designer's browser re-check passed all 8 checks. It found small visual polish items, listed in
+   `docs/ui/deposit-and-return.md` §11.1 (the chip's shine drawn outside the chip, jar minimum fill looking thinner
+   than 15%, chip glass too grey, float start position, chip bar end, return-screen refresh replaying its intro).
+   Decide whether to fix them before the merge (small, visual only) or with M3.
 2. Small cleanup: `src/game/scenes/GarageScene.ts` reset seed uses `Date.now()`; route it through
    `src/game/clock.ts` and make `src/architecture.test.ts` allow `Date.now(` only in `clock.ts`.
 3. Merge-time doc updates listed at the end of `docs/milestones/M2-review.md` (M2.md status line, this file's known

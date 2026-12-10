@@ -444,3 +444,22 @@ Corrections to the spec after reviewing the built screens (390×844 and 360×640
 8. Accepted simplifications for M2 (revisit at M10 art/juice pass): ladder node pulse instead of the button shine
    sweep, a single expanding star on cap-up, Graphics jar, flat tappable AUTO chip with the "Works even while
    you're away" toast, and taps in the gear/chip overlap (y 92–100) going to the chip.
+
+### 11.1 Re-check after the fixes (2026-12-10, commits 0d584a5, 1711e84)
+
+All eight §11 points pass in the build. Remaining polish (visual only, no rules):
+
+1. **Shine/glint is not clipped to the chip.** The 24×84 slab sweeps past the chip's rounded edge and
+   shows as a grey bar on the dark HUD on the left and right (empty→money shine and the 3 s glint in the full
+   state). Clip it with a mask from the chip's rounded rect, or fade its alpha to 0 at x < 8 and x > 152.
+2. **Jar minimum fill reads smaller than 15%.** The 3 gu outline and the coin-edge line cover about a third of
+   a 15% fill: visible gold is about 11–12% (chip and return screen). Measure the minimum fill from the
+   inner edge of the outline, or use 0.2 for the minimum.
+3. **Chip glass reads grey, not dark.** `bg.deep` at 60% over the cream chip comes out about #76757E. Use
+   `bg.deep` at 85% (or solid) in the money and full states. The return screen jar (on slate) is fine.
+4. **Chip floats start on the amount text** (y 112) and overlap "$X" for about 150 ms. Start them at the chip's
+   top edge (y 96) and rise 32 gu.
+5. **Fill bar end** (x 72–168, y 52–58) runs into the chip's rounded corner and the gold inner stroke.
+   Use x 72–160.
+6. **Refresh of an open return screen** replays the pop, the welcome sound and the count-up from $0. Better:
+   count from the old amount to the new one without the pop or the sound.
