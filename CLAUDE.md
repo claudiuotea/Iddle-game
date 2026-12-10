@@ -67,6 +67,7 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   Agents report open decisions with their pros and cons; they don't settle them.
   Routine steps need no question: committing, merging a finished and checked milestone into `main`, and starting
   to plan the next one.
+- **English only,** in the game, the documents and the conversation with the user.
 - **Stay inside this folder:** the main session and all agents read and write only inside the project folder.
   Temporary files go in `.tmp/`, not in `/tmp` or a scratchpad. This comes on top of the Chrome privacy rule above.
 - **All project agents use Opus 5.5 at medium effort** (`model` and `effort` in each `.claude/agents/*.md` file).

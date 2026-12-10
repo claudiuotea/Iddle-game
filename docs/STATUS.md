@@ -3,8 +3,8 @@
 Last updated: 2026-12-10 (end of M3). Updated at the end of every milestone.
 
 ## Resume here
-M3 is finished and merged into `main`. Next: the M4 plan (`docs/milestones/M4.md`), starting from `docs/milestones/M3-review.md` §M4. The user's
-answers to its three open decisions are under "Era change" below. The Android
+M3 is finished and merged into `main`. **M4a is being built** on branch `m4-eras` from the approved plan
+`docs/milestones/M4a.md` (decisions in §12). The Android
 ad test waits until just before M8. Old saves are far too rich for the new prices: Settings → Reset save.
 
 ## Dependencies (checked 2026-12-10, start of M4)
@@ -87,8 +87,7 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 ## Era change (2026-12-10, for the M4 plan)
 - **User decision: leftover money moves with the player up to a limit,** the same whether it is in coins or still in the deposit. All of it counts
   for Blueprints. Nobody should be frustrated, and nobody should get everything at once. This replaces the deposit rule in GDD §5.
-- **Blueprints: choose what keeps most players coming back** (the user's criterion; ads and purchases depend on it). Recommended: a limit per era
-  change in eras 1-5, none in Galaxy. The plan shows the tested numbers and the user approves them there.
+- **User decision: at most 10 Blueprints per era change in eras 1-5, no limit in Galaxy.** All M4a decisions: `docs/milestones/M4a.md` §12.
 - **User decision: two parts.** M4a: the 6 eras, the era change, goal button, simulator for 6 eras. M4b: help for stuck players and the Turbo
   meter. Each has its own checks and save version.
 
@@ -99,8 +98,9 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - The simulator gets a "never saves" player type (about 52 minutes for the M3 Garage, stalls of about 9 minutes) to check this help.
 - **User idea: the Turbo meter (GDD §10) comes earlier, in M4 instead of M7, if it isn't too much.** Our answer: yes, in M4b. Its boosts change the pace, so it should exist before the later eras are tuned.
 - **User decision: every era has something of its own,** so the Turbo meter doesn't share the Workshop with raids.
-  Proposed order (not decided, part of the M4 plan): Garage = basics and the deposit; Workshop = raids; Factory = Turbo meter;
-  Launch Pad = being raided, shields and revenge; Orbit = open, needs an idea; Galaxy = endless era changes. Login rewards start early
+  Order (approved by the user): Garage = basics and the deposit; Workshop = raids; Factory = Turbo meter;
+  Launch Pad = being raided, shields and revenge; Orbit = a capsule sent away for 2, 4 or 8 hours that returns with a fixed
+  reward shown before; Galaxy = endless era changes. Login rewards start early
   and belong to no era.
 - **Proposals for that plan (not decided):** first cards are
   double income, a coin bag and a discount; energy and shield cards join in M5 and M6; the GDD's coin bag (5 minutes of income, 3 times

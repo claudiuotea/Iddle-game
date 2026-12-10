@@ -1,9 +1,9 @@
 # M4a: Six eras, the era change, Blueprints and the goal button
 
-Status: **proposed** (2026-12-10), waiting for the user's decisions in §11. Branch `m4-eras`.
+Status: **approved by the user on 2026-12-10** (decisions in §12), being built. Branch `m4-eras`.
 Inputs: [M4-numbers.md](M4-numbers.md) (numbers), [era-change.md](../ui/era-change.md) (screens, Part A), [M3-review.md](M3-review.md) §M4.
-**Where those two documents disagree with each other or with this plan, this plan wins** (§3). Both are proposals; their recommendations
-are working assumptions here. **Rough numbers until M9** (user decision, `CLAUDE.md` "How deep to check"): the numbers are used as proposed, and only serious problems are fixed (§7). **[D1]-[D6]** marks everything that changes if the user decides otherwise.
+**Where those two documents disagree with each other or with this plan, this plan wins** (§3). The user approved the plan; the recommendations
+marked [D1]-[D6] are settled in §12. **Rough numbers until M9** (user decision, `CLAUDE.md` "How deep to check"): the numbers are used as proposed, and only serious problems are fixed (§7). **[D1]-[D6]** marks everything that changes if the user decides otherwise.
 
 ## 1. Goal
 
@@ -358,3 +358,16 @@ The Garage stays practically the same. *With B the proposed numbers can't be use
 
 For Orbit there is a good idea: send a capsule away for 2, 4 or 8 hours, and it returns with a fixed, visible reward. It can wait until the M5 or M6 plan.
 *No effect on M4a.*
+
+## 12. Decisions (approved by the user, 2026-12-10)
+
+These override anything above that disagrees.
+
+1. **Era length:** start with the proposed numbers and 3 vehicles per era. How long eras finally last is settled by the `balance-designer` in M9.
+2. **Blueprints:** at most 10 per era change in eras 1-5, no limit in Galaxy (option A).
+3. **Money that moves along:** "just enough to keep you engaged": 1% of the goal (option A), looked at again in the playtest and M9.
+4. **Bonuses at high levels:** yes, "pay ×2" from level 75 up. The numbers check (phase 3) and M9 make sure they don't break the pace.
+5. **Repeated Galaxy runs:** first look at what other games do. Until the user decides, build option A (the goal rises by 15% of the first goal per run);
+   keep it one small formula, so that it's easy to change.
+6. **Features:** every era brings something new, in the order of option A. **Orbit gets the capsule:** send it away for 2, 4 or 8 hours and it returns with a
+   fixed reward that is shown before. Planned with M5 or M6, not built in M4a.
