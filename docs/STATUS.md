@@ -39,8 +39,9 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 ## Art and sound (user decisions, 2026-12-10)
 - **Images:** we draw them ourselves as vector graphics (the `artist` agent, files in `art/`). No image generator or paid MCP for now;
   Recraft's MCP is the first one to look at if our own drawings aren't good enough (account, cost and licence terms need the user's approval).
-- **Style:** a mix of samples A (chunky cartoon) and C (toy-like), because C is funnier and more appealing. The `artist` chooses the color
-  palette. Suite D shows the mix (`art/previews/`); the user approves it before more is drawn. The full set (18 vehicles, 6
+- **Style:** a mix of samples A (chunky cartoon) and C (toy-like), because C is funnier and more appealing. **Suite D is approved** (`art/STYLE.md`,
+  `art/previews/`), with the sleeping cat. The color palette is left to us, to suit every player (so the motorbike is plum, because
+  yellow means coins). To do: a simpler bicycle at phone size. The full set (18 vehicles, 6
   backgrounds, raiders, app icon, store picture) comes in M10.
 - **Sound (proposal, not decided yet):** free packs with clear commercial licences; the user picks from a short list.
 
@@ -61,7 +62,8 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 
 ## Legal research (2026-12-10)
 `docs/legal/legal-research.md`: summary, design options, publishing from Romania, rollout by country, checklist. Research, not legal advice. Its
-recommendations are **not decided yet**; each is brought to the user before the milestone it affects. Before M5: is energy ever sold?
+other recommendations are **not decided yet**; each is brought to the user before the milestone it affects.
+- **User decision: energy is never sold,** also not in bundles, the starter pack or the ad-free pass (GDD §7). It comes from time, play and ads.
 
 ## Next milestones
 | # | Milestone |

@@ -1,6 +1,6 @@
 # Art style
 
-**Status: PROPOSAL (suite D, "A and C combined"). Not final until the user approves it.**
+**Status: APPROVED by the user on 2026-12-10 (suite D, "A and C combined", with the sleeping cat). The palette is left to the artist, to suit every player.**
 Examples: `art/samples/d-mix/`. Previews: `art/previews/suite-d.png`, `compare-acd.png`, `palette.png`.
 
 In one sentence: chunky, glossy workshop machines with a clear dark outline, a bit beaten up, dry humor.

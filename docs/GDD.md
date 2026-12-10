@@ -140,9 +140,11 @@ Pacing guidelines (they can be adapted, see section 14):
 ## 7. Energy
 
 - **+1 energy every 20 minutes**, refilling up to **10**.
-- Rewards and purchases can take energy above 10 (overflow, up to 50). Automatic refill stops while you are above 10.
+- Rewards can take energy above 10 (overflow, up to 50). Automatic refill stops while you are above 10.
 - Costs: raid or revenge at Safe = 1, Bold = 2, Reckless = 3.
-- Other sources: rewarded ad (+3, limited per day), Turbo cards, daily login, missions, bundles.
+- Other sources: rewarded ad (+3, limited per day), Turbo cards, daily login, missions.
+- **Energy is never sold** (user decision, 2026-12-10): not alone, not in a bundle or the starter pack, and not through the ad-free pass.
+  Raids have random rewards, so paid energy would be close to a paid loot box (`docs/legal/legal-research.md` §2.1).
 
 ## 8. Raids (attacking)
 
@@ -165,7 +167,7 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
 
 - **Alarm:** the raid ends right away and **all loot from this raid is lost**. You only lose the energy, as agreed.
 - Coins per energy are roughly equal on purpose. Higher risk means bigger swings and a shield chance, not a better average.
-- The odds are always shown. This matters for app store and loot-box rules, because energy can be bought.
+- The odds are always shown, so players know what they risk. Energy can't be bought (§7).
 
 ### 8.3 Revenge
 
@@ -232,10 +234,10 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
 
 ### 12.2 Purchases (in order of importance)
 
-1. **Starter pack:** offered for 48 h after the first era change. Energy, 2 shields, a permanent 2× income boost.
-2. **Ad-free pass:** a one-time payment. All ad rewards without watching ads.
+1. **Starter pack:** offered for 48 h after the first era change. 2 shields, a permanent 2× income boost.
+2. **Ad-free pass:** a one-time payment. All ad rewards without watching ads, except energy (§7).
 3. **Permanent income boosts:** ×2, ×3.
-4. **Energy and shield bundles.**
+4. **Shield bundles.**
 5. *Later:* VIP or season pass, limited-time events.
 
 ### 12.3 Rules
