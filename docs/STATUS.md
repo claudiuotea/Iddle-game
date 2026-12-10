@@ -37,12 +37,10 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 - **M10:** a setting "Scientific numbers" (1.4e15), off by default, used on every screen.
 
 ## Art and sound (user decisions, 2026-12-10)
-- **Images:** the user makes them with their own image generator. The main session writes the prompts (one shared style text plus one
-  line per picture) and sends them only when needed. The user puts the results in `art/inbox/`; we cut them out, match colours and sizes, and
-  animate them in code. `art/SOURCES.md` records for each file the generator, plan, date and prompt, and that its terms allow
-  commercial use.
-- **After M3:** a style test with the bicycle, compared in the game with a version drawn in code. The user picks the style; the full set
-  (18 vehicles, 6 backgrounds, raiders, app icon, store picture) comes in M10.
+- **Images:** we draw them ourselves as vector graphics (the `artist` agent, files in `art/`). No image generator or paid MCP for now;
+  Recraft's MCP is the first one to look at if our own drawings aren't good enough (account, cost and licence terms need the user's approval).
+- **Style samples first:** the three Garage vehicles and one background. The user approves the style before more is drawn; the
+  full set (18 vehicles, 6 backgrounds, raiders, app icon, store picture) comes in M10.
 - **Sound (proposal, not decided yet):** free packs with clear commercial licences; the user picks from a short list.
 
 ## Next milestones
@@ -86,5 +84,5 @@ Testing tips: in the game, **Settings → Reset save** starts over (from M1). In
   `.claude/agents/` files. They are proposals only until then.
 
 ## The team (`.claude/agents/`)
-architect, implementer, qa-tester, ui-designer, balance-designer, exploit-hunter, monetization, marketing-launch.
+architect, implementer, qa-tester, ui-designer, artist, balance-designer, exploit-hunter, monetization, marketing-launch.
 All of them run on Opus 5.5 at medium effort. How they work together: `CLAUDE.md`.

@@ -8,6 +8,7 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 - `qa-tester`: independent checks against the acceptance criteria, extra `*.qa.test.ts` tests, plays the game in Chrome.
 - `balance-designer`: numbers in `src/content/`, simulator in `src/sim/`, keeps `docs/GDD.md` current.
 - `ui-designer`: screens, style guide and game feel in `docs/ui/`, reviews the game in Chrome.
+- `artist`: draws the game's art as SVG in `art/`; the `ui-designer` reviews it. Never edits `src/`.
 - `exploit-hunter`: tries to cheat and break the game (saves, clock, taps, economy; later raids, ads, purchases); adds `*.exploit.test.ts`.
 - `monetization`: researches and proposes in-game ads, offers and events in `docs/monetization/`; never edits code, content or UI files.
 - `marketing-launch`: after the game is done, plans launch, store page, channels, budgets and especially automation in `docs/marketing/`; proposes new automation agents. Nothing is posted, sent or paid without the user's approval each time.
