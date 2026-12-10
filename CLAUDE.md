@@ -9,7 +9,8 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 - `balance-designer`: numbers in `src/content/`, simulator in `src/sim/`, keeps `docs/GDD.md` current.
 - `ui-designer`: screens, style guide and game feel in `docs/ui/`, reviews the game in Chrome.
 - `exploit-hunter`: tries to cheat and break the game (saves, clock, taps, economy; later raids, ads, purchases); adds `*.exploit.test.ts`.
-- `monetization-growth`: researches and proposes ads, offers, events and store/launch marketing in `docs/monetization/`; never edits code, content or UI files.
+- `monetization`: researches and proposes in-game ads, offers and events in `docs/monetization/`; never edits code, content or UI files.
+- `marketing-launch`: after the game is done, plans launch, store page, channels, budgets and especially automation in `docs/marketing/`; proposes new automation agents. Nothing is posted, sent or paid without the user's approval each time.
 
 ## Workflow
 **Milestones** use the full pipeline:
@@ -22,7 +23,7 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 
 **Small fixes** are done directly in the main session, without the pipeline.
 
-`monetization-growth` proposals go to `docs/monetization/`; the main session passes them to `ui-designer` (layout) and `balance-designer` (numbers), and the user approves them.
+`monetization` proposals go to `docs/monetization/`; the main session passes them to `ui-designer` (layout) and `balance-designer` (numbers), and the user approves them.
 
 Give agents the plan file and the requirements, not another agent's reasoning, so their checks stay independent.
 
