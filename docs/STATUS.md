@@ -34,6 +34,11 @@ ad test waits until just before M8. Old saves are far too rich for the new price
 How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decision, 2026-12-10).
 - **M9:** fine tuning of all eras. Known small misses of the proposed numbers (`docs/milestones/M4-numbers.md`): Active and Idle players have slightly too
   few meaningful purchases in the Workshop; Impulsive players have up to 4 empty visits in a row in Orbit (3 allowed).
+- **Repeated Galaxy runs (research 2026-12-10):** most known games have no fixed goal; the player chooses when to reset and the formula gives
+  less and less for staying ([Pecorella, 2017](https://gamedeveloper.com/design/the-math-of-idle-games-part-iii)). One developer found a fixed
+  goal repetitive and gave every run other requirements
+  ([devlog](https://meapps.itch.io/terminal-colony-deep-core/devlog/1111944/prestige-requirements-redesign)). Proposal, not decided: keep the goal
+  rising by 15% of the first one, and later give each Galaxy its own twist that is shown before the jump. Design it once raids exist (after M6).
 - **M4b (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)
