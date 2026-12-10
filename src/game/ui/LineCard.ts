@@ -294,7 +294,7 @@ export class LineCard {
 
     this.nameText.setText(view.name);
     if (locked) {
-      this.statsText.setText(lockedLater ? `Unlock ${ctx.previousLineName ?? "the previous line"} first` : `Earns ${formatMoney(view.basePayPerRepair, "down", true)} per repair`);
+      this.statsText.setText(lockedLater ? `Unlock ${ctx.previousLineName ?? "the previous line"} first` : `+${formatMoney(view.basePayPerRepair, "down", true)} per repair with every level`);
       this.updateUnlockButton(view, ctx, timeMs);
       this.tapHint.setVisible(false);
       this.vehicle.setPosition(STAGE.x + STAGE.w / 2 - 8, STAGE.y + STAGE.h / 2 + 4);
@@ -696,10 +696,10 @@ export class LineCard {
     this.scene.time.delayedCall(200, () => t.setColor(CSS.textDark));
   }
 
-  /** Speed milestone reached: "SPEED ×2!" banner stamps over the card, star burst, bar flash. */
-  milestoneFeedback(): void {
+  /** Speed milestone reached: "SPEED ×2!" banner (×4, ×8 when one purchase passes several) stamps over the card, star burst, bar flash. */
+  milestoneFeedback(speedUp: number): void {
     const c = this.toWorld(CARD_W / 2, CARD_H / 2 - 20);
-    const banner = addText(this.scene, c.x, c.y, "SPEED ×2!", FONT.hero, CSS.coin, true).setOrigin(0.5).setAngle(-4);
+    const banner = addText(this.scene, c.x, c.y, `SPEED ×${speedUp}!`, FONT.hero, CSS.coin, true).setOrigin(0.5).setAngle(-4);
     this.fx.add(banner);
     this.scene.tweens.add({ targets: banner, scale: { from: 1.4, to: 1 }, duration: 300, ease: "Back.out" });
     this.scene.tweens.add({ targets: banner, alpha: 0, delay: T.celebrate - 250, duration: 250, onComplete: () => banner.destroy() });

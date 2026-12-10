@@ -1,10 +1,11 @@
 # Status and next steps
 
-Last updated: 2026-12-10 (end of M2). Updated at the end of every milestone.
+Last updated: 2026-12-10 (M3 checks done). Updated at the end of every milestone.
 
 ## Resume here
-M2 is finished and merged into `main`. Next: the `architect` and `balance-designer` plan M3 in `docs/milestones/M3.md`,
-starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves the plan before any code is written.
+M3 is built, tuned and checked on branch `m3-simulator-tuning`. Left before the merge: the architect's final review
+(`docs/milestones/M3-review.md`) and the user's playtest of about 20 minutes, **starting with Settings → Reset save** (old saves are far too
+rich). Then: merge into `main`, the Android ad test, and the M4 plan.
 
 ## Where we are
 - **Done:** M0 project setup. **M1, the Garage economy** (tapping, vehicle lines, mechanics, levels ×1/×10/Max,
@@ -13,9 +14,8 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 - **M2, offline earnings and the deposit** (time away, the "Welcome back" screen, deposit chip and cap upgrades, clock
   rules, analytics interface, another-tab banner), merged into `main` on 2026-12-10. Final review:
   `docs/milestones/M2-review.md`.
-- **Next: M3, simulator v1:** tune the Garage to about 20 minutes.
-- **Play it:** `npm run dev`, then open http://localhost:5173. The Garage pacing is still far too fast on purpose
-  (placeholder numbers, tuned in M3).
+- **M3, simulator v1 and the tuned Garage:** built and checked, not merged yet (see above).
+- **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
 - **Clock-rollback trick (must fix before real-player raids):** setting the device clock back more than 24 h,
@@ -25,7 +25,15 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
   for real-player raids is built** (the clock is behind `src/game/clock.ts`, so only that file changes).
   Test: `it.fails` in `src/core/offline.exploit.test.ts`.
 
-## Small UI follow-ups (from the M1 reviews)
+## Small UI follow-ups (from the M1 and M3 reviews)
+- **Flicker (fixed in M3):** whole layers vanished for single frames on NVIDIA with OpenGL; `antialiasGL: false` in `src/main.ts` stops it.
+  Check it on a real phone (Android test) and again when Phaser is updated.
+- **M4:** income on screen doesn't move when a line without a mechanic gets better (after unlocking Scooter), so the goal's waiting time
+  is too long as well. Needs a value from core.
+- **M4:** with all upgrades bought nothing pulls the player on until the goal button exists, and the deposit's green "+" invites buying the
+  next era's cap.
+- **M4 or M9:** level buttons can't be compared between lines; "+$X/s" on automated lines would help players who buy the cheapest thing.
+- **M10:** buying in the Shop after a return could feel bigger, if the playtest shows it matters.
 - **"Please update the game" screen (M10):** add an "Update" button once there is a store build.
 - Coin pops of automated lines float into the empty row above the cards, and the "SPEED ×2!" banner covers the milestone label (M7, with the Turbo meter row).
 
@@ -67,7 +75,11 @@ starting from the M3 notes in `docs/milestones/M2-review.md`. The user approves 
 - The simulator gets a "never saves" player type (about 52 minutes for the M3 Garage, stalls of about 9 minutes) to check this help.
 - **User idea: the Turbo meter (GDD §10) comes earlier, in M4 instead of M7, if it isn't too much.** Our answer: yes, as the last part of
   M4, so it can move out if M4 gets too big. Its boosts change the pace, so it should exist before the later eras are tuned.
-- **Proposals for that plan (not decided):** it unlocks at the start of the Workshop, so the tuned Garage stays as it is; first cards are
+- **User decision: every era has something of its own,** so the Turbo meter doesn't share the Workshop with raids.
+  Proposed order (not decided, part of the M4 plan): Garage = basics and the deposit; Workshop = raids; Factory = Turbo meter;
+  Launch Pad = being raided, shields and revenge; Orbit = open, needs an idea; Galaxy = endless era changes. Login rewards start early
+  and belong to no era.
+- **Proposals for that plan (not decided):** first cards are
   double income, a coin bag and a discount; energy and shield cards join in M5 and M6; the GDD's coin bag (5 minutes of income, 3 times
   an hour) is probably too big for short eras; the discount is short, has a highest value and doesn't work on the era goal.
 

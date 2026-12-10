@@ -15,6 +15,7 @@ export class Toast {
   private readonly root: Phaser.GameObjects.Container;
   private readonly bg: Phaser.GameObjects.Graphics;
   private readonly text: Phaser.GameObjects.Text;
+  private message = "";
   private hideTimer: Phaser.Time.TimerEvent | null = null;
 
   constructor(private readonly scene: Phaser.Scene) {
@@ -26,6 +27,7 @@ export class Toast {
 
   /** Shows a message (long ones wrap onto more lines) for `durationMs`. */
   show(message: string, durationMs = SHOW_MS): void {
+    this.message = message;
     this.text.setText(message);
     const w = Math.min(MAX_W, this.text.width + PAD_X * 2);
     const h = Math.max(MIN_H, this.text.height + PAD_Y * 2);
@@ -38,8 +40,18 @@ export class Toast {
     this.hideTimer?.remove(false);
     this.root.setVisible(true).setAlpha(0).setY(CENTER_Y + 12);
     this.scene.tweens.add({ targets: this.root, y: CENTER_Y, alpha: 1, duration: 150, ease: "Quad.out" });
-    this.hideTimer = this.scene.time.delayedCall(durationMs, () => {
-      this.scene.tweens.add({ targets: this.root, alpha: 0, duration: 200, onComplete: () => this.root.setVisible(false) });
-    });
+    this.hideTimer = this.scene.time.delayedCall(durationMs, () => this.fadeOut());
+  }
+
+  /** Hides `message` early; does nothing if another message has replaced it. */
+  hide(message: string): void {
+    if (this.message !== message) return;
+    this.hideTimer?.remove(false);
+    this.scene.tweens.killTweensOf(this.root);
+    this.fadeOut();
+  }
+
+  private fadeOut(): void {
+    this.scene.tweens.add({ targets: this.root, alpha: 0, duration: 200, onComplete: () => this.root.setVisible(false) });
   }
 }

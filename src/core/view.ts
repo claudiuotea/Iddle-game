@@ -35,7 +35,7 @@ export interface LineView {
   repairsCompleted: number;
   repairSeconds: number;
   payPerRepair: number;
-  /** Pay per repair at level 1 with current multipliers (the "Earns $X per repair" teaser for locked lines). */
+  /** Pay per repair at level 1 with current multipliers = what every level adds (the teaser for locked lines). */
   basePayPerRepair: number;
   incomePerSecond: number;
   /** Levels the level-up button buys with the chosen BuyAmount (>= 1). */

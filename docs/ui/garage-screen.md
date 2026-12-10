@@ -76,7 +76,7 @@ x 0      160              360              560        720
   | +------------------------------+ +------------------+  | y 860
   +----------------------------------------------------------+
   | +------------------+  Motorbike           (lock)        | y 872  CARD 3
-  | |  (dark silhouette|  Earns $500 per repair            |        locked, next goal
+  | |  (dark silhouette|  +$100 per repair with every level |        locked, next goal
   | |    + padlock)    |                                    |
   | +------------------+                                    |
   | +------------------------------------------------------+|
@@ -147,7 +147,7 @@ compute it from game rules. **Request to architect:** a core selector such as `i
 
 | State | When | Art stage | Text column | Repair bar | Level-up | Secondary slot |
 |---|---|---|---|---|---|---|
-| **Locked, next** | First locked line | Dark silhouette (`outline` @ 70%) + padlock | Name + "Earns $500 per repair" teaser | Hidden | Replaced by one wide **Unlock** button (664×80): "Unlock Motorbike (o) $1.5K", `goal` orange when affordable, `disabled` + coins/price fill when not | Hidden (Unlock button spans the row) |
+| **Locked, next** | First locked line | Dark silhouette (`outline` @ 70%) + padlock | Name + "+$100 per repair with every level" teaser | Hidden | Replaced by one wide **Unlock** button (664×80): "Unlock Motorbike (o) $1.5K", `goal` orange when affordable, `disabled` + coins/price fill when not | Hidden (Unlock button spans the row) |
 | **Locked, later** | Locked and not the next | Silhouette, "?" instead of padlock | Name + "Unlock <previous line> first" (e.g. "Unlock Scooter first"), text at full opacity in `text.dark` | Hidden | Hidden | Hidden. Card body and art `card.dim` at 60% opacity; the text is **not** faded (it must stay readable) |
 | **Manual, idle** | Unlocked, no mechanic, no repair running | Full color, gentle idle bob; **"TAP!" hand hint** (see §5.3) | Normal | Empty track, centered label "Tap to repair" | Normal buy button | Mechanic slot (§5.5) |
 | **Manual, repairing** | Repair running | Vehicle shakes lightly (working), wrench sparks | Normal | Filling, label = time left (`2.6 s`) | Normal | Mechanic slot |
@@ -204,7 +204,7 @@ bar that fills several times per second just flickers. In fast mode:
   / affordable "Buy Tap Gloves!" (always with the verb, a bare item name is not a call to action).
 - Affordable + Shop goal: a small "›" chevron at the right end (x 528–552) shows the strip opens something.
 - **Goal choice (M1, proposal):** the next locked line. When all three lines are unlocked: the cheapest Shop item
-  not yet owned ("Next: Garage Lights"). When the Shop is complete: "Next: max out your lines" without a bar.
+  not yet owned ("Next: Garage Lights"). When the Shop is complete: "All upgrades bought! Saving up…" without a bar.
   From M4: the era goal "Move to the Workshop" once all lines are unlocked (order to be decided with the architect).
 - **States:**
   - Saving up: as drawn.
@@ -332,7 +332,7 @@ Every action gets a visual **and** a sound hook (see style guide §9). Timings f
 | 7 | Level up (affordable) | Button press (`t.press`); Lv chip pops (`t.pop`) with new number; "+1 Lv" float from the chip; pay line flashes green with the new value | `sfx.buy` | Hold-to-repeat: same, lighter (no float text after the 3rd repeat, just chip ticks) |
 | 8 | Level up / any buy, too expensive | Button shakes ±6 gu horizontally ×3 (200 ms); price text flashes `text.dark` → `goal` orange | `sfx.nope` | No toast (the price is visible already) |
 | 9 | Button becomes affordable | Disabled → buy color, shine sweep across the face (300 ms), one scale pulse 1.06 | none (too frequent) | Not repeated while it stays affordable, except mechanic and goal (pulse) |
-| 10 | Milestone reached (Lv 10/25/50/100/200) | Banner "SPEED ×2!" (`font.hero`, stroked) stamps over the card (scale 1.4 → 1, `Back.out`), star burst from the Lv chip, repair bar flashes, milestone bar empties and refills to the new range | `sfx.milestone` | Doesn't block input; banner gone after `t.celebrate` |
+| 10 | Milestone reached (Lv 10/25/50/100/200) | Banner "SPEED ×2!" (×4, ×8 when one purchase passes several milestones; `font.hero`, stroked) stamps over the card (scale 1.4 → 1, `Back.out`), star burst from the Lv chip, repair bar flashes, milestone bar empties and refills to the new range | `sfx.milestone` | Doesn't block input; banner gone after `t.celebrate` |
 | 11 | Mechanic hired | Mechanic character slides in from the right onto the stage, "AUTO" chip pops in where the button was, blue burst; first time only: toast "Your mechanic repairs this line for you" | `sfx.hire` | Bar starts looping right away |
 | 12 | Line unlocked | Padlock shakes (2 × 80 ms) and breaks into 3–4 pieces that fall; silhouette tweens to full color (400 ms); white flash; confetti in the line's color; card bounces 1.04 | `sfx.unlock` | Then: next card reveals (Locked-later → Locked-next, silhouette slides in, price fades in), goal strip slides to the new goal (old text slides left out, new slides in) |
 | 13 | Goal becomes affordable | Goal strip fills orange (§6), glow pulse every 1.5 s; the target card's button pulses in sync | — | Stops when bought or no longer affordable |
