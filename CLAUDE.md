@@ -35,6 +35,9 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
 - Browser checks share one dev server (started by the main session) but each checker gets its **own address**,
   so each has its own saved game: qa-tester `http://localhost:5173`, ui-designer `http://127.0.0.1:5173`,
   exploit-hunter `http://<LAN IP>:5173`. Each agent uses its own tab and closes it when done.
+- The Claude in Chrome extension is usually **not available to background agents**. Their fallback is headless
+  Chrome driven through the DevTools protocol, with a separate profile per run in the scratchpad, at their own
+  address. The implementer never uses a browser.
 - Make a checkpoint commit after the implementer finishes and before checks start, so checker additions stay separate.
 
 ### Decisions recorded from the user
