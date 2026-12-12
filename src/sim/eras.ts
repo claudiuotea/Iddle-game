@@ -3,7 +3,7 @@
  * S1-S4. Only those block until M9; lengths, visits and Blueprints are reported without a judgment.
  */
 import type { Content } from "../content";
-import { playedEras, quantiles, type CrowdRun, type PlayedEra, type Quantiles, type RepeatRun } from "./metrics";
+import { playedEras, quantiles, type CrowdRun, type EraMetrics, type PlayedEra, type Quantiles, type RepeatRun } from "./metrics";
 import { PRESET_NAMES } from "./players";
 import { MAX_LATER_ERA_SECONDS } from "./simulate";
 
@@ -52,6 +52,11 @@ export interface RunRow {
   allErasDone: Quantiles;
   blueprints: Quantiles;
   highestCoins: number;
+  orders: Quantiles;
+  cards: Quantiles;
+  /** Rush orders and Turbo cards (from their era on), as a share of all income of an era. */
+  ordersShare: number;
+  cardsShare: number;
 }
 
 export interface Crowd {
@@ -126,6 +131,15 @@ function allErasDone(run: CrowdRun, content: Content): number {
   return last?.finished ? last.start.elapsed + last.elapsed : Number.POSITIVE_INFINITY;
 }
 
+/** Average over all players and eras (from `fromEra` on) of a kind of money ÷ all money earned in the era. */
+function averageShare(runs: CrowdRun[], value: (e: EraMetrics) => number, fromEra?: string): number {
+  const shares = runs.flatMap((r) => {
+    const first = fromEra === undefined ? 0 : r.eras.findIndex((e) => e.era === fromEra);
+    return first < 0 ? [] : r.eras.slice(first).filter((e) => e.earned > 0).map((e) => value(e) / e.earned);
+  });
+  return shares.length === 0 ? 0 : shares.reduce((a, b) => a + b, 0) / shares.length;
+}
+
 export function runRows(crowds: Crowd[], content: Content): RunRow[] {
   return crowds.map(({ name: who, runs }) => ({
     who,
@@ -133,6 +147,11 @@ export function runRows(crowds: Crowd[], content: Content): RunRow[] {
     allErasDone: quantiles(runs.map((r) => allErasDone(r, content))),
     blueprints: quantiles(runs.map((r) => r.total.blueprints)),
     highestCoins: Math.max(...runs.map((r) => r.total.highestCoins)),
+    orders: quantiles(runs.map((r) => r.total.orders)),
+    cards: quantiles(runs.map((r) => r.total.cards)),
+    // Per era, then the average: money of different eras can't be added up.
+    ordersShare: averageShare(runs, (e) => e.ordersEarned),
+    cardsShare: averageShare(runs, (e) => e.cardsWorth, content.turbo.era),
   }));
 }
 
@@ -145,6 +164,8 @@ export const PROBLEM_LIMITS = {
   noMechanic: 0.05,
   /** S2: how much sooner a waiting player may finish the first Galaxy (median). */
   waitingGain: 0.05,
+  /** S2: the same for a player who holds back purchases to get rush orders. */
+  orderGain: 0.02,
   /** S3: a type's visits without a meaningful purchase in one era; players with more than MOST_EMPTY_IN_A_ROW in a row. */
   emptyVisits: 0.4,
   manyEmpty: 0.01,
@@ -182,7 +203,8 @@ export function findProblems(types: Crowd[], content: Content): ProblemCheck[] {
     const later = eraRows([crowd], content).filter((r) => r.era !== content.eras[0]!.id);
     const nameOf = (id: string) => content.eras.find((e) => e.id === id)!.name;
     const repeated = `${content.eras[content.eras.length - 1]!.name} 2 and later`;
-    for (const row of later) {
+    // Who holds back purchases on purpose also holds back the mechanic: that is their choice, not a stuck player.
+    for (const row of crowd.id === "activeHoldsBack" ? [] : later) {
       add({ id: "S1", title: "first visit without a mechanic", who, era: nameOf(row.era), value: row.noMechanicInFirstVisit, limit: PROBLEM_LIMITS.noMechanic, unit: "percent" });
     }
     for (const row of [...later.map((r) => ({ ...r, era: nameOf(r.era) })), ...repeatRows([crowd]).map((r) => ({ ...r, era: repeated }))]) {
@@ -210,6 +232,19 @@ export function findProblems(types: Crowd[], content: Content): ProblemCheck[] {
     const waits = done(id);
     if (active === undefined || waits === undefined || !Number.isFinite(active)) continue;
     add({ id: "S2", title, who: PRESET_NAMES[id]!, era: "", value: 1 - waits / active, limit: PROBLEM_LIMITS.waitingGain, unit: "percent" });
+  }
+  // Help must never pay more than playing (docs/milestones/M4b.md, AC 3): not at all in the first era, hardly later.
+  const garage = (id: string) => {
+    const crowd = types.find((c) => c.id === id);
+    return crowd && quantiles(crowd.runs.map((r) => (r.eras[0]?.era === content.eras[0]!.id ? r.eras[0].goalActive : null) ?? Number.POSITIVE_INFINITY)).median;
+  };
+  for (const [title, era, of, limit] of [
+    ["waiting for rush orders is faster by", content.eras[0]!.name, garage, 0],
+    ["waiting for rush orders is faster by", "", done, PROBLEM_LIMITS.orderGain],
+  ] as const) {
+    const [plays, holds] = [of("active"), of("activeHoldsBack")];
+    if (plays === undefined || holds === undefined || !Number.isFinite(plays)) continue;
+    add({ id: "S2", title: era === "" ? title : `${title} (${era})`, who: PRESET_NAMES.activeHoldsBack!, era, value: 1 - holds / plays, limit, unit: "percent" });
   }
   return checks;
 }

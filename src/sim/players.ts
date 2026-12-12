@@ -33,6 +33,8 @@ export interface PlayerTraits {
    * waiting pays). Everywhere else they change era at once.
    */
   waitsForReturn: "never" | "firstEra" | "everyEra";
+  /** Holds back purchases until the next rush order is offered (to see if that pays). */
+  waitsForOrders: boolean;
 }
 
 export const PRESETS: PlayerTraits[] = [
@@ -48,6 +50,7 @@ export const PRESETS: PlayerTraits[] = [
     mistakes: 0.05,
     savesBetweenVisits: 1,
     waitsForReturn: "never",
+    waitsForOrders: false,
   },
   {
     id: "optimizer",
@@ -61,6 +64,7 @@ export const PRESETS: PlayerTraits[] = [
     mistakes: 0,
     savesBetweenVisits: 0,
     waitsForReturn: "never",
+    waitsForOrders: false,
   },
   {
     id: "casual",
@@ -74,6 +78,7 @@ export const PRESETS: PlayerTraits[] = [
     mistakes: 0.1,
     savesBetweenVisits: 1,
     waitsForReturn: "never",
+    waitsForOrders: false,
   },
   {
     id: "impulsive",
@@ -87,6 +92,7 @@ export const PRESETS: PlayerTraits[] = [
     mistakes: 0.1,
     savesBetweenVisits: 0.25,
     waitsForReturn: "never",
+    waitsForOrders: false,
   },
   {
     id: "slow",
@@ -100,6 +106,7 @@ export const PRESETS: PlayerTraits[] = [
     mistakes: 0.02,
     savesBetweenVisits: 0,
     waitsForReturn: "never",
+    waitsForOrders: false,
   },
   {
     id: "idle",
@@ -113,6 +120,7 @@ export const PRESETS: PlayerTraits[] = [
     mistakes: 0.05,
     savesBetweenVisits: 1,
     waitsForReturn: "never",
+    waitsForOrders: false,
   },
 ];
 
@@ -126,6 +134,8 @@ export const EXTRA_PRESETS: PlayerTraits[] = [
   { ...ACTIVE, id: "activeWaits", waitsForReturn: "everyEra" },
   /** The stronger version: waits only before leaving the first era, where an absence is worth many times the goal. */
   { ...ACTIVE, id: "activeWaitsOnce", waitsForReturn: "firstEra" },
+  /** Buys nothing while a rush order can still come: does help pay more than playing? */
+  { ...ACTIVE, id: "activeHoldsBack", waitsForOrders: true },
 ];
 
 /** Names for the report. */
@@ -139,6 +149,7 @@ export const PRESET_NAMES: Record<string, string> = {
   neverSaves: "Never saves",
   activeWaits: "Active who waits",
   activeWaitsOnce: "Active who waits once",
+  activeHoldsBack: "Active who waits for orders",
 };
 
 /** Mixed crowds: percent of each preset (must add up to 100). */

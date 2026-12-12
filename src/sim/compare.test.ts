@@ -32,7 +32,8 @@ describe("fast against exact (§3.8)", () => {
     expect(compareRuns(exact, exact, GARAGE)).toHaveLength(17);
 
     const drift = (change: (r: PlayedEra) => Partial<PlayedEra>) => compareRuns(exact, exact.map((r) => ({ ...r, ...change(r) })), GARAGE).filter((r) => !r.ok).map((r) => r.label);
-    expect(drift((r) => ({ goalActive: r.goalActive! * 1.04 }))).toEqual([
+    // The shares too fast or too slow are left out: one of 20 players near the edge of the target changes them.
+    expect(drift((r) => ({ goalActive: r.goalActive! * 1.04 })).filter((label) => !label.startsWith("share"))).toEqual([
       "goal, active time, p10",
       "goal, active time, median",
       "goal, active time, p90",
@@ -48,7 +49,7 @@ describe("fast against exact (§3.8)", () => {
 
 describe("fast against exact in later eras (M4a §5.3)", () => {
   // A small version on the live numbers. The full one: `npm run sim -- --compare --era <era>`, 200 players of all six types.
-  const SMALL = 40;
+  const SMALL = 100;
   /** Small crowds: medians within 5%, as for the Garage above. The rest is as in the full check. */
   const LIMITS = { ...LATER_ERA_LIMITS, active: { ...LATER_ERA_LIMITS.active, median: 0.05 } };
   const laterEra = (era: string, preset: string, mode: SimOptions["mode"]) => {

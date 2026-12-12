@@ -11,17 +11,22 @@ import { cannotPay, eraGoalCost, tapLine } from "../core/actions";
 import { toAnalytics } from "../core/analytics";
 import { collectDeposit } from "../core/deposit";
 import { changeEra, previewEraChange } from "../core/eraChange";
-import type { GameEvent } from "../core/events";
+import { isMeaningful, type GameEvent } from "../core/events";
+import { acceptRushOrder, getHelp } from "../core/help";
+import { withoutBoosts } from "../core/modifiers";
 import { noteWallClock, returnFromAway } from "../core/offline";
 import { lineStats, tapProgress, tickWithEvents, tickWithPlay } from "../core/production";
 import { applyPurchase, type PurchaseOption } from "../core/purchases";
 import type { Rng } from "../core/rng";
-import { createInitialState, currentEra, type GameState } from "../core/state";
+import { createInitialState, currentEra, eraReached, type GameState } from "../core/state";
+import { getTurbo, pickTurboCard, type TurboCard } from "../core/turbo";
+import { getGoal } from "../core/view";
 import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RepeatRun, type RunMetrics, type RunTotals } from "./metrics";
 import { VARIATION, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
 import { eraIndexOf, startState, type EraStart } from "../core/eraStart";
 import {
   cheapestCost,
+  chooseCard,
   chooseNext,
   estimateIncome,
   idleManualLines,
@@ -46,7 +51,9 @@ export interface SimOptions {
 /** A real action of an exact run, at its game time (for the replay test). */
 export type RecordedAction =
   | { atSeconds: number; kind: "tap"; lineId: LineId }
-  | { atSeconds: number; kind: "buy"; option: PurchaseOption };
+  | { atSeconds: number; kind: "buy"; option: PurchaseOption }
+  | { atSeconds: number; kind: "order" }
+  | { atSeconds: number; kind: "card"; card: TurboCard };
 
 /** Fake wall clock at the start (ms since the epoch); the simulator never reads the real clock. */
 const WALL_START_MS = 1_700_000_000_000;
@@ -90,6 +97,8 @@ const newEraTally = (active: number, state: GameState) => ({
   income: [] as number[],
   tapEarned: 0,
   depositEarned: 0,
+  ordersEarned: 0,
+  cardsWorth: 0,
   returns: { count: 0, countLost: 0, lostSeconds: 0 },
   analytics: {} as Record<string, number>,
   earned: 0,
@@ -119,6 +128,10 @@ class PlayerRun {
   private perTap = 0;
   private targetPay = 0;
 
+  /** A sale was active when the player decided: its end changes the prices. */
+  private decidedOnSale = false;
+  private visitEnd = 0;
+
   private lostToCap = false;
   /** Active time since when nothing is affordable, or null. */
   private brokeSince: number | null = null;
@@ -140,6 +153,8 @@ class PlayerRun {
   private highestCoins = 0;
   private purchases = 0;
   private decisionCount = 0;
+  private orders = 0;
+  private cards = 0;
   private visits = 0;
 
   constructor(
@@ -228,6 +243,7 @@ class PlayerRun {
         sitting = false;
       }
       if (this.visitSeconds >= end || (sitting && this.waitingSinceVisit !== null)) break;
+      this.visitEnd = end;
       this.lookAtScreen();
       look = this.nextLook(look, end);
       this.playUntil(Math.min(look * lookSeconds, end));
@@ -265,19 +281,54 @@ class PlayerRun {
 
   /** Buys what was chosen (as often as a look allows) and starts idle manual lines. */
   private lookAtScreen(): void {
+    if (this.decidedOnSale !== (this.state.turbo.sale !== null)) this.decide();
+    this.takeHelpAndCards();
     if (this.brokeSince !== null && canPay(this.state, this.cheapest)) this.endBroke();
     for (let i = 0; i < this.traits.buysPerLook; i++) {
       const { option, cost } = this.choice;
-      if (option === null || !canPay(this.state, cost)) break;
+      if (option === null || !canPay(this.state, cost) || this.holdsBack()) break;
       const bought = applyPurchase(this.state, option, this.content);
       if (!bought.ok) throw new Error(`purchase failed: ${bought.reason} (${JSON.stringify(option)})`);
       this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "buy", option });
       if (option.kind === "depositCap") this.lostToCap = false;
+      const { sale } = this.state.turbo;
+      if (sale) this.era.cardsWorth += sale.savingLeft - (bought.state.turbo.sale?.savingLeft ?? 0);
       this.accept(bought.state, bought.events);
       this.decide();
     }
     if (this.brokeSince === null && this.choice.option !== null && !canPay(this.state, this.cheapest)) this.brokeSince = this.activeSeconds;
     for (const lineId of idleManualLines(this.state, this.content)) this.tap(lineId);
+  }
+
+  /** A rush order can be accepted once this long without a meaningful purchase, and after the pause. */
+  private secondsToOffer(state: GameState): number {
+    return Math.max(this.content.help.orderAfterSeconds - state.help.stuckSeconds, state.help.pauseSeconds);
+  }
+
+  /** The player who tries to live from rush orders: waits for the next one, unless the goal can be bought (then none comes). */
+  private holdsBack(): boolean {
+    return this.traits.waitsForOrders && this.state.help.pauseSeconds === 0 && this.secondsToOffer(this.state) > 0 && !getGoal(this.state, this.content).canBuy;
+  }
+
+  private takeHelpAndCards(): void {
+    if (this.secondsToOffer(this.state) <= 0 && getHelp(this.state, this.content).kind === "offer") {
+      const accepted = acceptRushOrder(this.state, this.content);
+      if (!accepted.ok) throw new Error(`rush order failed: ${accepted.reason}`);
+      this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "order" });
+      this.orders++;
+      this.accept(accepted.state, accepted.events);
+    }
+    if (this.state.turbo.charge < this.content.turbo.tapsToFill) return;
+    const turbo = getTurbo(this.state, this.content);
+    if (!turbo.full) return;
+    const card = chooseCard(turbo, this.choice, this.visitEnd - this.visitSeconds);
+    const picked = pickTurboCard(this.state, card, this.content);
+    if (!picked.ok) throw new Error(`card failed: ${picked.reason}`);
+    this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "card", card });
+    this.cards++;
+    if (card === "boost") this.era.cardsWorth += (turbo.boost.multiplier - 1) * turbo.boost.seconds * estimateIncome(this.state, this.traits, this.content);
+    this.accept(picked.state, picked.events);
+    if (card === "sale") this.decide();
   }
 
   private endBroke(): void {
@@ -297,7 +348,8 @@ class PlayerRun {
     this.cheapest = cheapestCost(this.state, this.content);
     this.target = tapTarget(this.state, this.content);
     this.perTap = tapProgress(this.state, this.content);
-    this.targetPay = lineStats(this.state, this.target, this.content).payPerRepair;
+    this.targetPay = lineStats(withoutBoosts(this.state), this.target, this.content).payPerRepair;
+    this.decidedOnSale = this.state.turbo.sale !== null;
     // Saving for the goal on purpose isn't "nothing affordable" (T9 leaves the final saving out).
     if (this.choice.option === null) this.brokeSince = null;
   }
@@ -365,10 +417,29 @@ class PlayerRun {
     if (this.brokeSince !== null) cost = Math.min(cost, this.cheapest);
     const { lookSeconds } = this.traits;
     const last = Math.ceil(visitLength / lookSeconds);
-    const enoughAt = (n: number) => canPay(this.jump(Math.min(n * lookSeconds, visitLength)).state, cost);
+    // Also stop where a rush order can be accepted, the meter is full, or a sale ends.
+    const { turbo } = this.state;
+    const waitsForOffer = this.secondsToOffer(this.state) > 0;
+    const fills = turbo.charge < this.content.turbo.tapsToFill;
+    const enoughAt = (n: number) => {
+      const { state } = this.jump(Math.min(n * lookSeconds, visitLength));
+      return (
+        canPay(state, cost) ||
+        (waitsForOffer && this.secondsToOffer(state) <= 0) ||
+        (fills && state.turbo.charge >= this.content.turbo.tapsToFill) ||
+        (turbo.sale !== null && state.turbo.sale === null)
+      );
+    };
 
     const income = estimateIncome(this.state, this.traits, this.content);
-    const guess = look + Math.ceil((cost - this.state.coins) / income / lookSeconds);
+    let wait = (cost - this.state.coins) / income;
+    if (waitsForOffer) wait = Math.min(wait, this.secondsToOffer(this.state));
+    if (turbo.sale?.started) wait = Math.min(wait, turbo.sale.secondsLeft);
+    if (fills && eraReached(this.state, this.content.turbo.era, this.content)) {
+      const perSecond = this.content.turbo.chargePerSecond + this.traits.tapsPerSecond * this.traits.tapShare;
+      wait = Math.min(wait, turbo.restSeconds + (this.content.turbo.tapsToFill - turbo.charge) / perSecond);
+    }
+    const guess = look + Math.ceil(wait / lookSeconds);
     let next = Math.min(last, Math.max(look + 1, guess));
     // The guess can be a few looks late: go back to the first look with enough money. If it is early, the player
     // looks there without buying, and the next guess starts with the money actually made.
@@ -411,8 +482,9 @@ class PlayerRun {
     const tapped = tapLine(this.state, lineId, this.content);
     if (!tapped.ok) return;
     this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "tap", lineId });
+    const boost = this.state.turbo.boostSeconds > 0 ? this.content.turbo.boostMultiplier : 1;
     // Only taps on the target line hit a running repair: the others are starts of idle lines.
-    if (before.repairing) this.era.tapEarned += (before.hasMechanic ? this.perTap : Math.min(this.perTap, 1 - before.progress)) * this.targetPay;
+    if (before.repairing) this.era.tapEarned += (before.hasMechanic ? this.perTap : Math.min(this.perTap, 1 - before.progress)) * this.targetPay * boost;
     this.accept(tapped.state, tapped.events);
   }
 
@@ -446,6 +518,14 @@ class PlayerRun {
       } else if (e.type === "depositCollected") {
         this.addEarned(e.amount);
         this.era.depositEarned += e.amount;
+      } else if (e.type === "rushOrderDone") {
+        this.addEarned(e.pays);
+        this.era.ordersEarned += e.pays;
+      } else if (e.type === "turboCardPicked") {
+        if (e.card === "bag") {
+          this.addEarned(e.amount);
+          this.era.cardsWorth += e.amount;
+        }
       } else if (e.type === "eraChanged") {
         // Not a purchase of the era. Nothing is in the deposit here: every return collects it.
         this.spent += e.cost;
@@ -464,6 +544,7 @@ class PlayerRun {
 
   /** The name of a meaningful purchase (§3.7), or null for ordinary levels. */
   private meaningfulName(e: GameEvent): string | null {
+    if (!isMeaningful(e, this.content)) return null;
     switch (e.type) {
       case "lineUnlocked":
         return `unlock ${e.lineId}`;
@@ -475,7 +556,7 @@ class PlayerRun {
         return `cap ${e.hours}h`;
       case "levelsBought": {
         const reached = this.content.lines.milestones.filter((m) => m.level <= e.level && m.level > e.level - e.count);
-        return reached.length > 0 ? `${e.lineId} level ${reached[reached.length - 1]!.level}` : null;
+        return `${e.lineId} level ${reached[reached.length - 1]!.level}`;
       }
       default:
         return null;
@@ -498,6 +579,8 @@ class PlayerRun {
       visits: this.visits,
       purchases: this.purchases,
       decisions: this.decisionCount,
+      orders: this.orders,
+      cards: this.cards,
       taps: this.state.stats.totalTaps,
       coins: this.state.coins,
       earned: this.earned,
@@ -552,6 +635,8 @@ class PlayerRun {
       shopItems: state.shopOwned.length,
       tapEarned: era.tapEarned,
       depositEarned: era.depositEarned,
+      ordersEarned: era.ordersEarned,
+      cardsWorth: era.cardsWorth,
       returns: era.returns,
       capHours: this.content.deposit.capLevels[state.deposit.capLevel]!.hours,
       analytics: era.analytics,

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { tapLine } from "../core/actions";
+import { acceptRushOrder } from "../core/help";
 import { tick } from "../core/production";
 import { applyPurchase } from "../core/purchases";
 import { createInitialState } from "../core/state";
@@ -51,6 +52,13 @@ describe("what the simulator reports, measured again (seed 3, live content)", ()
           taps.push(action.atSeconds);
           continue;
         }
+        if (action.kind === "order") {
+          const accepted = acceptRushOrder(s, CONTENT);
+          if (!accepted.ok) throw new Error(accepted.reason);
+          s = accepted.state;
+          continue;
+        }
+        if (action.kind === "card") throw new Error("no Turbo in the first era");
         const { option } = action;
         const levelBefore = option.kind === "levels" ? s.lines[option.lineId]!.level : 0;
         const bought = applyPurchase(s, option);

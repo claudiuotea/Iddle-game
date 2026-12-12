@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { CONTENT as FIXTURE } from "../content/fixture";
 import { tapLine } from "../core/actions";
+import { acceptRushOrder } from "../core/help";
 import { tick } from "../core/production";
 import { applyPurchase } from "../core/purchases";
-import { createInitialState } from "../core/state";
+import { createInitialState, type GameState } from "../core/state";
 import { ok } from "../core/testing";
+import { pickTurboCard } from "../core/turbo";
 import { patchContent } from "./patch";
 import { EXTRA_PRESETS, PRESETS, findPreset, playerSeed, type PlayerTraits } from "./players";
 import { simulatePlayer, type RecordedAction, type SimOptions } from "./simulate";
@@ -26,6 +28,19 @@ function play(preset: string | PlayerTraits, player: number, changes: Partial<Si
   const traits = typeof preset === "string" ? findPreset(preset) : preset;
   const seed = playerSeed(1, traits.id, player);
   return withFirstEra(simulatePlayer(traits, { content: SLOW, seed, mode: "fast", until: { kind: "era", era: "garage" }, ...changes }, record));
+}
+
+function replay(s: GameState, action: RecordedAction) {
+  switch (action.kind) {
+    case "tap":
+      return tapLine(s, action.lineId, SLOW);
+    case "buy":
+      return applyPurchase(s, action.option, SLOW);
+    case "order":
+      return acceptRushOrder(s, SLOW);
+    case "card":
+      return pickTurboCard(s, action.card, SLOW);
+  }
 }
 
 describe("simulatePlayer", () => {
@@ -104,7 +119,7 @@ describe("simulatePlayer", () => {
     };
     for (const action of record) {
       advanceTo(action.atSeconds);
-      s = ok(action.kind === "tap" ? tapLine(s, action.lineId, SLOW) : applyPurchase(s, action.option, SLOW));
+      s = ok(replay(s, action));
     }
     advanceTo(r.goalElapsed!);
     expect(Object.fromEntries(Object.entries(s.lines).map(([id, l]) => [id, l.level]))).toEqual(r.levels);
@@ -172,11 +187,33 @@ describe("simulatePlayer", () => {
   });
 });
 
+const ERAS = slowedEras(FIXTURE);
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+describe("help and Turbo (M4b)", () => {
+  it("players accept rush orders and pick cards in both modes, and the money still adds up", () => {
+    for (const mode of MODES) {
+      const record: RecordedAction[] = [];
+      const { eras, total } = simulatePlayer(findPreset("active"), { content: ERAS, seed: 1, mode, until: { kind: "days", days: 2 } }, record);
+      if (mode === "exact") expect(record.filter((a) => a.kind === "card")).toHaveLength(total.cards);
+      expect(total.cards).toBeGreaterThan(0);
+      expect(eras[0]!.cardsWorth).toBe(0);
+      expect(Math.abs(total.coins + total.spent + total.leftBehind - total.earned)).toBeLessThanOrEqual(1e-6 * total.earned);
+    }
+  });
+
+  it("a player who holds back purchases gets rush orders, but isn't faster", () => {
+    const runs = (id: string) => [0, 1, 2, 3, 4].map((player) => play(id, player));
+    const [plays, holds] = [runs("active"), runs("activeHoldsBack")];
+    expect(sum(holds.map((r) => r.total.orders))).toBeGreaterThan(0);
+    expect(sum(holds.map((r) => r.ordersEarned))).toBeGreaterThan(0);
+    expect(sum(holds.map((r) => r.goalActive!))).toBeGreaterThan(sum(plays.map((r) => r.goalActive!)));
+  });
+});
+
 describe("several eras (M4a §5.2)", () => {
-  const ERAS = slowedEras(FIXTURE);
   const all: Partial<SimOptions> = { content: ERAS, until: { kind: "era", era: "moon" } };
   const days = (n: number): Partial<SimOptions> => ({ content: ERAS, until: { kind: "days", days: n } });
-  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
   it("plays every type through all eras, in both modes, with the money adding up (AC 17)", () => {
     for (const { id } of [...PRESETS, ...EXTRA_PRESETS]) {
@@ -216,9 +253,9 @@ describe("several eras (M4a §5.2)", () => {
     const { eras, total } = play("active", 0, days(1));
     const firstReturn = eras[1]!.timeline.find((e) => e.visit === 2)!;
     expect(eras[0]!.visits).toBe(1);
-    expect(firstReturn.active).toBeGreaterThanOrEqual(180);
+    expect(firstReturn.active).toBeGreaterThanOrEqual(180 - 1e-6);
     expect(firstReturn.elapsed - firstReturn.active).toBeGreaterThan(2 * 3600);
-    expect(eras[1]!.timeline.filter((e) => e.visit === 1).every((e) => e.active <= 180)).toBe(true);
+    expect(eras[1]!.timeline.filter((e) => e.visit === 1).every((e) => e.active <= 180 + 1e-6)).toBe(true);
     expect(total.visits).toBeGreaterThan(1);
   });
 
@@ -242,9 +279,12 @@ describe("several eras (M4a §5.2)", () => {
     expect(eras[0]).toMatchObject({ era: "yard", finished: true, start: { active: 0, elapsed: 0, coins: 2000 } });
     expect(total.blueprints).toBe(7);
     expect(brokenRules).toEqual([]);
-    // More Blueprints are faster.
-    const rich = play("casual", 0, { content: ERAS, start: { ...start, blueprints: 200 }, until: { kind: "era", era: "yard" } });
-    expect(rich.goalActive!).toBeLessThan(eras[0]!.goalActive!);
+    // More Blueprints are faster; never slower for one player (the goal is often bought at the start of the same visit).
+    const times = (blueprints: number) =>
+      [0, 1, 2, 3, 4, 5].map((player) => play("casual", player, { content: ERAS, start: { ...start, blueprints }, until: { kind: "era", era: "yard" } }).goalActive!);
+    const [few, many] = [times(7), times(200)];
+    expect(many.every((time, i) => time <= few[i]!)).toBe(true);
+    expect(sum(many)).toBeLessThan(0.9 * sum(few));
     expect(() => play("casual", 0, { content: ERAS, start, until: { kind: "era", era: "garage" } })).toThrow(/starts after/);
     expect(() => play("casual", 0, { until: { kind: "era", era: "mars" } })).toThrow(/unknown era/);
   });
