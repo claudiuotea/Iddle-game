@@ -11,7 +11,16 @@ export function activeModifiers(state: GameState, content: Content = CONTENT): M
   if (state.blueprints > 0) {
     modifiers.push({ stat: "pay", target: "all", multiplier: 1 + content.prestige.incomePerBlueprint * state.blueprints });
   }
+  if (state.turbo.boostSeconds > 0) modifiers.push({ stat: "pay", target: "all", multiplier: content.turbo.boostMultiplier });
   return modifiers;
+}
+
+/**
+ * The same state with its normal income. For everything that looks further ahead than a boost lasts, and for time away:
+ * deposit, waiting times, coin bag, rush order.
+ */
+export function withoutBoosts(state: GameState): GameState {
+  return state.turbo.boostSeconds > 0 ? { ...state, turbo: { ...state.turbo, boostSeconds: 0 } } : state;
 }
 
 function product(state: GameState, stat: ModifierStat, lineId: LineId | null, content: Content): number {

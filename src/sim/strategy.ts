@@ -5,11 +5,12 @@
 import type { Content, LineId } from "../content";
 import { cannotPay, eraGoalCost, levelCost, maxAffordableLevels } from "../core/actions";
 import { depositCapSeconds } from "../core/deposit";
-import { nextMilestone } from "../core/modifiers";
+import { nextMilestone, withoutBoosts } from "../core/modifiers";
 import { incomePerSecond, lineStats, tapProgress, tappedRepairSeconds, type SteadyPlay } from "../core/production";
 import { applyPurchase, purchaseOptions, type PurchaseOption } from "../core/purchases";
 import type { Rng } from "../core/rng";
 import { currentEra, type GameState } from "../core/state";
+import type { TurboCard, TurboView } from "../core/turbo";
 import { CAP_COIN_SHARE, LEVEL_STEP, MISTAKE_WAIT_SECONDS, TAP_PERIOD_SECONDS, type PlayerTraits } from "./players";
 
 // ---------- Tapping ----------
@@ -97,9 +98,10 @@ function idleWhenTapped(repairSeconds: number, perTap: number, traits: PlayerTra
 
 /**
  * Money per second this player makes with this state: automated lines, manual lines started at each look,
- * and speed-up taps. Used to judge purchases and waiting times, never to pay out.
+ * and speed-up taps, at the normal income (a boost is too short to judge by). Used to judge purchases and waiting times, never to pay out.
  */
-export function estimateIncome(state: GameState, traits: PlayerTraits, content: Content): number {
+export function estimateIncome(current: GameState, traits: PlayerTraits, content: Content): number {
+  const state = withoutBoosts(current);
   let income = 0;
   let bestPay = 0;
   let bestBusyShare = 1;
@@ -200,7 +202,7 @@ function levelStep(state: GameState, option: PurchaseOption, content: Content): 
 
 /** Whether the next return will pay the era goal with the coins and the income of this moment. */
 function nextReturnPaysGoal(state: GameState, awaySeconds: number, content: Content): boolean {
-  const deposit = incomePerSecond(state, content) * Math.min(awaySeconds, depositCapSeconds(state, content));
+  const deposit = incomePerSecond(withoutBoosts(state), content) * Math.min(awaySeconds, depositCapSeconds(state, content));
   return state.coins + deposit >= eraGoalCost(state, content);
 }
 
@@ -282,4 +284,17 @@ function milestoneOptions(state: GameState, content: Content): PurchaseOption[] 
     options.push({ kind: "levels", lineId, count, cost, affordable: cannotPay(state, cost) === null });
   }
   return options;
+}
+
+// ---------- Turbo cards ----------
+
+/**
+ * The card this player takes: the sale when their next purchase makes good use of it, otherwise the boost when there is
+ * time left to play it, otherwise the coin bag.
+ */
+export function chooseCard(turbo: TurboView, choice: Choice, visitSecondsLeft: number): TurboCard {
+  const kind = choice.option?.kind;
+  const onSale = kind === "unlockLine" || kind === "mechanic" || kind === "shopItem";
+  if (turbo.sale.available && onSale && choice.cost * turbo.sale.share >= turbo.bag.amount / 2) return "sale";
+  return visitSecondsLeft >= turbo.boost.seconds ? "boost" : "bag";
 }

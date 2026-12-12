@@ -23,7 +23,11 @@ export type SfxHook =
   | "sfx.goalReady"
   | "sfx.van"
   | "sfx.eraStart"
-  | "sfx.blueprint";
+  | "sfx.blueprint"
+  | "sfx.hint"
+  | "sfx.rushOrder"
+  | "sfx.turboReady"
+  | "sfx.turboCard";
 
 const MIN_GAP_MS = 50;
 const lastPlayed = new Map<SfxHook, number>();

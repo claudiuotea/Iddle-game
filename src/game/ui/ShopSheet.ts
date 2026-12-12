@@ -9,7 +9,9 @@
 import * as Phaser from "phaser";
 import type { ShopItemView } from "../../core/view";
 import { formatMoney } from "../format";
+import { saleMark } from "../turboTexts";
 import { Button, closeButton } from "./Button";
+import { Tag } from "./Tag";
 import { COLOR, CSS, DEPTH, FONT, H, MEANING, T, W, addText, drawCoin, drawPadlock, getRenderScale, styleText } from "./theme";
 
 const SHEET_TOP = 184;
@@ -30,6 +32,8 @@ interface Row {
   btnTitle: Phaser.GameObjects.Text | null;
   btnPrice: Phaser.GameObjects.Text | null;
   btnCoin: Phaser.GameObjects.Graphics | null;
+  /** "−10%" while the Turbo sale lowers the price. */
+  sale: Tag | null;
   ownedChip: Phaser.GameObjects.Container;
   lockedInfo: Phaser.GameObjects.Container | null;
   owned: boolean;
@@ -225,7 +229,7 @@ export class ShopSheet {
     ownedChip.setVisible(item.owned).setAngle(-4);
     root.add(ownedChip);
 
-    const row: Row = { id: item.id, root, top, bg, button: null, btnTitle: null, btnPrice: null, btnCoin: null, ownedChip, lockedInfo: null, owned: item.owned, wasAffordable: item.canBuy };
+    const row: Row = { id: item.id, root, top, bg, button: null, btnTitle: null, btnPrice: null, btnCoin: null, sale: null, ownedChip, lockedInfo: null, owned: item.owned, wasAffordable: item.canBuy };
 
     if (item.lockedLineName !== null && !item.owned) {
       const info = s.add.container(468, 12);
@@ -246,7 +250,8 @@ export class ShopSheet {
       row.btnTitle = addText(s, 104, 24, "Buy", FONT.button, CSS.white, true).setOrigin(0.5);
       row.btnPrice = addText(s, 104, 64, "", FONT.small, CSS.white, true).setOrigin(0, 0.5);
       row.btnCoin = s.add.graphics();
-      button.face.add([row.btnTitle, row.btnCoin, row.btnPrice]);
+      row.sale = new Tag(s, 172, 6);
+      button.face.add([row.btnTitle, row.btnCoin, row.btnPrice, row.sale]);
       root.add(button);
       row.button = button;
     }
@@ -292,6 +297,7 @@ export class ShopSheet {
       row.button.setLook({ colors: affordable ? MEANING.buy : MEANING.disabled, progress: affordable ? null : Math.min(1, coins / item.cost) });
       const price = formatMoney(item.cost, "up");
       row.btnTitle!.setVisible(affordable);
+      row.sale!.setTag(saleMark(item.saleOff));
       row.btnPrice!.setText(price);
       styleText(row.btnPrice!, affordable ? CSS.white : CSS.textDark, affordable ? FONT.small.stroke : 0);
       const coinSize = affordable ? 24 : 30;

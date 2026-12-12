@@ -6,7 +6,9 @@ import * as Phaser from "phaser";
 import type { LineView } from "../../core/view";
 import { formatMoney, formatRate, formatTime } from "../format";
 import { levelGainText } from "../screenTexts";
+import { saleMark } from "../turboTexts";
 import { Button } from "./Button";
+import { Tag } from "./Tag";
 import { drawVehicle, linePaint } from "./lineArt";
 import {
   COLOR,
@@ -59,6 +61,8 @@ export interface CardContext {
   hintAlways: boolean;
   /** Current coins, for the coins/price fill on disabled buttons. */
   coins: number;
+  /** A rush order for this vehicle is running. */
+  rush: boolean;
 }
 
 export class LineCard {
@@ -73,6 +77,9 @@ export class LineCard {
   private readonly lockIcon: Phaser.GameObjects.Graphics;
   private readonly lockQuestion: Phaser.GameObjects.Text;
   private readonly tapHint: Phaser.GameObjects.Container;
+  private readonly rushTag: Tag;
+  private readonly mechSale: Tag;
+  private readonly unlockSale: Tag;
   private readonly nameText: Phaser.GameObjects.Text;
   private readonly lvChip: Phaser.GameObjects.Container;
   private readonly lvChipBg: Phaser.GameObjects.Graphics;
@@ -180,14 +187,17 @@ export class LineCard {
     this.mechLine1 = addText(scene, 112, 22, "", FONT.small, CSS.white, true).setOrigin(0.5);
     this.mechLine2 = addText(scene, 112, 56, "", FONT.small, CSS.white, true).setOrigin(0.5);
     this.autoText = addText(scene, 132, 40, "AUTO", FONT.button, "#1F6FB2").setOrigin(0.5);
-    this.mechBtn.face.add([this.mechIcon, this.mechLine1, this.mechLine2, this.autoText]);
+    this.mechSale = new Tag(scene, 192, -8);
+    this.mechBtn.face.add([this.mechIcon, this.mechLine1, this.mechLine2, this.autoText, this.mechSale]);
 
     // Unlock button (locked, next): spans the row.
     this.unlockBtn = new Button(scene, 12, 184, 664, 80, { onPress: () => cb.onUnlock(lineId) });
     this.unlockTitle = addText(scene, 332, 40, "", FONT.button, CSS.white, true).setOrigin(1, 0.5);
     this.unlockPrice = addText(scene, 0, 40, "", FONT.button, CSS.white, true).setOrigin(0, 0.5);
     this.unlockCoin = scene.add.graphics();
-    this.unlockBtn.face.add([this.unlockTitle, this.unlockCoin, this.unlockPrice]);
+    this.unlockSale = new Tag(scene, 618, 2);
+    this.unlockBtn.face.add([this.unlockTitle, this.unlockCoin, this.unlockPrice, this.unlockSale]);
+    this.rushTag = new Tag(scene, STAGE.x + 44, STAGE.y + STAGE.h - 16, MEANING.goal);
 
     // Tap area: the card above its buttons (reacts on pointerdown).
     const toGu = (p: Phaser.Input.Pointer) => ({ x: p.x / getRenderScale(), y: p.y / getRenderScale() });
@@ -218,6 +228,7 @@ export class LineCard {
       this.levelBtn,
       this.mechBtn,
       this.unlockBtn,
+      this.rushTag,
       this.tapZone,
       this.lockedZone,
       this.tapHint,
@@ -289,6 +300,9 @@ export class LineCard {
     this.lockedZone.input!.enabled = lockedLater;
 
     this.nameText.setText(view.name);
+    this.rushTag.setTag(ctx.rush ? "RUSH" : null);
+    this.mechSale.setTag(view.status === "manual" && view.mechanicAvailable ? saleMark(view.mechanicSaleOff) : null);
+    this.unlockSale.setTag(view.isNextUnlock ? saleMark(view.unlockSaleOff) : null);
     if (locked) {
       this.statsText.setText(lockedLater ? `Unlock ${ctx.previousLineName ?? "the previous line"} first` : `+${formatMoney(view.basePayPerRepair, "down", true)} per repair with every level`);
       this.updateUnlockButton(view, ctx, timeMs);

@@ -100,6 +100,8 @@ export const CONTENT: Content = {
     ],
   },
   prestige: { incomePerBlueprint: 0.05, blueprintsAtGoal: 5, blueprintPower: 0.5, maxPerChange: 10, carryShare: 0.01, repeatGoalGrowth: 0.15 },
+  help: { firstEraHintSeconds: 120, hintSeconds: 180, hintMaxWaitSeconds: 600, orderAfterSeconds: 180, orderPaySeconds: 60, orderMaxGoalShare: 0.02, orderRunSeconds: 20, orderTapSeconds: 0.5, orderPauseSeconds: 600 },
+  turbo: { era: "yard", tapsToFill: 50, chargePerSecond: 0.25, restSeconds: 1200, boostMultiplier: 2, boostSeconds: 180, bagIncomeSeconds: 180, bagMaxGoalShare: 0.01, saleShare: 0.1, saleSeconds: 30, saleMaxIncomeSeconds: 180 },
   offline: { minAwaySeconds: 60, returnScreenSeconds: 1800, maxAwaySeconds: 2_592_000, maxClockDebtSeconds: 86_400 },
   saveLimits: { maxLineLevel: 100_000, maxCoins: 1e300, maxElapsedSeconds: 1e12, maxBlueprints: 1e6 },
 };

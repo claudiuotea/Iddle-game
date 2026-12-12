@@ -62,6 +62,13 @@ const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
   }),
   // v3 (M2, M3) -> v4 (M4a): no Blueprints yet; only the Garage existed.
   3: (raw) => ({ ...raw, saveVersion: 4, blueprints: 0, lastEraRuns: 0 }),
+  // v4 (M4a) -> v5 (M4b): nobody is stuck yet, the Turbo meter is empty.
+  4: (raw) => ({
+    ...raw,
+    saveVersion: 5,
+    help: { stuckSeconds: 0, pauseSeconds: 0, order: null },
+    turbo: { charge: 0, restSeconds: 0, boostSeconds: 0, sale: null },
+  }),
 };
 
 class SaveError extends Error {
@@ -130,6 +137,16 @@ function obj(raw: Raw, key: string): Raw {
   return v;
 }
 
+function objOrNull(raw: Raw, key: string): Raw | null {
+  return raw[key] === null ? null : obj(raw, key);
+}
+
+function str(raw: Raw, key: string): string {
+  const v = raw[key];
+  if (typeof v !== "string") throw new SaveError(`${key} must be a string`);
+  return v;
+}
+
 /**
  * Checks the structure of the current version and types only: objects where objects belong, finite numbers, booleans,
  * lists, a known era. Throws SaveError on the first problem. Ranges are fixed later by normalize().
@@ -164,6 +181,10 @@ function validate(raw: Raw, content: Content): GameState {
   const stats = obj(raw, "stats");
   const deposit = obj(raw, "deposit");
   const wallClock = obj(raw, "wallClock");
+  const help = obj(raw, "help");
+  const order = objOrNull(help, "order");
+  const turbo = obj(raw, "turbo");
+  const sale = objOrNull(turbo, "sale");
 
   return {
     saveVersion: SAVE_VERSION,
@@ -188,6 +209,17 @@ function validate(raw: Raw, content: Content): GameState {
     wallClock: {
       lastSeenMs: numOrNull(wallClock, "lastSeenMs"),
       firstSeenMs: numOrNull(wallClock, "firstSeenMs"),
+    },
+    help: {
+      stuckSeconds: num(help, "stuckSeconds"),
+      pauseSeconds: num(help, "pauseSeconds"),
+      order: order && { lineId: str(order, "lineId"), pays: num(order, "pays"), secondsLeft: num(order, "secondsLeft") },
+    },
+    turbo: {
+      charge: num(turbo, "charge"),
+      restSeconds: num(turbo, "restSeconds"),
+      boostSeconds: num(turbo, "boostSeconds"),
+      sale: sale && { savingLeft: num(sale, "savingLeft"), secondsLeft: num(sale, "secondsLeft"), started: bool(sale, "started") },
     },
   };
 }
@@ -255,9 +287,28 @@ function normalize(raw: GameState, content: Content): GameState {
     const item = era.shop.find((i) => i.id === id);
     return item !== undefined && !shopItemLineLocked(withLines, item);
   });
+  const { order } = state.help;
+  const orderRuns = order !== null && (lines[order.lineId]?.level ?? 0) >= 1;
+  const help: GameState["help"] = {
+    stuckSeconds: clamp(state.help.stuckSeconds, 0, limits.maxElapsedSeconds),
+    pauseSeconds: clamp(state.help.pauseSeconds, 0, content.help.orderPauseSeconds),
+    order: orderRuns
+      ? { ...order, pays: clamp(order.pays, 0, limits.maxCoins), secondsLeft: clamp(order.secondsLeft, 0, content.help.orderRunSeconds) }
+      : null,
+  };
+  const { charge, restSeconds, boostSeconds, sale } = state.turbo;
+  const turbo: GameState["turbo"] = {
+    charge: clamp(charge, 0, content.turbo.tapsToFill),
+    restSeconds: clamp(restSeconds, 0, content.turbo.restSeconds),
+    boostSeconds: clamp(boostSeconds, 0, limits.maxElapsedSeconds),
+    sale:
+      sale !== null && sale.savingLeft > 0 && sale.secondsLeft > 0
+        ? { ...sale, savingLeft: Math.min(sale.savingLeft, limits.maxCoins), secondsLeft: Math.min(sale.secondsLeft, content.turbo.saleSeconds) }
+        : null,
+  };
   const now = state.elapsedSeconds;
   const recentTapTimes = state.recentTapTimes
     .filter((t) => t > now - content.taps.windowSeconds && t <= now)
     .slice(-content.taps.maxPerSecond);
-  return { ...withLines, shopOwned, recentTapTimes };
+  return { ...withLines, shopOwned, recentTapTimes, help, turbo };
 }

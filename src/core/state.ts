@@ -8,7 +8,7 @@
 import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type ShopItemId } from "../content";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface LineState {
   /** 0 = locked, >= 1 = unlocked. */
@@ -43,6 +43,26 @@ export interface WallClockState {
   firstSeenMs: number | null;
 }
 
+/** Help for a player who makes no progress (help.ts). All in seconds of play: time away never counts. */
+export interface HelpState {
+  /** Since the last meaningful purchase. */
+  stuckSeconds: number;
+  /** Until a rush order can be offered again. */
+  pauseSeconds: number;
+  /** The accepted rush order. An offer isn't stored: it follows from the state. */
+  order: { lineId: LineId; pays: number; secondsLeft: number } | null;
+}
+
+/** The Turbo meter (turbo.ts). Boost and sale run in seconds of play, the rest also while away. */
+export interface TurboState {
+  /** In taps, from 0 to content.turbo.tapsToFill. */
+  charge: number;
+  restSeconds: number;
+  boostSeconds: number;
+  /** `started`: the first purchase started the clock. */
+  sale: { savingLeft: number; secondsLeft: number; started: boolean } | null;
+}
+
 export interface GameState {
   saveVersion: number;
   rngState: number;
@@ -65,6 +85,8 @@ export interface GameState {
   stats: { coinsEarnedThisRun: number; totalTaps: number };
   deposit: DepositState;
   wallClock: WallClockState;
+  help: HelpState;
+  turbo: TurboState;
 }
 
 /**
@@ -81,6 +103,8 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   "deposit.capLevel": "kept",
   "wallClock.lastSeenMs": "kept",
   "wallClock.firstSeenMs": "kept",
+  "turbo.charge": "kept",
+  "turbo.restSeconds": "kept",
   /** The era change sets these two to their new values. */
   blueprints: "kept",
   lastEraRuns: "kept",
@@ -94,6 +118,9 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   /** Counts for Blueprints and for the money that moves along (eraChange.ts). */
   "deposit.amount": "reset",
   "deposit.filledSeconds": "reset",
+  help: "reset",
+  "turbo.boostSeconds": "reset",
+  "turbo.sale": "reset",
 };
 
 export function lockedLine(): LineState {
@@ -124,6 +151,8 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
     stats: { coinsEarnedThisRun: 0, totalTaps: 0 },
     deposit: { amount: 0, filledSeconds: 0, capLevel: 0 },
     wallClock: { lastSeenMs: null, firstSeenMs: null },
+    help: { stuckSeconds: 0, pauseSeconds: 0, order: null },
+    turbo: { charge: 0, restSeconds: 0, boostSeconds: 0, sale: null },
   };
 }
 
@@ -168,6 +197,11 @@ export function currentEra(state: Pick<GameState, "eraIndex">, content: Content 
   const era = content.eras[state.eraIndex];
   if (!era) throw new RangeError(`no era at index ${state.eraIndex}`);
   return era;
+}
+
+/** Whether the player is in this era or a later one (features and deposit levels open by era). */
+export function eraReached(state: Pick<GameState, "eraIndex">, eraId: string, content: Content = CONTENT): boolean {
+  return content.eras.slice(0, state.eraIndex + 1).some((e) => e.id === eraId);
 }
 
 /** The last era can be repeated forever. */

@@ -55,6 +55,7 @@ export const MEANING = {
   progress: { fill: 0x7cf08a, edge: 0x2e8b3a },
   danger: { fill: 0xe5484d, edge: 0xa3262b },
   era: { fill: 0x8e5cf7, edge: 0x5b32b8 },
+  turbo: { fill: 0xff4fa3, edge: 0xb8246b },
 } as const satisfies Record<string, ColorPair>;
 
 /** CSS color strings for text. */
@@ -70,6 +71,8 @@ export const CSS = {
   /** Purple text: light on dark panels, dark on cream (the fill color itself is too weak as text). */
   eraLight: "#B79CFF",
   eraDark: "#5B32B8",
+  /** Pink text on dark panels. */
+  turboLight: "#FF8CC4",
 } as const;
 
 export const FONT_FAMILY = "Fredoka, system-ui, sans-serif";

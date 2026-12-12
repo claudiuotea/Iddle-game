@@ -2,8 +2,11 @@
  * What the main screen says, from the view (docs/ui/garage-screen.md, docs/ui/era-change.md §2, §5.1, §7). Pure, so it is
  * unit-tested; the components in ui/ only draw it.
  */
+import { CONTENT } from "../content";
+import type { HelpView } from "../core/help";
 import type { GarageView, LineView } from "../core/view";
 import { formatCount, formatMoney, formatRate, formatTime } from "./format";
+import { saleMark } from "./turboTexts";
 
 /** "Galaxy", and in its repeated runs "Galaxy 2", "Galaxy 3", … */
 export function eraTitle(name: string, run: number): string {
@@ -73,24 +76,61 @@ export interface GoalStripData {
   call: string | null;
   /** Tapping the strip opens something: "›" shows it while affordable. */
   opensSheet: boolean;
+  icon: "goal" | "house" | "rocket" | "piggy" | "rush";
+  /** The Turbo sale lowers the price noticeably: the same rule as the mark on the buttons. */
+  onSale: boolean;
+  /** A rush order on offer: what it pays, with an ACCEPT button instead of the bar and the price. */
+  offer: string | null;
 }
 
 /** Eras one flies to: the strip shows a rocket instead of a house. */
 const SPACE_ERAS = ["orbit", "galaxy"];
 
-export function goalStripData(view: Pick<GarageView, "goal" | "coins">): GoalStripData {
+const NO_HELP: HelpView = { kind: "none" };
+
+/** What to save for, in a sentence: "Motorbike", "the Launch Pad", "the next Galaxy". */
+function goalInSentence(goal: GarageView["goal"]): string {
+  if (goal.kind !== "eraGoal") return goal.name;
+  const [id, run] = goal.id.split(":");
+  const era = CONTENT.eras.find((e) => e.id === id);
+  if (!era) return goal.name;
+  return Number(run) > 1 ? `the next ${era.name}` : era.phrase.the;
+}
+
+/** The strip: the goal, or help for a stuck player in its place (docs/ui/era-change.md §10). */
+export function goalStripData(view: Pick<GarageView, "goal" | "coins">, help: HelpView = NO_HELP): GoalStripData {
   const g = view.goal;
   const what = g.kind === "unlockLine" ? `Unlock ${g.name}` : g.kind === "shopItem" ? `Buy ${g.name}` : g.name;
   const toSpace = SPACE_ERAS.includes(g.id.split(":")[0]!);
-  return {
+  const look = g.kind !== "eraGoal" ? "goal" : toSpace ? "rocket" : "house";
+  const goal: GoalStripData = {
     key: `${g.kind}:${g.id}`,
     label: g.canBuy ? `${what}!` : `Next: ${what}`,
     have: view.coins,
     price: g.cost,
     wait: g.canBuy || g.etaSeconds === null ? null : `~${formatTime(g.etaSeconds)}`,
     affordable: g.canBuy,
-    look: g.kind !== "eraGoal" ? "goal" : toSpace ? "rocket" : "house",
+    look,
     call: g.kind === "eraGoal" ? "Tap to see what you get" : null,
     opensSheet: g.kind !== "unlockLine",
+    icon: look,
+    onSale: saleMark(g.saleOff) !== null,
+    offer: null,
+  };
+  if (g.canBuy || help.kind === "none") return goal;
+  if (help.kind === "hint") {
+    const name = goalInSentence(g);
+    const minutes = Math.ceil(help.waitSeconds / 60);
+    return { ...goal, label: help.waitSeconds < 60 ? `Almost there: ${name}!` : `Save ${minutes} min for ${name}!`, icon: "piggy" };
+  }
+  const order = { ...goal, label: `Rush order: ${help.lineName}`, look: "goal", icon: "rush", call: null, opensSheet: false, onSale: false } as const;
+  if (help.kind === "offer") return { ...order, key: "rushOffer", wait: null, offer: `Pays ${formatMoney(help.pays, "down")}` };
+  return {
+    ...order,
+    key: "rushOrder",
+    // The bar runs to the end of the order; the number on the right is what it pays.
+    have: (help.pays * (help.runSeconds - help.secondsLeft)) / help.runSeconds,
+    price: help.pays,
+    wait: `${Math.ceil(help.secondsLeft)} s`,
   };
 }

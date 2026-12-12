@@ -3,10 +3,10 @@
  * most cap seconds of production since the last collect; the cap can be raised with coins.
  */
 import { CONTENT, type Content } from "../content";
-import { cannotPay, fail, type ActionResult } from "./actions";
+import { cannotPay, fail, purchased, type ActionResult } from "./actions";
 import { addEarnings } from "./production";
 import { roundPrice } from "./price";
-import type { GameState } from "./state";
+import { eraReached, type GameState } from "./state";
 
 /** Most production seconds the deposit holds at its current cap level. */
 export function depositCapSeconds(state: Pick<GameState, "deposit">, content: Content = CONTENT): number {
@@ -38,8 +38,7 @@ export function nextDepositCapLevel(state: Pick<GameState, "deposit">, content: 
 
 /** Whether the player has reached the era from which this cap level can be bought. Levels owned earlier stay owned. */
 export function depositCapOpen(state: Pick<GameState, "eraIndex">, level: number, content: Content = CONTENT): boolean {
-  const { era } = capLevelDef(level, content);
-  return content.eras.slice(0, state.eraIndex + 1).some((e) => e.id === era);
+  return eraReached(state, capLevelDef(level, content).era, content);
 }
 
 /** Price of a deposit cap level (Infinity for a level that doesn't exist). */
@@ -56,9 +55,9 @@ export function buyDepositCap(state: GameState, content: Content = CONTENT): Act
   const cost = depositCapCost(state, capLevel, content);
   const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
-  return {
-    ok: true,
-    state: { ...state, coins: state.coins - cost, deposit: { ...state.deposit, capLevel } },
-    events: [{ type: "depositCapUpgraded", capLevel, hours: capLevelDef(capLevel, content).hours, cost }],
-  };
+  return purchased(
+    { ...state, coins: state.coins - cost, deposit: { ...state.deposit, capLevel } },
+    { type: "depositCapUpgraded", capLevel, hours: capLevelDef(capLevel, content).hours, cost },
+    content,
+  );
 }

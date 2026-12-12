@@ -20,6 +20,8 @@ export const CONTENT: Content = {
   taps: { ...ECONOMY.taps },
   deposit: { capLevels: ECONOMY.deposit.capLevels.map((l) => ({ ...l })) },
   prestige: { ...ECONOMY.prestige },
+  help: { ...ECONOMY.help },
+  turbo: { ...ECONOMY.turbo },
   offline: { ...ECONOMY.offline },
   saveLimits: { ...ECONOMY.saveLimits },
 };

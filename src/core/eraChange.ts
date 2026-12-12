@@ -5,6 +5,7 @@
  */
 import { CONTENT, type Content } from "../content";
 import { cannotPay, eraGoalCost, fail, type ActionResult } from "./actions";
+import { withoutBoosts } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { roundPrice } from "./price";
 import { currentEra, eraRun, isLastEra, nextRun, startEra, type GameState } from "./state";
@@ -33,6 +34,8 @@ export interface EraChangePreview {
   /** Extra income from Blueprints before and after: 0.3 = +30%. */
   bonusBefore: number;
   bonusAfter: number;
+  /** How much all income grows by this change: 1.2 = ×1.2. */
+  incomeFactor: number;
   /** Waiting time for one more Blueprint at the current income; null at the highest number or without income. */
   nextBlueprintSeconds: number | null;
   /** Coins and deposit left after paying, the most that can move along, and what does. */
@@ -103,7 +106,7 @@ export function previewEraChange(state: GameState, content: Content = CONTENT): 
   const change = calculate(state, content);
   const { cost, earned, highest, blueprints, blueprintsAfter } = change;
   const { blueprintsAtGoal, incomePerBlueprint } = content.prestige;
-  const income = playIncomePerSecond(state, content);
+  const income = playIncomePerSecond(withoutBoosts(state), content);
   const wait = (missing: number): number | null => (missing <= 0 ? 0 : income > 0 ? missing / income : null);
   const missingCoins = Math.max(0, cost - state.coins);
   return {
@@ -119,6 +122,7 @@ export function previewEraChange(state: GameState, content: Content = CONTENT): 
     blueprintsAfter,
     bonusBefore: state.blueprints * incomePerBlueprint,
     bonusAfter: blueprintsAfter * incomePerBlueprint,
+    incomeFactor: (1 + blueprintsAfter * incomePerBlueprint) / (1 + state.blueprints * incomePerBlueprint),
     nextBlueprintSeconds: blueprints >= highest ? null : wait(earnedFor(blueprints + 1, cost, content) - earned),
     leftover: change.leftover,
     carryLimit: change.carryLimit,

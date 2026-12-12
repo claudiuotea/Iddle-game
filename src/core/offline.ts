@@ -10,7 +10,9 @@
 import { CONTENT, type Content } from "../content";
 import { depositCapSeconds } from "./deposit";
 import type { GameEvent } from "./events";
-import { advanceGameTime, advanceProduction, tickWithEvents, type LineCompletion } from "./production";
+import { withoutBoosts } from "./modifiers";
+import { restWhileAway } from "./playTime";
+import { addEarnings, advanceGameTime, advanceProduction, type LineCompletion } from "./production";
 import type { GameState } from "./state";
 
 export type ClockCheck = "first" | "ok" | "backward" | "forwardCapped";
@@ -61,10 +63,16 @@ export function noteWallClock(state: GameState, wallNowMs: number, content: Cont
   return stamp(state, acceptWallClock(state.wallClock.lastSeenMs, wallNowMs, content).lastSeenMs, wallNowMs);
 }
 
+/** Production at the normal income: a boost waits for the player. */
+function awayProduction(state: GameState, seconds: number, content: Content) {
+  const produced = advanceProduction(withoutBoosts(state), seconds, content);
+  return { ...produced, state: { ...produced.state, turbo: state.turbo } };
+}
+
 /**
  * Clock-free part of returnFromAway: fills the deposit up to the cap, advances game time by awaySeconds.
  * Production runs for at most the deposit's remaining cap time (since the last collect). Additive:
- * crediting a then b gives the same as a + b, so an absence can be split (M6 raids, M7 boosts).
+ * crediting a then b gives the same as a + b, so an absence can be split (M6 raids). Boosts, help and sales wait for the player.
  */
 export function creditAway(
   state: GameState,
@@ -74,13 +82,13 @@ export function creditAway(
   if (awaySeconds === 0) return { state, creditedSeconds: 0, earned: 0, completed: [] };
   const { amount: before, filledSeconds: filled } = state.deposit;
   const creditedSeconds = Math.min(awaySeconds, Math.max(0, depositCapSeconds(state, content) - filled));
-  const produced = advanceProduction(state, creditedSeconds, content);
+  const produced = awayProduction(state, creditedSeconds, content);
   const amount = Math.min(content.saveLimits.maxCoins, before + produced.earned);
   // An empty deposit never blocks the next absence, unless a repair that started to fill it is still running.
   const filling = amount > 0 || (creditedSeconds > 0 && Object.values(produced.state.lines).some((l) => l.repairing));
   const deposit = { ...state.deposit, amount, filledSeconds: filling ? filled + creditedSeconds : 0 };
   return {
-    state: advanceGameTime({ ...produced.state, deposit }, awaySeconds, content),
+    state: restWhileAway(advanceGameTime({ ...produced.state, deposit }, awaySeconds, content), awaySeconds),
     creditedSeconds,
     earned: produced.earned,
     completed: produced.completed,
@@ -88,8 +96,8 @@ export function creditAway(
 }
 
 /**
- * Credits the time since the last stamp. Under offline.minAwaySeconds it is ticked into coins like
- * online play. Longer, it goes into the deposit (creditAway); game time advances by the full accepted time.
+ * Credits the time since the last stamp. Under offline.minAwaySeconds it pays into coins like
+ * online play (at the normal income). Longer, it goes into the deposit (creditAway); game time advances by the full accepted time.
  */
 export function returnFromAway(
   state: GameState,
@@ -108,13 +116,10 @@ export function returnFromAway(
     mode = "none";
   } else if (awaySeconds < content.offline.minAwaySeconds) {
     mode = "short";
-    const ticked = tickWithEvents(next, awaySeconds, content);
-    next = ticked.state;
-    for (const e of ticked.events) {
-      if (e.type !== "repairsCompleted") continue;
-      earned += e.earned;
-      events.push({ ...e, via: "away" });
-    }
+    const produced = awayProduction(next, awaySeconds, content);
+    next = addEarnings(restWhileAway(advanceGameTime(produced.state, awaySeconds, content), awaySeconds), produced.earned, content);
+    earned = produced.earned;
+    events = produced.completed.map((c) => ({ type: "repairsCompleted", ...c, via: "away" }));
   } else {
     mode = "deposit";
     const credit = creditAway(next, awaySeconds, content);

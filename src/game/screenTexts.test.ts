@@ -87,9 +87,35 @@ describe("goalStripData", () => {
   });
 
   it("uses the rocket for eras in space", () => {
-    const goal = (id: string) => ({ kind: "eraGoal" as const, id, name: "Go", cost: 1, canBuy: false, etaSeconds: null });
+    const goal = (id: string) => ({ kind: "eraGoal" as const, id, name: "Go", cost: 1, canBuy: false, etaSeconds: null, saleOff: 0 });
     expect(goalStripData({ goal: goal("orbit:1"), coins: 0 }).look).toBe("rocket");
     expect(goalStripData({ goal: goal("galaxy:4"), coins: 0 }).look).toBe("rocket");
     expect(goalStripData({ goal: goal("launchPad:1"), coins: 0 }).look).toBe("house");
+  });
+
+  describe("help for a stuck player", () => {
+    const goal = (kind: "unlockLine" | "eraGoal", id: string, name: string, canBuy = false) => ({ goal: { kind, id, name, cost: 100, canBuy, etaSeconds: 125, saleOff: 0 }, coins: 10 });
+    const motorbike = goal("unlockLine", "motorbike", "Motorbike");
+    const order = { lineId: "scooter", lineName: "Scooter", pays: 4500 };
+
+    it("hints how long to save, with minutes rounded up", () => {
+      const hint = (waitSeconds: number) => ({ kind: "hint" as const, waitSeconds });
+      expect(goalStripData(motorbike, hint(125))).toMatchObject({ label: "Save 3 min for Motorbike!", icon: "piggy", price: 100, key: "unlockLine:motorbike" });
+      expect(goalStripData(motorbike, hint(59)).label).toBe("Almost there: Motorbike!");
+      expect(goalStripData(goal("eraGoal", "yard:1", "Move to the Yard"), hint(125)).label).toBe("Save 3 min for the Yard!");
+      expect(goalStripData(goal("eraGoal", "moon:3", "Jump to Moon 3"), hint(125)).label).toBe("Save 3 min for the next Moon!");
+    });
+
+    it("offers a rush order, then shows how it runs", () => {
+      expect(goalStripData(motorbike, { kind: "offer", ...order })).toMatchObject({ label: "Rush order: Scooter", offer: "Pays $4.5K", wait: null, icon: "rush" });
+      const running = goalStripData(motorbike, { kind: "running", ...order, secondsLeft: 12, runSeconds: 20 });
+      expect(running).toMatchObject({ offer: null, price: 4500, wait: "12 s" });
+      expect(running.have / running.price).toBeCloseTo(0.4, 9);
+    });
+
+    it("a goal that can be bought always comes first", () => {
+      const ready = goalStripData(goal("unlockLine", "motorbike", "Motorbike", true), { kind: "offer", ...order });
+      expect(ready).toMatchObject({ label: "Unlock Motorbike!", offer: null, icon: "goal" });
+    });
   });
 });

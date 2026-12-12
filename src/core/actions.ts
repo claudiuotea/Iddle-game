@@ -3,7 +3,9 @@
  */
 import { CONTENT, type Content, type LineId, type ShopItemDef, type ShopItemId } from "../content";
 import { PROGRESS_EPSILON, addEarnings, lineStats, splitProgress, tapProgress } from "./production";
-import type { GameEvent } from "./events";
+import { isMeaningful, type GameEvent } from "./events";
+import { tapPlayTime } from "./playTime";
+import { afterSalePurchase, salePrice } from "./sale";
 import { roundPrice } from "./price";
 import { currentEra, findLineDef, isLastEra, type GameState, type LineState } from "./state";
 
@@ -23,7 +25,13 @@ export type ActionFailure =
   /** buyDepositCap: already at the highest level. */
   | "maxLevel"
   /** buyDepositCap: the next level can only be bought from a later era on. */
-  | "eraLocked";
+  | "eraLocked"
+  /** acceptRushOrder: there is no offer right now. */
+  | "noOffer"
+  /** pickTurboCard: the meter isn't full (or not open yet). */
+  | "turboNotFull"
+  /** pickTurboCard: this card would do nothing now. */
+  | "cardUnavailable";
 
 export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 
@@ -33,6 +41,12 @@ export const fail = (reason: ActionFailure): ActionResult => ({ ok: false, reaso
 export function cannotPay(state: GameState, cost: number): ActionFailure | null {
   if (!Number.isFinite(cost)) return "costNotFinite";
   return state.coins >= cost ? null : "notEnoughCoins";
+}
+
+/** A finished purchase. A meaningful one ends the time of being stuck (help.ts). */
+export function purchased(state: GameState, event: GameEvent, content: Content): ActionResult {
+  const next = isMeaningful(event, content) && state.help.stuckSeconds > 0 ? { ...state, help: { ...state.help, stuckSeconds: 0 } } : state;
+  return { ok: true, state: next, events: [event] };
 }
 
 function withLine(state: GameState, lineId: LineId, line: LineState): GameState {
@@ -62,14 +76,17 @@ export function tapLine(state: GameState, lineId: LineId, content: Content = CON
     recentTapTimes: [...recent, now],
     stats: { ...state.stats, totalTaps },
   };
-  const tapped: GameEvent = { type: "tapped", lineId, totalTaps };
+  const tapped: GameEvent[] = [{ type: "tapped", lineId, totalTaps }];
+  const timed = tapPlayTime(next, lineId, content);
+  next = timed.state;
+  tapped.push(...timed.events);
 
   if (!line.repairing) {
-    return { ok: true, state: withLine(next, lineId, { ...line, repairing: true, progress: 0 }), events: [tapped] };
+    return { ok: true, state: withLine(next, lineId, { ...line, repairing: true, progress: 0 }), events: tapped };
   }
 
   const total = line.progress + tapProgress(state, content);
-  if (total < 1 - PROGRESS_EPSILON) return { ok: true, state: withLine(next, lineId, { ...line, progress: total }), events: [tapped] };
+  if (total < 1 - PROGRESS_EPSILON) return { ok: true, state: withLine(next, lineId, { ...line, progress: total }), events: tapped };
 
   const { payPerRepair } = lineStats(state, lineId, content);
   let count = 1;
@@ -84,7 +101,7 @@ export function tapLine(state: GameState, lineId: LineId, content: Content = CON
   return {
     ok: true,
     state: addEarnings(next, earned, content),
-    events: [tapped, { type: "repairsCompleted", lineId, count, earned, via: "tap" }],
+    events: [...tapped, { type: "repairsCompleted", lineId, count, earned, via: "tap" }],
   };
 }
 
@@ -99,7 +116,7 @@ export function nextLockedLineId(state: GameState, content: Content = CONTENT): 
 /** Price of unlocking a line (Infinity for an unknown line). */
 export function unlockCost(state: GameState, lineId: LineId, content: Content = CONTENT): number {
   const def = findLineDef(state, lineId, content);
-  return def ? roundPrice(def.unlockCost) : Number.POSITIVE_INFINITY;
+  return def ? salePrice(state, def.unlockCost, content) : Number.POSITIVE_INFINITY;
 }
 
 export function unlockLine(state: GameState, lineId: LineId, content: Content = CONTENT): ActionResult {
@@ -111,11 +128,8 @@ export function unlockLine(state: GameState, lineId: LineId, content: Content = 
   const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, level: 1, hasMechanic: false, repairing: false, progress: 0 });
-  return {
-    ok: true,
-    state: { ...next, coins: state.coins - cost },
-    events: [{ type: "lineUnlocked", lineId, cost }],
-  };
+  const { unlockCost: fullPrice } = findLineDef(state, lineId, content)!;
+  return purchased(afterSalePurchase({ ...next, coins: state.coins - cost }, fullPrice, cost), { type: "lineUnlocked", lineId, cost }, content);
 }
 
 /**
@@ -159,17 +173,13 @@ export function buyLevels(state: GameState, lineId: LineId, count: number, conte
   if (unpaid) return fail(unpaid);
   const level = line.level + count;
   const next = withLine(state, lineId, { ...line, level });
-  return {
-    ok: true,
-    state: { ...next, coins: state.coins - cost },
-    events: [{ type: "levelsBought", lineId, count, cost, level }],
-  };
+  return purchased({ ...next, coins: state.coins - cost }, { type: "levelsBought", lineId, count, cost, level }, content);
 }
 
 /** Price of a line's mechanic (Infinity for an unknown line). */
 export function mechanicCost(state: GameState, lineId: LineId, content: Content = CONTENT): number {
   const def = findLineDef(state, lineId, content);
-  return def ? roundPrice(def.mechanicCost) : Number.POSITIVE_INFINITY;
+  return def ? salePrice(state, def.mechanicCost, content) : Number.POSITIVE_INFINITY;
 }
 
 /** Whether the line is unlocked and has the level a mechanic needs (true also once hired). */
@@ -190,11 +200,12 @@ export function hireMechanic(state: GameState, lineId: LineId, content: Content 
   if (unpaid) return fail(unpaid);
   const next = withLine(state, lineId, { ...line, hasMechanic: true, repairing: true });
   const mechanicsOwned = Object.values(next.lines).filter((l) => l.hasMechanic).length;
-  return {
-    ok: true,
-    state: { ...next, coins: state.coins - cost },
-    events: [{ type: "mechanicHired", lineId, cost, mechanicsOwned }],
-  };
+  const { mechanicCost: fullPrice } = findLineDef(state, lineId, content)!;
+  return purchased(
+    afterSalePurchase({ ...next, coins: state.coins - cost }, fullPrice, cost),
+    { type: "mechanicHired", lineId, cost, mechanicsOwned },
+    content,
+  );
 }
 
 // ---------- Shop ----------
@@ -212,7 +223,7 @@ export function shopItemLineLocked(state: GameState, item: ShopItemDef): boolean
 /** Price of a Shop item (Infinity for an unknown item). */
 export function shopItemCost(state: GameState, itemId: ShopItemId, content: Content = CONTENT): number {
   const item = findShopItem(state, itemId, content);
-  return item ? roundPrice(item.cost) : Number.POSITIVE_INFINITY;
+  return item ? salePrice(state, item.cost, content) : Number.POSITIVE_INFINITY;
 }
 
 export function buyShopItem(state: GameState, itemId: ShopItemId, content: Content = CONTENT): ActionResult {
@@ -223,11 +234,8 @@ export function buyShopItem(state: GameState, itemId: ShopItemId, content: Conte
   const cost = shopItemCost(state, itemId, content);
   const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
-  return {
-    ok: true,
-    state: { ...state, coins: state.coins - cost, shopOwned: [...state.shopOwned, itemId] },
-    events: [{ type: "shopItemBought", itemId, cost }],
-  };
+  const next = { ...state, coins: state.coins - cost, shopOwned: [...state.shopOwned, itemId] };
+  return purchased(afterSalePurchase(next, item.cost, cost), { type: "shopItemBought", itemId, cost }, content);
 }
 
 // ---------- Era goal ----------

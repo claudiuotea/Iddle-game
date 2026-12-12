@@ -1,6 +1,6 @@
 /**
- * Bottom nav (docs/ui/garage-screen.md §7). M1 draws only the Shop slot (slot 1); the other slots
- * are added by later milestones (slot 5 is the raid log in M6). The buy-amount toggle sits beside
+ * Bottom nav (docs/ui/garage-screen.md §7). Draws the bar and the Shop (slot 1). Slot 2 is the
+ * Turbo (TurboButton.ts); the others are added by later milestones (slot 5 is the raid log in M6). The buy-amount toggle sits beside
  * the goal strip (BuyToggle.ts).
  */
 import * as Phaser from "phaser";
@@ -11,7 +11,8 @@ const SLOT_W = 128;
 const SLOT_H = 112;
 const SLOT_X = [88, 224, 360, 496, 632];
 
-function slot(scene: Phaser.Scene, index: number, onTap: () => void): { root: Phaser.GameObjects.Container; icon: Phaser.GameObjects.Container } {
+/** One place of the bar: an icon that dips when pressed, and a large touch area. */
+export function navSlot(scene: Phaser.Scene, index: number, onTap: () => void): { root: Phaser.GameObjects.Container; icon: Phaser.GameObjects.Container } {
   const root = scene.add.container(SLOT_X[index]!, TOP + 8 + SLOT_H / 2).setDepth(DEPTH.hud);
   const icon = scene.add.container(0, -14);
   root.add(icon);
@@ -39,7 +40,7 @@ export class BottomNav {
     bar.fillRect(0, TOP, W, 4);
 
     // Slot 1: Shop.
-    const shop = slot(scene, 0, onShop);
+    const shop = navSlot(scene, 0, onShop);
     const g = scene.add.graphics();
     // Placeholder icon: a shop awning over a counter.
     g.fillStyle(COLOR.card, 1);
