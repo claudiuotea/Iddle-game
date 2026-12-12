@@ -19,6 +19,9 @@ export function raidBadge({ open, energy, raid }: RaidsView): boolean {
   return open && (raid !== null || energy.amount >= energy.max);
 }
 
+/** An energy find shows as a few coins in the pile. */
+const ENERGY_IN_PILE = 0.15;
+
 export interface SafeText {
   kind: SafeDef["kind"];
   text: string;
@@ -35,6 +38,22 @@ export function safeText({ safe, coins }: { safe: SafeDef; coins: number }): Saf
     case "alarm":
       return { kind: "alarm", text: "ALARM" };
   }
+}
+
+/** Units of the best find of a level; Infinity if all its finds are equal, because then none is special. */
+export function jackpotUnits(level: Pick<RaidLevelView, "safes">): number {
+  const units = level.safes.flatMap(({ safe }) => (safe.kind === "coins" ? [safe.units] : []));
+  return units.length > 1 ? Math.max(...units) : Number.POSITIVE_INFINITY;
+}
+
+export const isJackpot = (safe: SafeDef, jackpot: number): boolean => safe.kind === "coins" && safe.units >= jackpot;
+
+/** Size of the pile of loot on screen, 0..1: against the best that this level can give. */
+export function pileSize(raid: RunningRaidView, level: Pick<RaidLevelView, "safes">): number {
+  const best = Math.max(...level.safes.map(({ safe }) => (safe.kind === "coins" ? safe.units : 0)));
+  const opened = raid.safes.filter((s) => s !== null);
+  const units = opened.reduce((sum, { safe }) => sum + (safe.kind === "coins" ? safe.units : 0), 0);
+  return Math.min(1, units / (best * (opened.length + raid.picksLeft)) + (raid.energy > 0 ? ENERGY_IN_PILE : 0));
 }
 
 export interface RaidLevelTexts {

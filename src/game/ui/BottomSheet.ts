@@ -19,10 +19,14 @@ export class BottomSheet {
     private readonly top: number,
     title: string,
     private readonly onClose: () => void,
+    /** Asked when the player taps outside; the game itself can always close it. */
+    mayTapAway: () => boolean = () => true,
   ) {
     this.dim = scene.add.rectangle(0, 168, W, H - 168, COLOR.shadow, 0.5).setOrigin(0).setDepth(DEPTH.sheet - 1).setVisible(false);
     this.closeZone = scene.add.zone(0, 0, W, top).setOrigin(0).setDepth(DEPTH.sheet).setInteractive();
-    this.closeZone.on("pointerup", () => this.close());
+    this.closeZone.on("pointerup", () => {
+      if (mayTapAway()) this.close();
+    });
     this.closeZone.input!.enabled = false;
 
     this.content = scene.add.container(0, H).setDepth(DEPTH.sheet).setVisible(false);

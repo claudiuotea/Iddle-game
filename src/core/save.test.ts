@@ -32,7 +32,7 @@ describe("save", () => {
   it("round-trips a played state exactly (AC 16)", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(6);
+    expect(JSON.parse(json).saveVersion).toBe(7);
     const loaded = parseSave(json);
     expect(loaded).toEqual({ ok: true, state: s });
   });
@@ -200,7 +200,7 @@ describe("save", () => {
     const { deposit: _d, wallClock: _w, help: _h, turbo: _t, ...v2 } = s;
     const loaded = parseSave(JSON.stringify({ ...v2, saveVersion: 2 }));
     expect(loaded).toEqual({ ok: true, state: { ...s, ...EMPTY_M4B }, migratedFrom: 2 });
-    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(6);
+    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(7);
     expect(s.deposit).toEqual({ amount: 0, filledSeconds: 0, capLevel: 0 });
     expect(s.wallClock).toEqual({ lastSeenMs: null, firstSeenMs: null });
   });
@@ -269,7 +269,7 @@ describe("save", () => {
       deposit: { amount: era.goal.cost / 3, filledSeconds: 5000.5, capLevel: 1 },
       wallClock: { lastSeenMs: 1.7e12, firstSeenMs: 1.6e12 },
       help: { stuckSeconds: 201.5, pauseSeconds: 595.5, order: { lineId: era.lines[1]!.id, pays: 1234.5, secondsLeft: 15.5 } },
-      turbo: { charge: 12.25, restSeconds: 700.5, boostSeconds: 61.25, sale: { savingLeft: 99.5, secondsLeft: 20.25, started: true } },
+      turbo: { charge: 50, cards: ["energy", "bag"], restSeconds: 700.5, boostSeconds: 61.25, sale: { savingLeft: 99.5, secondsLeft: 20.25, started: true } },
       energy: { amount: 7, refillSeconds: 900.5 },
       // No raids in the Garage: a raid there would be dropped.
       raid: eraIndex === 0 ? null : { levelId: "safe", targetId: "rex", unit: 123.5, seed: 99, safes: [{ kind: "coins", units: 2 }, { kind: "empty" }, { kind: "alarm" }, { kind: "energy", energy: 2 }, { kind: "empty" }], opened: [4, 0] },
@@ -296,10 +296,10 @@ describe("save", () => {
       expect(load(broken).ok, JSON.stringify(broken)).toBe(false);
     }
     const order = { lineId: "bicycle", pays: 1e308, secondsLeft: 1e9 };
-    const huge = load({ help: { stuckSeconds: -5, pauseSeconds: 1e300, order }, turbo: { charge: 1e9, restSeconds: 1e9, boostSeconds: 1e300, sale: { savingLeft: 1e308, secondsLeft: 1e9, started: false } } });
+    const huge = load({ help: { stuckSeconds: -5, pauseSeconds: 1e300, order }, turbo: { charge: 1e9, cards: ["bag", "energy", "boost"], restSeconds: 1e9, boostSeconds: 1e300, sale: { savingLeft: 1e308, secondsLeft: 1e9, started: false } } });
     if (!huge.ok) throw new Error(huge.error);
     expect(huge.state.help).toEqual({ stuckSeconds: 0, pauseSeconds: 600, order: { lineId: "bicycle", pays: 1e300, secondsLeft: 20 } });
-    expect(huge.state.turbo).toEqual({ charge: 50, restSeconds: 1200, boostSeconds: 1e12, sale: { savingLeft: 1e300, secondsLeft: 30, started: false } });
+    expect(huge.state.turbo).toEqual({ charge: 50, cards: ["bag", "energy", "boost"], restSeconds: 1200, boostSeconds: 1e12, sale: { savingLeft: 1e300, secondsLeft: 30, started: false } });
     expect(Number.isFinite(tick(huge.state, 1000, LIVE).coins)).toBe(true);
     // Unknown, or a vehicle that isn't unlocked.
     for (const lineId of ["spaceship", "motorbike"]) {

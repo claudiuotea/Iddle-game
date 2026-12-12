@@ -4,14 +4,17 @@
  */
 import type { Content, LineId } from "../content";
 import type { GameEvent } from "./events";
+import { drawCards } from "./turboDraw";
 import { eraReached, type GameState, type TurboState } from "./state";
 
-/** Adds to the meter, up to full. Nothing is added while it rests or before its era. */
-function charged(state: GameState, turbo: TurboState, amount: number, content: Content): { turbo: TurboState; events: GameEvent[] } {
+/** Adds to the meter, up to full; then its cards are drawn. Nothing is added while it rests or before its era. */
+function charged(state: GameState, turbo: TurboState, amount: number, content: Content): { turbo: TurboState; rngState: number; events: GameEvent[] } {
   const { era, tapsToFill } = content.turbo;
-  if (amount <= 0 || turbo.restSeconds > 0 || turbo.charge >= tapsToFill || !eraReached(state, era, content)) return { turbo, events: [] };
+  if (amount <= 0 || turbo.restSeconds > 0 || turbo.charge >= tapsToFill || !eraReached(state, era, content)) return { turbo, rngState: state.rngState, events: [] };
   const charge = Math.min(tapsToFill, turbo.charge + amount);
-  return { turbo: { ...turbo, charge }, events: charge >= tapsToFill ? [{ type: "turboFull" }] : [] };
+  if (charge < tapsToFill) return { turbo: { ...turbo, charge }, rngState: state.rngState, events: [] };
+  const { cards, rngState } = drawCards({ ...state, turbo }, content);
+  return { turbo: { ...turbo, charge, cards }, rngState, events: [{ type: "turboFull" }] };
 }
 
 /** Lets dtSeconds of play pass. `taps`: averaged taps of the simulator's fast mode. `earned`: a finished rush order. */
@@ -51,16 +54,16 @@ export function advancePlayTime(
     awakeSeconds * content.turbo.chargePerSecond + (taps * awakeSeconds) / dtSeconds,
     content,
   );
-  return { state: { ...state, help, turbo: meter.turbo }, earned, events: [...events, ...meter.events] };
+  return { state: { ...state, help, turbo: meter.turbo, rngState: meter.rngState }, earned, events: [...events, ...meter.events] };
 }
 
 /** An accepted tap: fills the meter, and moves a rush order on this vehicle forward (the next tick pays it). */
 export function tapPlayTime(state: GameState, lineId: LineId, content: Content): { state: GameState; events: GameEvent[] } {
-  const { turbo, events } = charged(state, state.turbo, 1, content);
+  const { turbo, rngState, events } = charged(state, state.turbo, 1, content);
   const { order } = state.help;
   const help =
     order?.lineId === lineId ? { ...state.help, order: { ...order, secondsLeft: Math.max(0, order.secondsLeft - content.help.orderTapSeconds) } } : state.help;
-  return { state: { ...state, turbo, help }, events };
+  return { state: { ...state, turbo, rngState, help }, events };
 }
 
 export function restWhileAway(state: GameState, awaySeconds: number): GameState {

@@ -1,14 +1,15 @@
 # Status and next steps
 
-Last updated: 2026-12-12 (M5a merged). Updated at the end of every milestone.
+Last updated: 2026-12-12 (M5b merged). Updated at the end of every milestone.
 
 ## Resume here
-**M5a (raids you can play) is done and merged into `main`** on this computer (2026-12-12), **not pushed yet**. Next, in this order:
-1. **The next push, when the user approves it:** make `main` GitHub's default branch, and check the Cloudflare settings. The website https://iddle-game.claudiuoteaogc.workers.dev
-   (Cloudflare Workers) still shows the old `m4-eras` branch: its production branch must be `main` with the build command below, and a push starts the build.
-   **M5b (the raid as a show)** is next to plan: `docs/milestones/M5a.md` §1.
-2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
-   `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
+**M5b (the raid as a show, drawn Turbo cards) is done, merged into `main` and pushed** (2026-12-12). `main` is GitHub's default branch. Next:
+1. **M5c (the Orbit capsule): being built,** `docs/milestones/M5c.md`, branch `m5c-capsule`. The last step of M5.
+2. **Open question for the user: fewer, more important raids?** Three small raids in a row aren't exciting (user, 2026-12-12). Options: A keep; B fewer, bigger
+   raids for everyone; **C "go all in": 2× or 3× energy for 2× or 3× loot in one raid (recommended)**; D one big daily raid, with M7. Nothing is built before the answer.
+
+**The website** https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) shows the **test build** of `main` (checked 2026-12-12: Turbo, raids, Test eras). Every push to `main`
+updates it, about 4 minutes later. Anybody with the link can play; saves stay on each device.
 
 **Trying any era:** Settings → Test eras, each with its own save (user decision, 2026-12-12). It is in `npm run dev` and in the test build (`npm run build:test`, `dist-test/`),
 never in the release build, and the test build is never published as the real game.
@@ -30,6 +31,7 @@ never in the release build, and the test build is never published as the real ga
   that now). Final review: `docs/milestones/M4a-review.md`.
 - **M4b, help for stuck players and the Turbo meter:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M4b.md`.
 - **M5a, energy and raids:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5a.md`.
+- **M5b, the raid as a show and drawn Turbo cards:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5b.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
@@ -69,6 +71,10 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
+- **M10, from the user's test of M5a (2026-12-12):** the buttons seem too small; the settings, the deposit and the goal bar ("unlock") are too
+  tight one to the other; energy should have a small lightning or something like it (today a battery, because the lightning is the
+  Turbo's: the two must still look different); the pictures in the bottom bar could be bigger, without the text under them; the raid popup should open right away
+  (ask the user what was meant: without the slide, or by itself).
 - **M5a playtest, whenever the user has time:** Settings → Test eras → Workshop. Is it clear what is at risk, and is "one more" tempting?
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
@@ -142,15 +148,14 @@ other recommendations are **not decided yet**; each is brought to the user befor
 |---|---|
 | M4a (**done**) | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
 | M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
-| M5b, M5c | The raid as a show and the Turbo card "+1 energy"; the Orbit capsule |
+| M5c | The Orbit capsule |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log, revenge |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
 | M8 | Ads and purchases (test mode first) |
 | M9 | **The careful balancing of the whole game** (90-day simulation, all systems in), starting from the "Put off" list |
 | M10 | **The careful design pass,** final art, sound, polish, Android build, starting from the "Put off" list |
-After M4a, when the user wants it: the test build on Cloudflare Pages through the GitHub repository (see "Resume here"), so the user and others can play on a phone without the PC.
-A login in front (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
+The test build is online (see "Resume here"), so the user and others can play on a phone without the PC. A login in front (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
 
 Full list and "done when" criteria: `docs/GDD.md` §15.
 

@@ -136,8 +136,8 @@ export interface Content {
     /** Safes a raid may open. */
     picks: number;
     levels: readonly RaidLevelDef[];
-    /** Computer-controlled targets. Loot never depends on them. */
-    targets: readonly { id: string; name: string }[];
+    /** Computer-controlled targets and the era from which each can be raided. Loot never depends on them. */
+    targets: readonly { id: string; name: string; era: string }[];
   };
   /** The Turbo meter and its cards (docs/milestones/M4b.md §3.3). */
   turbo: {
@@ -157,6 +157,10 @@ export interface Content {
     saleShare: number;
     saleSeconds: number;
     saleMaxIncomeSeconds: number;
+    /** Energy of the energy card. */
+    energyReward: number;
+    /** Cards a full meter offers. */
+    cardsOffered: number;
   };
   offline: {
     /** Absences shorter than this pay coins like online play (no deposit, no return screen). */

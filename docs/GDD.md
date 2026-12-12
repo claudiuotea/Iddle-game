@@ -195,7 +195,8 @@ Raids open in the **Workshop** (era 2). Loot is based on the raider's own income
 
 1. Tap **Raid** and choose a risk level: **Safe / Bold / Reckless**. Each one's contents and number of alarms are shown before paying.
 2. Pay the energy. The game picks a target (a computer-controlled one; real players later) and fixes what is in the 9 safes.
-3. Open up to 3 safes. **After the first and the second the player chooses: stop and keep the loot, or open one more and risk all of it** (user decision,
+   **The cast grows** (user decision, 2026-12-12): 4 characters in the Workshop and 2 more in each later era, 12 in the Galaxy. Each has a face and its own lines.
+3. Open up to 3 safes. Each takes about a second to open, whatever is inside; a tap skips it. **After the first and the second the player chooses: stop and keep the loot, or open one more and risk all of it** (user decision,
    2026-12-12). The chance that the next safe is an alarm is on screen.
 4. The loot is added to your coins and the other safes are shown.
 
@@ -254,11 +255,12 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 - Tapping a vehicle moves its current repair forward (tap power can be upgraded in the shop).
 - Taps are limited to **10 per second**, so auto-clickers gain nothing.
 - **Turbo meter** (built in M4b, `docs/milestones/M4b.md`): opens in the **Factory** (era 3) and stays. **50 taps** fill it; it also fills slowly by itself (1 every 4 s of play).
-- When it's full, **pick 1 of 3 cards**, face up. A full meter waits; after a pick it rests for 20 minutes, also while the player is away.
+- When it's full, **pick 1 of 3 cards**, face up. They are drawn from 4 when it gets full, and the draw is saved. A card that can't be used isn't drawn. A full meter waits; after a pick it rests for 20 minutes, also while the player is away.
   - **Income ×2** for 3 minutes of play (pauses while away)
   - **Coin bag:** 3 minutes of income, at most 1% of the era goal
   - **Sale:** −10% on vehicles, mechanics and Shop items for 30 s from the first purchase that saves something; saves at most 3 minutes of income in total. Never on levels, deposit levels or the era goal
-- Later: +1 energy (M5b) and a rare shield card (M6); from then on 3 cards are drawn, and the draw is saved. **"Watch ad: take all 3"** comes in M8.
+  - **+1 energy** for raids, also above 10 (M5b)
+- Later: a rare shield card (M6). **"Watch ad: take all 3"** comes in M8.
 
 ### 10.1 Help for stuck players (M4b)
 - After 2 minutes of play without a meaningful purchase (3 from the Workshop on), the goal strip says how long to save: "Save 2 min for Motorbike!" (only up to 10 minutes).
@@ -312,7 +314,7 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
   - One return counts at most 30 days.
 - **Ads and purchases:** Capacitor plugins for AdMob and in-app purchases, behind an interface so a fake version can be used in development and in the simulator.
 - **Remote config (later):** economy constants can be changed after release without a new app version.
-- **Real players later:** the target of a raid is chosen in one place (`rollRaid` in `src/core/raid.ts`). Bots now, a Supabase/Firebase backend later.
+- **Real players later:** the target of a raid is chosen in one place (`pickTarget` in `src/core/raid.ts`). Bots now, a Supabase/Firebase backend later.
 
 ## 14. Balancing approach
 
@@ -485,6 +487,5 @@ From the early marketing research (`docs/marketing/in-game-features.md`). The ar
 - Paid "Vault" deposit upgrade (+2 h): yes or no?
 - More than 3 lines in Orbit and Galaxy? Decided for now: 3 everywhere. Look again in M9, with raids in the game.
 - What is the twist of each repeated Galaxy? Designed after M6.
-- Raider names and portraits: generated, or a fixed set of characters?
 - Do Blueprints also unlock anything besides +% income, e.g. a permanent tap or energy-cap bonus?
 - Sound and music direction.

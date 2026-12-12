@@ -60,7 +60,7 @@ describe("closing the game in the middle", () => {
   it("a picked card is saved at once: a reload can't bring the full meter back", () => {
     for (const card of ["boost", "bag", "sale"] as const) {
       const now = { ms: T0 };
-      const storage = stored(factory({ turbo: { ...EMPTY.turbo, charge: 50 } }));
+      const storage = stored(factory({ turbo: { ...EMPTY.turbo, charge: 50, cards: ["boost", "bag", "sale"] } }));
       const session = open(storage, now);
       const { amount } = getTurbo(session.state).bag;
       expect(session.run((s) => pickTurboCard(s, card)).ok).toBe(true);
@@ -75,12 +75,12 @@ describe("closing the game in the middle", () => {
   it("the boost and a running sale wait while the game is hidden", () => {
     const now = { ms: T0 };
     const sale = { savingLeft: 1e12, secondsLeft: 20, started: true };
-    const session = open(stored(factory({ turbo: { charge: 0, restSeconds: 900, boostSeconds: 100, sale } })), now);
+    const session = open(stored(factory({ turbo: { charge: 0, cards: [], restSeconds: 900, boostSeconds: 100, sale } })), now);
     now.ms += 45_000;
     session.comeBack();
     now.ms += 600_000;
     session.comeBack();
-    expect(session.state.turbo).toEqual({ charge: 0, restSeconds: 255, boostSeconds: 100, sale });
+    expect(session.state.turbo).toEqual({ charge: 0, cards: [], restSeconds: 255, boostSeconds: 100, sale });
   });
 });
 
@@ -102,7 +102,7 @@ describe("amounts in the texts", () => {
   });
 
   it("rush order and coin bag pay at least what the screen promises", () => {
-    const s = factory({ help: { ...EMPTY.help, stuckSeconds: 500 }, turbo: { ...EMPTY.turbo, charge: 50 } });
+    const s = factory({ help: { ...EMPTY.help, stuckSeconds: 500 }, turbo: { ...EMPTY.turbo, charge: 50, cards: ["boost", "bag", "sale"] } });
     const offer = getHelp(s);
     if (offer.kind !== "offer") throw new Error("no offer");
     expect(goalStripData(getGarageView(s, 1), offer).offer).toBe(`Pays ${formatMoney(offer.pays, "down")}`);

@@ -6,9 +6,10 @@
  * so the simulator can run the same rules with other numbers.
  */
 import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type SafeDef, type ShopItemId } from "../content";
+import type { TurboCard } from "./turboDraw";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface LineState {
   /** 0 = locked, >= 1 = unlocked. */
@@ -57,6 +58,8 @@ export interface HelpState {
 export interface TurboState {
   /** In taps, from 0 to content.turbo.tapsToFill. */
   charge: number;
+  /** The cards on offer, drawn when it gets full (turboDraw.ts); empty until then. */
+  cards: TurboCard[];
   restSeconds: number;
   boostSeconds: number;
   /** `started`: the first purchase started the clock. */
@@ -131,6 +134,7 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   "wallClock.lastSeenMs": "kept",
   "wallClock.firstSeenMs": "kept",
   "turbo.charge": "kept",
+  "turbo.cards": "kept",
   "turbo.restSeconds": "kept",
   energy: "kept",
   /** An era change isn't possible during a raid. */
@@ -182,7 +186,7 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
     deposit: { amount: 0, filledSeconds: 0, capLevel: 0 },
     wallClock: { lastSeenMs: null, firstSeenMs: null },
     help: { stuckSeconds: 0, pauseSeconds: 0, order: null },
-    turbo: { charge: 0, restSeconds: 0, boostSeconds: 0, sale: null },
+    turbo: { charge: 0, cards: [], restSeconds: 0, boostSeconds: 0, sale: null },
     energy: { amount: content.raids.energy.start, refillSeconds: 0 },
     raid: null,
   };

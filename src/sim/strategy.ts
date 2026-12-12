@@ -290,14 +290,17 @@ function milestoneOptions(state: GameState, content: Content): PurchaseOption[] 
 // ---------- Turbo cards ----------
 
 /**
- * The card this player takes: the sale when their next purchase makes good use of it, otherwise the boost when there is
- * time left to play it, otherwise the coin bag.
+ * The card this player takes of those on offer: the sale when their next purchase makes good use of it, otherwise energy
+ * while the meter for it isn't full, otherwise the boost when there is time left to play it, otherwise the coin bag.
  */
-export function chooseCard(turbo: TurboView, choice: Choice, visitSecondsLeft: number): TurboCard {
+export function chooseCard(turbo: TurboView, choice: Choice, visitSecondsLeft: number, energyFull: boolean): TurboCard {
+  const offered = (card: TurboCard) => turbo.cards.includes(card);
   const kind = choice.option?.kind;
   const onSale = kind === "unlockLine" || kind === "mechanic" || kind === "shopItem";
-  if (turbo.sale.available && onSale && choice.cost * turbo.sale.share >= turbo.bag.amount / 2) return "sale";
-  return visitSecondsLeft >= turbo.boost.seconds ? "boost" : "bag";
+  if (offered("sale") && turbo.sale.available && onSale && choice.cost * turbo.sale.share >= turbo.bag.amount / 2) return "sale";
+  if (offered("energy") && turbo.energy.available && !energyFull) return "energy";
+  if (offered("boost") && (visitSecondsLeft >= turbo.boost.seconds || !offered("bag"))) return "boost";
+  return "bag";
 }
 
 // ---------- Raids ----------

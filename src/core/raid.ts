@@ -8,7 +8,7 @@ import { addEnergy } from "./energy";
 import type { GameEvent } from "./events";
 import { withoutBoosts } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
-import { createRng } from "./rng";
+import { createRng, type Rng } from "./rng";
 import { eraReached, type GameState, type RaidState } from "./state";
 
 export interface RaidLevelView {
@@ -22,6 +22,7 @@ export interface RaidLevelView {
 
 export interface RunningRaidView {
   levelId: string;
+  targetId: string;
   targetName: string;
   /** By position; null = closed. A closed safe's content is never in the view. */
   safes: ({ safe: SafeDef; coins: number } | null)[];
@@ -45,22 +46,25 @@ export interface RaidsView {
 
 const findLevel = (levelId: string, content: Content): RaidLevelDef | undefined => content.raids.levels.find((l) => l.id === levelId);
 
-/** Everything random in a raid, rolled once at its start: the safes by position and who is raided (computer-controlled; real players come in here later). */
-function rollRaid(level: RaidLevelDef, seed: number, content: Content): { safes: SafeDef[]; targetId: string; rngState: number } {
+/** The level's safes in a random order. */
+function shuffledSafes(level: RaidLevelDef, rng: Rng): SafeDef[] {
   const safes = level.safes.flatMap(({ safe, count }) => Array.from({ length: count }, () => safe));
-  const rng = createRng(seed);
   for (let i = safes.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
     [safes[i], safes[j]] = [safes[j]!, safes[i]!];
   }
-  const { targets } = content.raids;
-  const target = targets[rng.int(0, targets.length - 1)]!;
-  return { safes, targetId: target.id, rngState: rng.getState() };
+  return safes;
+}
+
+/** Who is raided: one of the computer-controlled targets of the eras reached so far (real players come in here later). */
+function pickTarget(state: GameState, rng: Rng, content: Content): string {
+  const targets = content.raids.targets.filter((t) => eraReached(state, t.era, content));
+  return targets[rng.int(0, targets.length - 1)]!.id;
 }
 
 /** The safes that a seed gives with this content, by position (to replay a raid from its event). A running raid has its own in `raid.safes`. */
 export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: Content = CONTENT): SafeDef[] {
-  return rollRaid(findLevel(raid.levelId, content)!, raid.seed, content).safes;
+  return shuffledSafes(findLevel(raid.levelId, content)!, createRng(raid.seed));
 }
 
 /** Everything in a raid's safes with its coins, by position. For the end of the raid: while it runs the screen must not show it. */
@@ -112,6 +116,7 @@ function runningView(raid: RaidState, content: Content): RunningRaidView {
   const target = content.raids.targets.find((t) => t.id === raid.targetId) ?? content.raids.targets[0]!;
   return {
     levelId: raid.levelId,
+    targetId: target.id,
     targetName: target.name,
     safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, coins: unitsOf(safe) * raid.unit } : null)),
     picksLeft: content.raids.picks - raid.opened.length,
@@ -132,12 +137,15 @@ export function startRaid(state: GameState, levelId: string, content: Content = 
   if (!level) return fail("unknownId");
   if (state.energy.amount < level.energy) return fail("notEnoughEnergy");
   const seed = state.rngState;
-  const { safes, targetId, rngState } = rollRaid(level, seed, content);
+  // Everything random in a raid is rolled here, once.
+  const rng = createRng(seed);
+  const safes = shuffledSafes(level, rng);
+  const targetId = pickTarget(state, rng, content);
   return {
     ok: true,
     state: {
       ...state,
-      rngState,
+      rngState: rng.getState(),
       energy: { ...state.energy, amount: state.energy.amount - level.energy },
       raid: { levelId, targetId, unit: lootUnit(state, content), safes, seed, opened: [] },
     },
