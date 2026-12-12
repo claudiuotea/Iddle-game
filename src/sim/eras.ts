@@ -57,6 +57,11 @@ export interface RunRow {
   /** Rush orders and Turbo cards (from their era on), as a share of all income of an era. */
   ordersShare: number;
   cardsShare: number;
+  raids: Quantiles;
+  /** Raids that ended with an alarm. */
+  alarmShare: number;
+  /** Loot as a share of all income of an era, from the era of raids on. */
+  raidsShare: number;
 }
 
 export interface Crowd {
@@ -152,6 +157,9 @@ export function runRows(crowds: Crowd[], content: Content): RunRow[] {
     // Per era, then the average: money of different eras can't be added up.
     ordersShare: averageShare(runs, (e) => e.ordersEarned),
     cardsShare: averageShare(runs, (e) => e.cardsWorth, content.turbo.era),
+    raids: quantiles(runs.map((r) => r.total.raids)),
+    alarmShare: sum(runs.map((r) => r.total.alarms)) / Math.max(1, sum(runs.map((r) => r.total.raids))),
+    raidsShare: averageShare(runs, (e) => e.raidsEarned, content.raids.era),
   }));
 }
 
@@ -166,6 +174,8 @@ export const PROBLEM_LIMITS = {
   waitingGain: 0.05,
   /** S2: the same for a player who holds back purchases to get rush orders. */
   orderGain: 0.02,
+  /** S2: the same for a player who saves energy for the end of an era. */
+  energyGain: 0.05,
   /** S3: a type's visits without a meaningful purchase in one era; players with more than MOST_EMPTY_IN_A_ROW in a row. */
   emptyVisits: 0.4,
   manyEmpty: 0.01,
@@ -228,10 +238,14 @@ export function findProblems(types: Crowd[], content: Content): ProblemCheck[] {
     return crowd && quantiles(crowd.runs.map((r) => allErasDone(r, content))).median;
   };
   const active = done("active");
-  for (const [id, title] of [["activeWaits", "waiting before every era change is faster by"], ["activeWaitsOnce", "waiting before the first era change is faster by"]] as const) {
+  for (const [id, title, limit] of [
+    ["activeWaits", "waiting before every era change is faster by", PROBLEM_LIMITS.waitingGain],
+    ["activeWaitsOnce", "waiting before the first era change is faster by", PROBLEM_LIMITS.waitingGain],
+    ["activeSavesEnergy", "saving energy for the end of an era is faster by", PROBLEM_LIMITS.energyGain],
+  ] as const) {
     const waits = done(id);
     if (active === undefined || waits === undefined || !Number.isFinite(active)) continue;
-    add({ id: "S2", title, who: PRESET_NAMES[id]!, era: "", value: 1 - waits / active, limit: PROBLEM_LIMITS.waitingGain, unit: "percent" });
+    add({ id: "S2", title, who: PRESET_NAMES[id]!, era: "", value: 1 - waits / active, limit, unit: "percent" });
   }
   // Help must never pay more than playing (docs/milestones/M4b.md, AC 3): not at all in the first era, hardly later.
   const garage = (id: string) => {

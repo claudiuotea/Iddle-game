@@ -35,6 +35,14 @@ export interface PlayerTraits {
   waitsForReturn: "never" | "firstEra" | "everyEra";
   /** Holds back purchases until the next rush order is offered (to see if that pays). */
   waitsForOrders: boolean;
+  raids: {
+    /** The level this player likes; others are never played. */
+    level: string;
+    /** stopsWell: stops when going on is worth less on average; goesOn: always opens everything. */
+    nerves: "stopsWell" | "goesOn";
+    /** atOnce: as soon as there is enough energy; whenFull: only with full energy; lateInEra: saves it until half the goal is there (to see if that pays). */
+    spends: "atOnce" | "whenFull" | "lateInEra";
+  };
 }
 
 export const PRESETS: PlayerTraits[] = [
@@ -51,6 +59,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 1,
     waitsForReturn: "never",
     waitsForOrders: false,
+    raids: { level: "bold", nerves: "stopsWell", spends: "atOnce" },
   },
   {
     id: "optimizer",
@@ -65,6 +74,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 0,
     waitsForReturn: "never",
     waitsForOrders: false,
+    raids: { level: "reckless", nerves: "stopsWell", spends: "atOnce" },
   },
   {
     id: "casual",
@@ -79,6 +89,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 1,
     waitsForReturn: "never",
     waitsForOrders: false,
+    raids: { level: "bold", nerves: "goesOn", spends: "atOnce" },
   },
   {
     id: "impulsive",
@@ -93,6 +104,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 0.25,
     waitsForReturn: "never",
     waitsForOrders: false,
+    raids: { level: "reckless", nerves: "goesOn", spends: "atOnce" },
   },
   {
     id: "slow",
@@ -107,6 +119,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 0,
     waitsForReturn: "never",
     waitsForOrders: false,
+    raids: { level: "safe", nerves: "goesOn", spends: "whenFull" },
   },
   {
     id: "idle",
@@ -121,6 +134,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 1,
     waitsForReturn: "never",
     waitsForOrders: false,
+    raids: { level: "safe", nerves: "goesOn", spends: "atOnce" },
   },
 ];
 
@@ -136,6 +150,8 @@ export const EXTRA_PRESETS: PlayerTraits[] = [
   { ...ACTIVE, id: "activeWaitsOnce", waitsForReturn: "firstEra" },
   /** Buys nothing while a rush order can still come: does help pay more than playing? */
   { ...ACTIVE, id: "activeHoldsBack", waitsForOrders: true },
+  /** Saves its energy for the end of an era, when loot is worth most. */
+  { ...ACTIVE, id: "activeSavesEnergy", raids: { ...ACTIVE.raids, spends: "lateInEra" } },
 ];
 
 /** Names for the report. */
@@ -150,6 +166,7 @@ export const PRESET_NAMES: Record<string, string> = {
   activeWaits: "Active who waits",
   activeWaitsOnce: "Active who waits once",
   activeHoldsBack: "Active who waits for orders",
+  activeSavesEnergy: "Active who saves energy",
 };
 
 /** Mixed crowds: percent of each preset (must add up to 100). */

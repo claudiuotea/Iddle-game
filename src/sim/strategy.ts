@@ -2,7 +2,7 @@
  * What a simulated player does (docs/milestones/M3.md §3.6): when and what to tap, and what to buy next.
  * Pure functions over state + traits + Rng. Prices, pay and repair times come from core.
  */
-import type { Content, LineId } from "../content";
+import type { Content, LineId, SafeDef } from "../content";
 import { cannotPay, eraGoalCost, levelCost, maxAffordableLevels } from "../core/actions";
 import { depositCapSeconds } from "../core/deposit";
 import { nextMilestone, withoutBoosts } from "../core/modifiers";
@@ -10,6 +10,7 @@ import { incomePerSecond, lineStats, tapProgress, tappedRepairSeconds, type Stea
 import { applyPurchase, purchaseOptions, type PurchaseOption } from "../core/purchases";
 import type { Rng } from "../core/rng";
 import { currentEra, type GameState } from "../core/state";
+import type { RunningRaidView } from "../core/raid";
 import type { TurboCard, TurboView } from "../core/turbo";
 import { CAP_COIN_SHARE, LEVEL_STEP, MISTAKE_WAIT_SECONDS, TAP_PERIOD_SECONDS, type PlayerTraits } from "./players";
 
@@ -297,4 +298,38 @@ export function chooseCard(turbo: TurboView, choice: Choice, visitSecondsLeft: n
   const onSale = kind === "unlockLine" || kind === "mechanic" || kind === "shopItem";
   if (turbo.sale.available && onSale && choice.cost * turbo.sale.share >= turbo.bag.amount / 2) return "sale";
   return visitSecondsLeft >= turbo.boost.seconds ? "boost" : "bag";
+}
+
+// ---------- Raids ----------
+
+/** What a player counts 1 energy for, in units of loot (docs/milestones/M5a.md §3.2). */
+const UNITS_PER_ENERGY = 5;
+
+/**
+ * Average loot of a raid, in units, if the next safe is opened and the rest is played well. `closed`: the kinds of safes that
+ * are still closed, with null for an alarm. The player knows them from the level's list, but not where they are.
+ */
+function valueOfGoingOn(closed: (number | null)[], loot: number, picks: number): number {
+  let total = 0;
+  closed.forEach((worth, i) => {
+    if (worth === null) return;
+    const after = loot + worth;
+    total += picks === 1 ? after : Math.max(after, valueOfGoingOn(closed.filter((_, j) => j !== i), after, picks - 1));
+  });
+  return total / closed.length;
+}
+
+/** Whether a player who plays well stops now. */
+export function stopsRaid(raid: RunningRaidView, content: Content): boolean {
+  if (!raid.canStop || raid.alarmsLeft === 0) return false;
+  const worth = (safe: SafeDef): number | null => (safe.kind === "alarm" ? null : safe.kind === "coins" ? safe.units : safe.kind === "energy" ? safe.energy * UNITS_PER_ENERGY : 0);
+  const closed = content.raids.levels.find((l) => l.id === raid.levelId)!.safes.flatMap(({ safe, count }) => Array.from({ length: count }, () => worth(safe)));
+  let loot = 0;
+  for (const opened of raid.safes) {
+    if (opened === null) continue;
+    const units = worth(opened.safe)!;
+    loot += units;
+    closed.splice(closed.indexOf(units), 1);
+  }
+  return loot > valueOfGoingOn(closed, loot, raid.picksLeft);
 }

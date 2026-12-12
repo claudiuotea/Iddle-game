@@ -26,6 +26,9 @@ export interface RunTotals {
   /** Rush orders accepted and Turbo cards picked. */
   orders: number;
   cards: number;
+  raids: number;
+  /** Raids that ended with an alarm. */
+  alarms: number;
   taps: number;
   coins: number;
   /** Over all eras, the goals paid for included: start coins + earned = coins + spent + leftBehind. */
@@ -86,6 +89,7 @@ export interface EraMetrics {
   /** Money from rush orders, and what the Turbo cards were worth (bags, extra income of boosts, savings). */
   ordersEarned: number;
   cardsWorth: number;
+  raidsEarned: number;
   /** Returns from time away; lostSeconds = away time after the deposit was full, on countLost of them. */
   returns: { count: number; countLost: number; lostSeconds: number };
   capHours: number;
