@@ -4,14 +4,16 @@ Last updated: 2026-12-12 (M5c merged). Updated at the end of every milestone.
 
 ## Resume here
 **M5c (the Orbit capsule) is done and merged into the local `main`** (2026-12-12). GitHub and the website have M5b. Next:
-1. **Pushing `main`: approved by the user (2026-12-12), but only after the small QA and the review of M5** (at the end of point 2).
-2. **Decided by the user (2026-12-12): one raid at a time, with an optional stake of 2× or 3×.** Three raids in a row are too much. Safe, Bold and Reckless stay;
-   an alarm loses everything; there is a minimum energy. Without a stake it is a plain raid. Not built yet: first a short plan, approved by the user.
-   - Proposed, **not decided:** every level costs the same, 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot. After a raid a rest of about 1 hour, because
-     left-over energy would otherwise pay for a second one. Energy goes on refilling during it. First guesses, for the simulator.
-   - To solve in the plan: revenge (M6) shouldn't wait for the rest; what energy from ads (M8) and the Turbo card is worth during it; missions (M7) can't ask for
-     several raids at once; long visits get less to do.
-   - After it is built: the `qa-tester` on the change and one short `architect` review of M5 as a whole.
+1. **Pushing `main`: approved by the user (2026-12-12), after the QA and the review of M5 as built (M5a-c).**
+2. **M6, starting with a plan** for the user's approval. It includes the one-raid change (below), moved there from M5 by the user (2026-12-12).
+
+**For the M6 plan: one raid at a time (decided by the user, 2026-12-12).** Three raids in a row are too much. One raid, with an optional stake of 2× or 3×; without it a plain
+raid. Safe, Bold and Reckless stay; an alarm loses everything; there is a minimum energy.
+- Proposed, **not decided:** every level costs the same, 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot. After a raid a rest of about 1 hour, because
+  left-over energy would otherwise pay for a second one. Energy goes on refilling during it.
+- **A quick simulation before the user chooses** (user, 2026-12-12): at most **1** or at most **2** raids that steal per absence (the "losing too much" item below). It also tries the rest of 1 hour.
+- To solve in the plan: revenge shouldn't wait for the rest; what energy from ads (M8) and the Turbo card is worth during it; missions (M7) can't ask for several
+  raids at once; long visits get less to do.
 
 **The website** https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) shows the **test build** of `main` (checked 2026-12-12: Turbo, raids, Test eras). Every push to `main`
 updates it, about 4 minutes later. Anybody with the link can play; saves stay on each device.
@@ -78,7 +80,7 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
 - **M6, losing too much (user's worry, 2026-12-12):** without shields, GDD §9 allows 2 raids per absence at 30-50% of the deposit each, so up to 75% of it in the worst case.
-  Proposed, not decided: at most 1 raid that steals per absence. The rest between the player's own raids (M5d) has nothing to do with how often they are raided.
+  Proposed, not decided: at most 1 raid that steals per absence; a quick simulation compares both first. The rest between the player's own raids has nothing to do with how often they are raided.
 - **M7 and M10, the bottom bar is full:** Shop, Turbo, Raid, Capsule, and the raid log from M6. The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
   (2026-12-12); until then M7 only needs a place that works.
 - **M10, the capsule:** Orbit also has a vehicle called "Space capsule", so one of the two could get another name or a clearly different look.
@@ -160,8 +162,7 @@ other recommendations are **not decided yet**; each is brought to the user befor
 |---|---|
 | M4a (**done**) | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
 | M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
-| M5d | One raid at a time with an optional 2× or 3× stake (see "Resume here"), then a short review of M5 as a whole |
-| M6 | Defending: incoming raids, shields, damage and repair, raid log, revenge |
+| M6 | One raid at a time with an optional 2× or 3× stake (moved from M5); defending: incoming raids, shields, damage and repair, raid log, revenge |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
 | M8 | Ads and purchases (test mode first) |

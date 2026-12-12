@@ -224,6 +224,9 @@ That is about **5 minutes of income per energy** (user decision, 2026-12-12).
 - Coins per energy are equal on purpose. Higher risk means bigger swings, not a better average. Shields join the safes in M6.
 - The odds are always shown, so players know what they risk. Energy can't be bought (§7).
 
+**Changes in M6** (decided by the user, 2026-12-12): one raid at a time instead of several in a row, with an optional stake of 2× or 3×. The risk levels stay, and an alarm
+still loses everything. Costs and the rest between raids come with the M6 plan; until then the rules above hold.
+
 ### 8.3 Revenge (M6)
 
 - After you are raided, the raider is shown in your **Raid log** with a **Revenge** button for **24 hours**.
@@ -238,6 +241,7 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 - You can only be raided while offline, and only after a **30-minute grace period**.
 - At most **1 raid per 2 hours away**, and at most **2 raids per absence**.
 - These limits are the main tool against frustration, and stay in place when real players are added.
+- Open until the M6 plan: at most 1 or 2 raids that steal per absence. A quick simulation compares them, then the user chooses.
 
 ### 9.2 What happens
 
@@ -469,7 +473,7 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | M5a | Energy, raids with a plain screen | Full raid flow against bots, simulator without serious problems |
 | M5b | The raid as a show, Turbo card "+1 energy" | Targets with looks, animations, result screen |
 | M5c | Orbit capsule | Sent away for 2, 4 or 8 hours, fixed reward |
-| M6 | Defending: incoming raids, shields, damage, repair, raid log, revenge | Return screen works, simulator checks raid losses |
+| M6 | One raid at a time with an optional 2× or 3× stake; defending: incoming raids, shields, damage, repair, raid log, revenge | Return screen works, simulator checks raid losses |
 | M7 | Daily login, missions | All daily systems |
 | M8 | Ads and purchases (test mode) | All rewards work through the fake provider, then the real plugins |
 | M9 | Long-run balancing (14.1) | 90-day simulation with all systems, best parameter set chosen, HTML report |
