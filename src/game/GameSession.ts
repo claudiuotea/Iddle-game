@@ -25,6 +25,9 @@ export interface SessionStart {
 /** What an era change did: the only source for the moving animation, so it can't show anything else. */
 export type EraChanged = Extract<GameEvent, { type: "eraChanged" }>;
 
+/** A full Turbo draws its cards from the saved random state: stored at once, so that a crash can't bring a second draw. */
+const drewCards = (events: GameEvent[]): boolean => events.some((e) => e.type === "turboFull");
+
 export class GameSession {
   private current!: GameState;
   private sinceSaveSeconds = 0;
@@ -69,7 +72,7 @@ export class GameSession {
     const ticked = tickWithEvents(this.current, seconds);
     this.apply(ticked.state, ticked.events);
     this.sinceSaveSeconds += seconds;
-    if (this.sinceSaveSeconds >= AUTOSAVE_SECONDS) this.save();
+    if (this.sinceSaveSeconds >= AUTOSAVE_SECONDS || drewCards(ticked.events)) this.save();
     return ticked.events;
   }
 
@@ -84,7 +87,7 @@ export class GameSession {
     const result = action(this.current);
     if (!result.ok) return result;
     this.apply(result.state, result.events);
-    if (options.save) this.save();
+    if (options.save || drewCards(result.events)) this.save();
     return result;
   }
 

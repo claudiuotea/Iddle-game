@@ -58,3 +58,22 @@ Size: about like M4b.
 9. Version 6 saves load with everything they had, also with a full Turbo or an open raid.
 10. No serious problem S1-S4 until Galaxy or over 90 days; `--compare` passes in all eras.
 11. 60 frames per second in the headless browser during an opening; no console errors; nothing cut off at the three sizes.
+
+## 7. As built and checked (2026-12-12)
+
+**Different from the plan**
+- The money counts up in the top bar, not on the result page. While a safe opens, the coin counter, energy, deposit, goal bar and messages all wait.
+- The simulator's fast mode missed the taps that start repairs by hand, which also fill the Turbo. Fixed; it was wrong before M5b too.
+- If neither the sale nor the energy card would do anything (everything bought, 50 energy), the Turbo offers the 2 cards left.
+
+**Numbers check:** no serious problem until Galaxy or over 90 days; `--compare` holds in all six eras. Half-way days until the first Galaxy: Casual 8.8,
+Active 4.5, Slow 11.1, Idle 26.5, Optimizer 2.2, Impulsive 5.5.
+
+**Independent check (`qa-tester`):** 9 of 11 criteria passed; the rest was fixed afterwards:
+
+| Finding | Result |
+|---|---|
+| The coin counter stood still only when the third safe paid, which gave it away | It now stands still for every content; seen in the browser for coins, empty and alarm |
+| The Turbo's drawn cards were stored up to 5 s later, so a crash could bring another draw | Stored at once; tested |
+| A tap above the sheet during the last opening closed it, and the result was never seen | It now skips the opening, like a tap on the sheet |
+| Very fast tapping (more than 5 a second) opens no further safe until a short pause | Kept on purpose: it protects against opening one by accident. Looked at again in M10 |

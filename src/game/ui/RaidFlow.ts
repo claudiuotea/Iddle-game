@@ -146,10 +146,12 @@ export class RaidFlow {
     }
     const now = this.scene.time.now;
     playSfx("sfx.safeOpen", now);
-    if (end && end.coins > 0) this.parts.hud.rollUpAfterCollect(now, OPENING_MS);
+    // For every content: a counter that stands still only when coins are coming would give the safe away.
+    this.parts.hud.rollUpAfterCollect(now, OPENING_MS);
     const { safe } = contents[position]!;
     this.sheet.playOpening(position, safeText(contents[position]!), isJackpot(safe, jackpotUnits(level)), () => {
       if (safe.kind === "alarm") playSfx("sfx.alarm", this.scene.time.now);
+      this.parts.hud.rollUpAfterCollect(this.scene.time.now, 0);
       this.view = this.parts.view();
       finish();
     });

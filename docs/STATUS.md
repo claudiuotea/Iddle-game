@@ -1,10 +1,12 @@
 # Status and next steps
 
-Last updated: 2026-12-12 (M5a merged). Updated at the end of every milestone.
+Last updated: 2026-12-12 (M5b merged). Updated at the end of every milestone.
 
 ## Resume here
-**M5a (raids you can play) is done, merged into `main` and pushed** (2026-12-12). `main` is GitHub's default branch. Next:
-1. **M5b (the raid as a show): approved and being built,** `docs/milestones/M5b.md`, branch `m5b-raid-show`. About function first; looks wait for M10.
+**M5b (the raid as a show, drawn Turbo cards) is done, merged into `main` and pushed** (2026-12-12). `main` is GitHub's default branch. Next:
+1. **M5c (the Orbit capsule): being built,** `docs/milestones/M5c.md`, branch `m5c-capsule`. The last step of M5.
+2. **Open question for the user: fewer, more important raids?** Three small raids in a row aren't exciting (user, 2026-12-12). Options: A keep; B fewer, bigger
+   raids for everyone; **C "go all in": 2× or 3× energy for 2× or 3× loot in one raid (recommended)**; D one big daily raid, with M7. Nothing is built before the answer.
 
 **The website** https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) shows the **test build** of `main` (checked 2026-12-12: Turbo, raids, Test eras). Every push to `main`
 updates it, about 4 minutes later. Anybody with the link can play; saves stay on each device.
@@ -145,7 +147,7 @@ other recommendations are **not decided yet**; each is brought to the user befor
 |---|---|
 | M4a (**done**) | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
 | M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
-| M5b, M5c | The raid as a show and the Turbo card "+1 energy"; the Orbit capsule |
+| M5c | The Orbit capsule |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log, revenge |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |

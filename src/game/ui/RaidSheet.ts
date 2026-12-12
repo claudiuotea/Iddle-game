@@ -93,10 +93,16 @@ export class RaidSheet {
       onClose(): void;
     },
   ) {
-    this.sheet = new BottomSheet(scene, TOP, "", () => {
+    const onClose = () => {
       // Closed in the middle of an opening: its end must not be lost.
       this.finishOpening();
       this.cb.onClose();
+    };
+    // A tap outside skips an opening like a tap on the sheet, otherwise the player would never see how the raid ended.
+    this.sheet = new BottomSheet(scene, TOP, "", onClose, () => {
+      const skipped = this.opening !== null;
+      this.finishOpening();
+      return !skipped;
     });
     this.stage = new RaidStage(scene, PILE_X, LOOT_Y + 14);
     this.rows = Array.from({ length: size.levels }, (_, i) => this.buildRow(i));
