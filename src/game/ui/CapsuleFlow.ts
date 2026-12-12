@@ -26,7 +26,7 @@ export class CapsuleFlow {
       hud: Hud;
       inputGuarded: () => boolean;
       view: () => CapsuleView;
-      run: (action: (state: GameState) => ActionResult) => ActionResult;
+      run: (action: (state: GameState) => ActionResult) => ActionResult | { ok: false; reason: "otherTab" };
     },
   ) {
     this.button = new CapsuleButton(scene, () => {

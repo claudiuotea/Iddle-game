@@ -82,6 +82,10 @@ export class RaidFlow {
     this.sheet.close();
   }
 
+  get isOpen(): boolean {
+    return this.sheet.isOpen;
+  }
+
   /** A safe is opening: nothing on screen may show yet that the loot was paid. */
   get opens(): boolean {
     return this.sheet.opens;

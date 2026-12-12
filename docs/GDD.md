@@ -114,8 +114,8 @@ a goal between line unlocks. Nothing in it is needed for the era change.
 Rules: `src/core/eraChange.ts`. Numbers: `prestige` in `src/content/constants.ts`. Decisions: `docs/milestones/M4a.md` §12 (2026-12-10).
 
 - Buying the era goal moves you to the next era. Only coins pay for it, as for every other price; the deposit has to be collected first.
-- **Reset:** coins, levels, mechanics, Shop upgrades and the deposit's contents.
-- **Kept:** Blueprints, deposit levels, and later energy, shields, purchases, daily login and mission progress.
+- **Reset:** coins, levels, mechanics, Shop upgrades, the deposit's contents and a capsule on its way (section 6.1).
+- **Kept:** Blueprints, deposit levels, energy, the Turbo meter, and later shields, purchases, daily login and mission progress.
 
 ### 5.1 Blueprints
 
@@ -196,7 +196,7 @@ From Orbit on, the player can send a capsule away before leaving. It is back aft
 
 ## 8. Raids (attacking)
 
-Raids open in the **Workshop** (era 2). Loot is based on the raider's own income. Built in M5a (`docs/milestones/M5a.md`); M5b makes it a show.
+Raids open in the **Workshop** (era 2). Loot is based on the raider's own income. Built in M5a (`docs/milestones/M5a.md`); M5b made it a show (`docs/milestones/M5b.md`).
 
 ### 8.1 Flow
 

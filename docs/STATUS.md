@@ -3,15 +3,16 @@
 Last updated: 2026-12-12 (M5c merged). Updated at the end of every milestone.
 
 ## Resume here
-**M5c (the Orbit capsule) is done and merged into the local `main`** (2026-12-12). GitHub and the website have M5b. Next:
-1. **Pushing `main`: approved by the user (2026-12-12), after the QA and the review of M5 as built (M5a-c).**
-2. **M6, starting with a plan** for the user's approval. It includes the one-raid change (below), moved there from M5 by the user (2026-12-12).
+**M5c (the Orbit capsule) is done and merged into `main`** (2026-12-12). Next:
+**M5 is complete:** QA and final review passed (`docs/milestones/M5-review.md`), pushed to GitHub and the website.
+1. **M6, starting with a plan** for the user's approval. It includes the one-raid change (below), moved there from M5 by the user (2026-12-12).
 
 **For the M6 plan: one raid at a time (decided by the user, 2026-12-12).** Three raids in a row are too much. One raid, with an optional stake of 2× or 3×; without it a plain
 raid. Safe, Bold and Reckless stay; an alarm loses everything; there is a minimum energy.
 - Proposed, **not decided:** every level costs the same, 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot. After a raid a rest of about 1 hour, because
   left-over energy would otherwise pay for a second one. Energy goes on refilling during it.
 - **A quick simulation before the user chooses** (user, 2026-12-12): at most **1** or at most **2** raids that steal per absence (the "losing too much" item below). It also tries the rest of 1 hour.
+- **Read the M6 notes in `docs/milestones/M5-review.md` first** (how to save the stake, the rest timer, incoming raids, the return screen).
 - To solve in the plan: revenge shouldn't wait for the rest; what energy from ads (M8) and the Turbo card is worth during it; missions (M7) can't ask for several
   raids at once; long visits get less to do.
 
@@ -39,12 +40,12 @@ never in the release build, and the test build is never published as the real ga
 - **M4b, help for stuck players and the Turbo meter:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M4b.md`.
 - **M5a, energy and raids:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5a.md`.
 - **M5b, the raid as a show and drawn Turbo cards:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5b.md`.
-- **M5c, the Orbit capsule:** merged into the local `main` on 2026-12-12. Plan, results and checks: `docs/milestones/M5c.md`.
+- **M5c, the Orbit capsule:** merged into `main` on 2026-12-12. Plan, results and checks: `docs/milestones/M5c.md`. Final review of all of M5: `docs/milestones/M5-review.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
 - **Clock-rollback trick (must fix before real-player raids):** setting the device clock back more than 24 h,
-  opening the game, then setting it to the real time pays a full deposit, repeatably. Without a trusted clock this
+  opening the game, then setting it to the real time pays a full deposit, repeatably (since M5 it also fills the energy and lands a capsule). Without a trusted clock this
   can't be told apart from an honest player whose clock was wrong, so the user decided (2026-12-10) to leave it open
   while the game is single player: it gains no more than editing coins. **Fix it with server time when the backend
   for real-player raids is built** (the clock is behind `src/game/clock.ts`, so only that file changes).

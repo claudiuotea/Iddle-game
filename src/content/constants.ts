@@ -30,11 +30,6 @@ export const ECONOMY = {
     /** How far the last-seen stamp may stay ahead of the wall clock after a clock change (24 h). */
     maxClockDebtSeconds: 24 * 3600,
   },
-  energy: {
-    refillMinutes: 20,
-    refillCap: 10,
-    overflowCap: 50,
-  },
   shields: {
     max: 3,
   },

@@ -221,11 +221,7 @@ export class GarageScene extends Phaser.Scene {
       inputGuarded: () => this.inputGuarded(),
       raid: () => this.state.raid,
       view: () => getRaids(this.state),
-      run: (action) => {
-        const result = this.session.runIfSaving(action);
-        if (!result.ok && result.reason === "otherTab") this.remindOfOtherTab();
-        return result;
-      },
+      run: (action) => this.runIfSaving(action),
     });
     this.capsule = new CapsuleFlow(this, getCapsule(this.state), {
       toast: () => this.toast,
@@ -233,7 +229,7 @@ export class GarageScene extends Phaser.Scene {
       hud: this.hud,
       inputGuarded: () => this.inputGuarded(),
       view: () => getCapsule(this.state),
-      run: (action) => this.session.run(action),
+      run: (action) => this.runIfSaving(action),
     });
     this.shop = new ShopSheet(this, {
       onBuy: (id) => this.onBuyShopItem(id),
@@ -367,6 +363,7 @@ export class GarageScene extends Phaser.Scene {
     this.warnedExternalSave = true;
     this.moveScreen.close();
     this.raids.close();
+    this.capsule.close();
     console.warn("The save was changed outside this page (another tab or dev tools); this page stops saving. Reload to use that save.");
     this.toast.show("This game is open in another tab. Progress here isn't saved.", EXTERNAL_SAVE_TOAST_MS);
     this.time.delayedCall(EXTERNAL_SAVE_TOAST_MS, () => {
@@ -376,9 +373,17 @@ export class GarageScene extends Phaser.Scene {
     });
   }
 
+  /** For raids and the capsule: refused, with a message, when another tab has taken over. */
+  private runIfSaving(action: (state: GameState) => ActionResult): ReturnType<GameSession["runIfSaving"]> {
+    const result = this.session.runIfSaving(action);
+    if (!result.ok && result.reason === "otherTab") this.remindOfOtherTab();
+    return result;
+  }
+
   /** Another tab took over and an action was refused: the next frame shows the message, again if it was already shown. */
   private remindOfOtherTab(): void {
     this.raids.close();
+    this.capsule.close();
     this.warnedExternalSave = this.tabBanner.isShown;
   }
 
@@ -429,8 +434,8 @@ export class GarageScene extends Phaser.Scene {
     this.shop.update(view.shop, view.coins, dtMs);
     if (this.moveScreen.isOpen) this.moveScreen.update(previewEraChange(this.state));
     if (this.journey.isOpen) this.journey.update(this.journeyGoal());
-    // Messages wait until the moving screen is closed and an opening safe has shown its content.
-    if (this.moveScreen.isOpen || opens) return;
+    // Messages wait until the moving screen and the raid are closed: they would cover what is at risk, or tell how a safe ends.
+    if (this.moveScreen.isOpen || this.raids.isOpen) return;
     for (const message of oneTimeMessages(this.messagesUpTo, this.state, this.capsule.isOpen)) this.toast.show(message, MESSAGE_TOAST_MS);
     this.messagesUpTo = this.state;
   }
