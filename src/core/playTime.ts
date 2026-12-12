@@ -1,0 +1,69 @@
+/**
+ * Everything that runs in seconds of play: help (help.ts), the Turbo meter and its cards (turbo.ts). Called for every
+ * tick and tap. Time away only lets the Turbo rest (restWhileAway).
+ */
+import type { Content, LineId } from "../content";
+import type { GameEvent } from "./events";
+import { eraReached, type GameState, type TurboState } from "./state";
+
+/** Adds to the meter, up to full. Nothing is added while it rests or before its era. */
+function charged(state: GameState, turbo: TurboState, amount: number, content: Content): { turbo: TurboState; events: GameEvent[] } {
+  const { era, tapsToFill } = content.turbo;
+  if (amount <= 0 || turbo.restSeconds > 0 || turbo.charge >= tapsToFill || !eraReached(state, era, content)) return { turbo, events: [] };
+  const charge = Math.min(tapsToFill, turbo.charge + amount);
+  return { turbo: { ...turbo, charge }, events: charge >= tapsToFill ? [{ type: "turboFull" }] : [] };
+}
+
+/** Lets dtSeconds of play pass. `taps`: averaged taps of the simulator's fast mode. `earned`: a finished rush order. */
+export function advancePlayTime(
+  state: GameState,
+  dtSeconds: number,
+  taps: number,
+  content: Content,
+): { state: GameState; earned: number; events: GameEvent[] } {
+  if (dtSeconds === 0) return { state, earned: 0, events: [] };
+  const left = (seconds: number) => Math.max(0, seconds - dtSeconds);
+  const events: GameEvent[] = [];
+  let earned = 0;
+
+  let { order } = state.help;
+  if (order) {
+    order = { ...order, secondsLeft: left(order.secondsLeft) };
+    if (order.secondsLeft === 0) {
+      earned = order.pays;
+      events.push({ type: "rushOrderDone", lineId: order.lineId, pays: order.pays });
+      order = null;
+    }
+  }
+  const help = { stuckSeconds: state.help.stuckSeconds + dtSeconds, pauseSeconds: left(state.help.pauseSeconds), order };
+
+  const { restSeconds, boostSeconds, sale } = state.turbo;
+  // The meter fills only in the part of the step after the rest.
+  const awakeSeconds = Math.max(0, dtSeconds - restSeconds);
+  const meter = charged(
+    state,
+    {
+      ...state.turbo,
+      restSeconds: left(restSeconds),
+      boostSeconds: left(boostSeconds),
+      sale: sale?.started ? (left(sale.secondsLeft) > 0 ? { ...sale, secondsLeft: left(sale.secondsLeft) } : null) : sale,
+    },
+    awakeSeconds * content.turbo.chargePerSecond + (taps * awakeSeconds) / dtSeconds,
+    content,
+  );
+  return { state: { ...state, help, turbo: meter.turbo }, earned, events: [...events, ...meter.events] };
+}
+
+/** An accepted tap: fills the meter, and moves a rush order on this vehicle forward (the next tick pays it). */
+export function tapPlayTime(state: GameState, lineId: LineId, content: Content): { state: GameState; events: GameEvent[] } {
+  const { turbo, events } = charged(state, state.turbo, 1, content);
+  const { order } = state.help;
+  const help =
+    order?.lineId === lineId ? { ...state.help, order: { ...order, secondsLeft: Math.max(0, order.secondsLeft - content.help.orderTapSeconds) } } : state.help;
+  return { state: { ...state, turbo, help }, events };
+}
+
+export function restWhileAway(state: GameState, awaySeconds: number): GameState {
+  if (state.turbo.restSeconds === 0) return state;
+  return { ...state, turbo: { ...state.turbo, restSeconds: Math.max(0, state.turbo.restSeconds - awaySeconds) } };
+}

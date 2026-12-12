@@ -2,9 +2,10 @@
  * Game events: facts about what a tick, an action or a return from away did. The UI uses them for
  * feedback, analytics.ts turns them into analytics events, the simulator records them. Never saved.
  */
-import type { LineId, ShopItemId } from "../content";
+import { CONTENT, type Content, type LineId, type ShopItemId } from "../content";
 import type { EraRef } from "./eraChange";
 import type { AwayReport } from "./offline";
+import type { TurboCard } from "./turbo";
 
 export type GameEvent =
   | { type: "repairsCompleted"; lineId: LineId; count: number; earned: number; via: "tick" | "tap" | "away" }
@@ -16,6 +17,11 @@ export type GameEvent =
   | { type: "returned"; report: AwayReport; daysSinceInstall: number }
   | { type: "depositCollected"; amount: number }
   | { type: "depositCapUpgraded"; capLevel: number; hours: number; cost: number }
+  | { type: "rushOrderAccepted"; lineId: LineId; pays: number }
+  | { type: "rushOrderDone"; lineId: LineId; pays: number }
+  | { type: "turboFull" }
+  /** `amount`: money in the coin bag, or the most the sale can save; 0 for the boost. */
+  | { type: "turboCardPicked"; card: TurboCard; amount: number }
   | {
       type: "eraChanged";
       from: EraRef;
@@ -29,3 +35,21 @@ export type GameEvent =
       carried: number;
       leftBehind: number;
     };
+
+/**
+ * A purchase that moves the player forward (docs/milestones/M3.md §3.7): everything except levels that don't reach a
+ * bonus. Help waits for it, and the simulator measures stalls with it.
+ */
+export function isMeaningful(e: GameEvent, content: Content = CONTENT): boolean {
+  switch (e.type) {
+    case "lineUnlocked":
+    case "mechanicHired":
+    case "shopItemBought":
+    case "depositCapUpgraded":
+      return true;
+    case "levelsBought":
+      return content.lines.milestones.some((m) => m.level > e.level - e.count && m.level <= e.level);
+    default:
+      return false;
+  }
+}

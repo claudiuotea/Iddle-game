@@ -16,7 +16,7 @@ import {
   unlockCost,
 } from "./actions";
 import { depositCapCost, depositCapOpen, depositCapSeconds, nextDepositCapLevel } from "./deposit";
-import { nextMilestone, payMultiplier } from "./modifiers";
+import { nextMilestone, payMultiplier, withoutBoosts } from "./modifiers";
 import { handIncomePerSecond, incomePerSecond, lineStats, playIncomePerSecond } from "./production";
 import { currentEra, eraRun, isLastEra, nextRun, type GameState } from "./state";
 
@@ -159,7 +159,7 @@ export function getGarageView(state: GameState, buyAmount: BuyAmount = 1, conten
 export function getDepositView(state: GameState, content: Content = CONTENT): DepositView {
   const levels = content.deposit.capLevels;
   const capSeconds = depositCapSeconds(state, content);
-  const income = incomePerSecond(state, content);
+  const income = incomePerSecond(withoutBoosts(state), content);
   const nextLevel = nextDepositCapLevel(state, content);
   const next = nextLevel === null ? null : levels[nextLevel]!;
   const open = nextLevel !== null && depositCapOpen(state, nextLevel, content);
@@ -259,7 +259,7 @@ export function eraGoalName(state: GameState, content: Content = CONTENT): strin
  */
 export function getGoal(state: GameState, content: Content = CONTENT): GoalView {
   const era = currentEra(state, content);
-  const income = playIncomePerSecond(state, content);
+  const income = playIncomePerSecond(withoutBoosts(state), content);
   const price = (cost: number) => {
     const canBuy = canPay(state, cost);
     return { cost, canBuy, etaSeconds: canBuy ? 0 : income > 0 ? (cost - state.coins) / income : null };

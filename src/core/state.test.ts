@@ -17,7 +17,7 @@ describe("game state", () => {
   it("starts a new game: 0 coins, Bicycle level 1 manual and idle, Scooter and Motorbike locked", () => {
     const s = createInitialState(42);
     expect(s.saveVersion).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(4);
+    expect(SAVE_VERSION).toBe(5);
     expect(s.rngState).toBe(42);
     expect(s.coins).toBe(0);
     expect(s.elapsedSeconds).toBe(0);

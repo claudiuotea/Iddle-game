@@ -89,6 +89,16 @@ export function toAnalytics(events: GameEvent[], state: GameState, _content: Con
           game_minutes: Math.round(state.elapsedSeconds / SECONDS_PER_MINUTE),
         });
         break;
+      case "rushOrderAccepted":
+        add("rush_order_accepted", { line: e.lineId });
+        break;
+      case "turboFull":
+        add("turbo_full");
+        break;
+      case "turboCardPicked":
+        add("turbo_card_picked", { card: e.card });
+        break;
+      case "rushOrderDone":
       case "repairsCompleted":
       case "levelsBought":
         break;

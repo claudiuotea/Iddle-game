@@ -22,12 +22,16 @@ const READY: EraChangePreview = {
   blueprintsAfter: 6,
   bonusBefore: 0,
   bonusAfter: 0.3,
+  incomeFactor: 1.3,
   nextBlueprintSeconds: 372,
   leftover: 60_000,
   carryLimit: 2500,
   carried: 2500,
 };
-const move = (fields: Partial<EraChangePreview> = {}) => moveTexts({ ...READY, ...fields });
+const move = (fields: Partial<EraChangePreview> = {}) => {
+  const p = { ...READY, ...fields };
+  return moveTexts({ ...p, incomeFactor: (1 + p.bonusAfter) / (1 + p.bonusBefore) });
+};
 const SAVING = { canChange: false, missingCoins: 100_000, etaSeconds: 240, blueprints: 5, bonusAfter: 0.25, leftover: 0, carried: 0 };
 
 describe("moveTexts", () => {

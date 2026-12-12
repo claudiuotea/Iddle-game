@@ -5,6 +5,7 @@
 import { CONTENT, type Content, type LineId } from "../content";
 import { payMultiplier, speedMultiplier, tapPower } from "./modifiers";
 import type { GameEvent } from "./events";
+import { advancePlayTime } from "./playTime";
 import { currentEra, findLineDef, type GameState, type LineState } from "./state";
 
 /**
@@ -186,11 +187,50 @@ export function tickWithEvents(
   dtSeconds: number,
   content: Content = CONTENT,
 ): { state: GameState; events: GameEvent[] } {
-  const { state: next, earned, completed } = advanceProduction(state, dtSeconds, content);
+  const { state: next, events } = play(state, dtSeconds, null, content);
+  return { state: next, events };
+}
+
+/**
+ * Playing for dtSeconds: production, coins, game time, and everything that runs in seconds of play (playTime.ts). The
+ * step is split where a boost ends, so one long step pays the same as many short ones.
+ */
+function play(
+  state: GameState,
+  dtSeconds: number,
+  steady: SteadyPlay | null,
+  content: Content,
+): { state: GameState; events: GameEvent[]; tapEarned: number } {
+  const { boostSeconds } = state.turbo;
+  if (boostSeconds > 0 && boostSeconds < dtSeconds) {
+    // Whole taps on both sides, none lost.
+    const count = steady?.taps ? Math.round((steady.taps.count * boostSeconds) / dtSeconds) : 0;
+    const part = (n: number): SteadyPlay | null => steady && { ...steady, taps: steady.taps && { ...steady.taps, count: n } };
+    const boosted = play(state, boostSeconds, part(count), content);
+    const rest = play(boosted.state, dtSeconds - boostSeconds, part((steady?.taps?.count ?? 0) - count), content);
+    return { state: rest.state, events: mergeRepairs([...boosted.events, ...rest.events]), tapEarned: boosted.tapEarned + rest.tapEarned };
+  }
+  const produced = advanceProduction(state, dtSeconds, content, steady ?? undefined);
+  const timed = advancePlayTime(advanceGameTime(produced.state, dtSeconds, content), dtSeconds, produced.taps, content);
+  const { totalTaps } = timed.state.stats;
+  const counted = produced.taps === 0 ? timed.state : { ...timed.state, stats: { ...timed.state.stats, totalTaps: totalTaps + produced.taps } };
   return {
-    state: addEarnings(advanceGameTime(next, dtSeconds, content), earned, content),
-    events: completed.map((c) => ({ type: "repairsCompleted", ...c, via: "tick" })),
+    state: addEarnings(counted, produced.earned + timed.earned, content),
+    events: [...produced.completed.map((c): GameEvent => ({ type: "repairsCompleted", ...c, via: "tick" })), ...timed.events],
+    tapEarned: produced.tapEarned,
   };
+}
+
+/** One "repairsCompleted" per line, as for a step that wasn't split. */
+function mergeRepairs(events: GameEvent[]): GameEvent[] {
+  const out: GameEvent[] = [];
+  for (const e of events) {
+    const i = e.type === "repairsCompleted" ? out.findIndex((o) => o.type === "repairsCompleted" && o.lineId === e.lineId) : -1;
+    const same = out[i];
+    if (e.type === "repairsCompleted" && same?.type === "repairsCompleted") out[i] = { ...same, count: same.count + e.count, earned: same.earned + e.earned };
+    else out.push(e);
+  }
+  return out;
 }
 
 /**
@@ -200,16 +240,10 @@ export function tickWithEvents(
 export function tickWithPlay(
   state: GameState,
   dtSeconds: number,
-  play: SteadyPlay,
+  steady: SteadyPlay,
   content: Content = CONTENT,
 ): { state: GameState; events: GameEvent[]; tapEarned: number } {
-  const { state: next, earned, completed, taps, tapEarned } = advanceProduction(state, dtSeconds, content, play);
-  const after = addEarnings(advanceGameTime(next, dtSeconds, content), earned, content);
-  return {
-    state: taps === 0 ? after : { ...after, stats: { ...after.stats, totalTaps: after.stats.totalTaps + taps } },
-    events: completed.map((c) => ({ type: "repairsCompleted", ...c, via: "tick" })),
-    tapEarned,
-  };
+  return play(state, dtSeconds, steady, content);
 }
 
 /**

@@ -90,6 +90,43 @@ export interface Content {
     /** How much the last era's goal price rises per finished run, as a share of the first price. */
     repeatGoalGrowth: number;
   };
+  /** Help for players who make no progress (docs/milestones/M4b.md §3.2). Seconds of play, without time away. */
+  help: {
+    /** The hint comes after this long without a meaningful purchase, in the first era and later. */
+    firstEraHintSeconds: number;
+    hintSeconds: number;
+    /** No hint for a goal further away than this. */
+    hintMaxWaitSeconds: number;
+    /** A rush order is offered after this long without a meaningful purchase. */
+    orderAfterSeconds: number;
+    /** It pays this many seconds of normal income, at most this share of the era goal. */
+    orderPaySeconds: number;
+    orderMaxGoalShare: number;
+    /** How long it runs, and what one tap on its vehicle takes off. */
+    orderRunSeconds: number;
+    orderTapSeconds: number;
+    /** From accepting an order until the next offer. */
+    orderPauseSeconds: number;
+  };
+  /** The Turbo meter and its cards (docs/milestones/M4b.md §3.3). */
+  turbo: {
+    /** Id of the era from which it is open. */
+    era: string;
+    /** Taps that fill it, and how many taps a second of play counts for by itself. */
+    tapsToFill: number;
+    chargePerSecond: number;
+    /** Rest after picking a card; also runs while the player is away. */
+    restSeconds: number;
+    boostMultiplier: number;
+    boostSeconds: number;
+    /** Coin bag: seconds of normal income, at most this share of the era goal. */
+    bagIncomeSeconds: number;
+    bagMaxGoalShare: number;
+    /** Sale on vehicles, mechanics and Shop items. Runs from the first purchase, saves at most this many seconds of normal income. */
+    saleShare: number;
+    saleSeconds: number;
+    saleMaxIncomeSeconds: number;
+  };
   offline: {
     /** Absences shorter than this pay coins like online play (no deposit, no return screen). */
     minAwaySeconds: number;

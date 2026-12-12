@@ -58,7 +58,7 @@ export function moveTexts(p: EraChangePreview, capHours = 0): MoveTexts {
     blueprints: `+${blueprintsText(p.blueprints)}${open ? " or more" : ""}`,
     bonus: open && before === "" ? `At least ${after} income, forever` : `All income ${before}${open ? "at least " : ""}${after}, forever`,
     wait: p.canChange ? waitText(p, atMost) : null,
-    jump: repeat && p.canChange ? jumpText((1 + p.bonusAfter) / (1 + p.bonusBefore)) : null,
+    jump: repeat && p.canChange ? jumpText(p.incomeFactor) : null,
     ...moneyTexts(p),
     staysHeader: `STAYS ${era(p.from).phrase.in.toUpperCase()}`,
     fresh: repeat ? `You start fresh in the next ${era(p.to).name}!` : "You won't come back here. You start fresh with new vehicles!",

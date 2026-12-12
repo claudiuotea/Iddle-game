@@ -68,6 +68,32 @@ export const ECONOMY = {
     carryShare: 0.01,
     repeatGoalGrowth: 0.15,
   },
+  /** Hint and rush order (docs/milestones/M4b.md §3.2). First guesses until M9. */
+  help: {
+    firstEraHintSeconds: 120,
+    hintSeconds: 180,
+    hintMaxWaitSeconds: 600,
+    orderAfterSeconds: 180,
+    orderPaySeconds: 60,
+    orderMaxGoalShare: 0.02,
+    orderRunSeconds: 20,
+    orderTapSeconds: 0.5,
+    orderPauseSeconds: 600,
+  },
+  /** Turbo meter (GDD §10, docs/milestones/M4b.md §3.3). First guesses until M9. */
+  turbo: {
+    era: "factory",
+    tapsToFill: 50,
+    chargePerSecond: 0.25,
+    restSeconds: 1200,
+    boostMultiplier: 2,
+    boostSeconds: 180,
+    bagIncomeSeconds: 180,
+    bagMaxGoalShare: 0.01,
+    saleShare: 0.1,
+    saleSeconds: 30,
+    saleMaxIncomeSeconds: 180,
+  },
   /** Tapping (GDD §4.1, §10). */
   taps: {
     maxPerSecond: 10,
