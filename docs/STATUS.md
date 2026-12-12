@@ -3,12 +3,11 @@
 Last updated: 2026-12-12 (M5a merged). Updated at the end of every milestone.
 
 ## Resume here
-**M5a (raids you can play) is done and merged into `main`** on this computer (2026-12-12), **not pushed yet**. Next, in this order:
-1. **The next push, when the user approves it:** make `main` GitHub's default branch, and check the Cloudflare settings. The website https://iddle-game.claudiuoteaogc.workers.dev
-   (Cloudflare Workers) still shows the old `m4-eras` branch: its production branch must be `main` with the build command below, and a push starts the build.
-   **M5b (the raid as a show)** is next to plan: `docs/milestones/M5a.md` §1.
-2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
-   `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
+**M5a (raids you can play) is done, merged into `main` and pushed** (2026-12-12). `main` is GitHub's default branch. Next:
+1. **M5b (the raid as a show): the plan waits for the user's approval,** `docs/milestones/M5b.md`, branch `m5b-raid-show`. The user tests M5a first; the feedback goes into that plan.
+
+**The website** https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) shows the **test build** of `main` (checked 2026-12-12: Turbo, raids, Test eras). Every push to `main`
+updates it, about 4 minutes later. Anybody with the link can play; saves stay on each device.
 
 **Trying any era:** Settings → Test eras, each with its own save (user decision, 2026-12-12). It is in `npm run dev` and in the test build (`npm run build:test`, `dist-test/`),
 never in the release build, and the test build is never published as the real game.
@@ -149,8 +148,7 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | M8 | Ads and purchases (test mode first) |
 | M9 | **The careful balancing of the whole game** (90-day simulation, all systems in), starting from the "Put off" list |
 | M10 | **The careful design pass,** final art, sound, polish, Android build, starting from the "Put off" list |
-After M4a, when the user wants it: the test build on Cloudflare Pages through the GitHub repository (see "Resume here"), so the user and others can play on a phone without the PC.
-A login in front (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
+The test build is online (see "Resume here"), so the user and others can play on a phone without the PC. A login in front (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
 
 Full list and "done when" criteria: `docs/GDD.md` §15.
 
