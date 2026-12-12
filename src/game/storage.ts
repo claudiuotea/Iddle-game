@@ -7,7 +7,8 @@ import { SaveWriteError, parseSave, serializeSave } from "../core/save";
 
 export interface SaveStorage {
   read(): string | null;
-  write(data: string): void;
+  /** Returns false if the device didn't store it (storage full or blocked). */
+  write(data: string): boolean;
   /**
    * Keeps a save that failed to load, so it can be inspected or recovered later. Several backups are
    * kept (oldest dropped first), so a second failed load doesn't destroy the first backup.
@@ -17,7 +18,8 @@ export interface SaveStorage {
 
 export const SAVE_KEY = "g2g.save";
 /** Backup slots, oldest kept backup first. */
-export const BACKUP_KEYS = ["g2g.save.bad", "g2g.save.bad.2", "g2g.save.bad.3"] as const;
+const backupKeys = (saveKey: string) => [`${saveKey}.bad`, `${saveKey}.bad.2`, `${saveKey}.bad.3`] as const;
+export const BACKUP_KEYS = backupKeys(SAVE_KEY);
 
 /**
  * The backups after adding `data` (oldest first). A string that is already backed up is not added
@@ -29,25 +31,30 @@ export function addBackup(backups: readonly string[], data: string): string[] {
 }
 
 export class LocalStorageSaveStorage implements SaveStorage {
+  constructor(private readonly key: string = SAVE_KEY) {}
+
   read(): string | null {
     try {
-      return localStorage.getItem(SAVE_KEY);
+      return localStorage.getItem(this.key);
     } catch {
       return null;
     }
   }
-  write(data: string): void {
+  write(data: string): boolean {
     try {
-      localStorage.setItem(SAVE_KEY, data);
+      localStorage.setItem(this.key, data);
+      return true;
     } catch (e) {
       console.warn("Could not write the save", e);
+      return false;
     }
   }
   backup(data: string): void {
     try {
-      const kept = BACKUP_KEYS.map((k) => localStorage.getItem(k)).filter((v): v is string => v !== null);
+      const keys = backupKeys(this.key);
+      const kept = keys.map((k) => localStorage.getItem(k)).filter((v): v is string => v !== null);
       const next = addBackup(kept, data);
-      BACKUP_KEYS.forEach((key, i) => {
+      keys.forEach((key, i) => {
         const value = next[i];
         if (value === undefined) localStorage.removeItem(key);
         else localStorage.setItem(key, value);
@@ -73,8 +80,9 @@ export class MemorySaveStorage implements SaveStorage {
   read(): string | null {
     return this.data;
   }
-  write(data: string): void {
+  write(data: string): boolean {
     this.data = data;
+    return true;
   }
   backup(data: string): void {
     this.backups = addBackup(this.backups, data);
@@ -87,26 +95,29 @@ export class MemorySaveStorage implements SaveStorage {
  */
 export type LoadOutcome = "new" | "loaded" | "migrated" | "corrupt" | "newerVersion";
 
+/** The state a new game starts with (a test game starts in its own era). */
+export type NewGame = (seed: number) => GameState;
+const firstEra: NewGame = (seed) => createInitialState(seed);
+
 /**
  * Loads the saved game, or starts a new one. A save that fails to load is backed up first,
  * so the next autosave doesn't destroy it.
  */
-export function loadGame(storage: SaveStorage, newGameSeed: number): { state: GameState; outcome: LoadOutcome; error?: string } {
+export function loadGame(storage: SaveStorage, newGameSeed: number, newGame: NewGame = firstEra): { state: GameState; outcome: LoadOutcome; error?: string } {
   const data = storage.read();
-  if (data === null) return { state: createInitialState(newGameSeed), outcome: "new" };
+  if (data === null) return { state: newGame(newGameSeed), outcome: "new" };
   const result = parseSave(data);
   if (result.ok) return { state: result.state, outcome: result.migratedFrom !== undefined ? "migrated" : "loaded" };
   storage.backup(data);
   const outcome = result.reason === "newerVersion" ? "newerVersion" : "corrupt";
-  return { state: createInitialState(newGameSeed), outcome, error: result.error };
+  return { state: newGame(newGameSeed), outcome, error: result.error };
 }
 
-/** Writes the state. Returns false (and writes nothing) if the state can't be serialized. */
+/** Writes the state. Returns false (and keeps the last good save) if it can't be serialized or stored. */
 export function saveGame(storage: SaveStorage, state: GameState): boolean {
   const data = trySerialize(state);
   if (data === null) return false;
-  storage.write(data);
-  return true;
+  return storage.write(data);
 }
 
 function trySerialize(state: GameState): string | null {
@@ -130,19 +141,22 @@ export class SaveSlot {
   private externalChange = false;
   private newerVersion = false;
 
-  constructor(private readonly storage: SaveStorage) {}
+  constructor(
+    private readonly storage: SaveStorage,
+    readonly newGame: NewGame = firstEra,
+  ) {}
 
   load(newGameSeed: number): ReturnType<typeof loadGame> {
     this.lastSeen = this.storage.read();
     this.externalChange = false;
-    const loaded = loadGame(this.storage, newGameSeed);
+    const loaded = loadGame(this.storage, newGameSeed, this.newGame);
     this.newerVersion = loaded.outcome === "newerVersion";
     return loaded;
   }
 
   /**
    * Writes the state. Returns false (and writes nothing) if the save was changed outside this
-   * session, if the loaded save is from a newer game version, or if the state can't be serialized.
+   * session, if the loaded save is from a newer game version, or if the state can't be serialized or stored.
    */
   save(state: GameState): boolean {
     if (this.newerVersion) return false;
@@ -157,7 +171,8 @@ export class SaveSlot {
   overwrite(state: GameState): boolean {
     const data = trySerialize(state);
     if (data === null) return false;
-    this.storage.write(data);
+    // Not stored: lastSeen stays what is really there, so the next save tries again instead of suspecting another tab.
+    if (!this.storage.write(data)) return false;
     this.lastSeen = data;
     this.externalChange = false;
     this.newerVersion = false;

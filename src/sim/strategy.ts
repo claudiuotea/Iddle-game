@@ -3,12 +3,14 @@
  * Pure functions over state + traits + Rng. Prices, pay and repair times come from core.
  */
 import type { Content, LineId } from "../content";
-import { cannotPay, eraGoalCost, levelCost } from "../core/actions";
-import { lineStats, tapProgress, tappedRepairSeconds, type SteadyPlay } from "../core/production";
+import { cannotPay, eraGoalCost, levelCost, maxAffordableLevels } from "../core/actions";
+import { depositCapSeconds } from "../core/deposit";
+import { nextMilestone } from "../core/modifiers";
+import { incomePerSecond, lineStats, tapProgress, tappedRepairSeconds, type SteadyPlay } from "../core/production";
 import { applyPurchase, purchaseOptions, type PurchaseOption } from "../core/purchases";
 import type { Rng } from "../core/rng";
 import { currentEra, type GameState } from "../core/state";
-import { CAP_COIN_SHARE, MISTAKE_WAIT_SECONDS, TAP_PERIOD_SECONDS, type PlayerTraits } from "./players";
+import { CAP_COIN_SHARE, LEVEL_STEP, MISTAKE_WAIT_SECONDS, TAP_PERIOD_SECONDS, type PlayerTraits } from "./players";
 
 // ---------- Tapping ----------
 
@@ -155,10 +157,10 @@ export interface Choice {
 }
 
 export interface DecisionContext {
-  /** The era goal is still to be reached. After it (`--days`) nobody saves for it any more. */
-  goalPending: boolean;
   /** The last return lost time to the deposit cap, and no cap was bought since. */
   lostToCap: boolean;
+  /** For players who keep money for the next return in this visit: how long they expect to be away. Null for the others. */
+  savesForReturnAfter: number | null;
 }
 
 /** The deposit cap earns nothing while playing, so it has its own rule and never competes with the other purchases. */
@@ -172,10 +174,41 @@ export function cheapestCost(state: GameState, content: Content): number {
 }
 
 /**
- * The next thing to buy. Order: save for the goal when it is close; raise the deposit cap when it cost time;
- * sometimes a mistake; then either the best value (planner) or the cheapest thing.
+ * The next thing to buy (see chooseThing). From the second era on, levels come in bigger steps, and some players keep
+ * their money once the next return will pay the goal. The Garage was tuned without both, so it stays as it was.
  */
 export function chooseNext(state: GameState, traits: PlayerTraits, context: DecisionContext, rng: Rng, content: Content): Choice {
+  const choice = chooseThing(state, traits, context, rng, content);
+  if (state.eraIndex === 0 || choice.option === null) return choice;
+  if (context.savesForReturnAfter !== null && nextReturnPaysGoal(state, context.savesForReturnAfter, content)) {
+    return { option: null, cost: eraGoalCost(state, content) };
+  }
+  const option = levelStep(state, choice.option, content);
+  return { option, cost: option.cost };
+}
+
+/** More levels instead of one (never past the next milestone), as many as cost little. */
+function levelStep(state: GameState, option: PurchaseOption, content: Content): PurchaseOption {
+  if (option.kind !== "levels" || option.count > 1) return option;
+  const { lineId } = option;
+  const level = state.lines[lineId]!.level;
+  const toMilestone = (nextMilestone(level, content)?.level ?? Number.POSITIVE_INFINITY) - level;
+  const cheap = maxAffordableLevels({ ...state, coins: LEVEL_STEP.coinShare * state.coins }, lineId, content);
+  const count = Math.min(LEVEL_STEP.most, toMilestone, cheap);
+  return count < 2 ? option : { ...option, count, cost: levelCost(state, lineId, count, content), affordable: true };
+}
+
+/** Whether the next return will pay the era goal with the coins and the income of this moment. */
+function nextReturnPaysGoal(state: GameState, awaySeconds: number, content: Content): boolean {
+  const deposit = incomePerSecond(state, content) * Math.min(awaySeconds, depositCapSeconds(state, content));
+  return state.coins + deposit >= eraGoalCost(state, content);
+}
+
+/**
+ * The next single thing. Order: save for the goal when it is close; raise the deposit cap when it cost time;
+ * sometimes a mistake; then either the best value (planner) or the cheapest thing.
+ */
+function chooseThing(state: GameState, traits: PlayerTraits, context: DecisionContext, rng: Rng, content: Content): Choice {
   // Always the same number of draws, so a changed outcome doesn't shift the later ones.
   const mistakeRoll = rng.next();
   const pickRoll = rng.next();
@@ -187,7 +220,7 @@ export function chooseNext(state: GameState, traits: PlayerTraits, context: Deci
   const goal: Choice = { option: null, cost: eraGoalCost(state, content) };
   const buy = (option: PurchaseOption): Choice => ({ option, cost: option.cost });
 
-  if (context.goalPending && waitFor(goal.cost) <= traits.saveForGoalSeconds) return goal;
+  if (waitFor(goal.cost) <= traits.saveForGoalSeconds) return goal;
 
   const cap = options.find((o) => o.kind === "depositCap");
   if (cap && context.lostToCap && cap.cost <= CAP_COIN_SHARE * state.coins) return buy(cap);
@@ -198,23 +231,22 @@ export function chooseNext(state: GameState, traits: PlayerTraits, context: Deci
     if (soon.length > 0) return buy(soon[Math.floor(pickRoll * soon.length)]!);
   }
   if (planningRoll < traits.planning) {
-    const best = bestValue(state, traits, things, income, context.goalPending ? goal.cost : null, content);
-    if (best) return buy(best);
-    if (context.goalPending) return goal;
+    const best = bestValue(state, traits, things, income, goal.cost, content);
+    return best ? buy(best) : goal;
   }
   return buy(things.reduce((a, b) => (b.cost < a.cost ? b : a)));
 }
 
 /**
  * The purchase with the lowest waiting time + cost / extra income, or null if none is worth it: everything
- * would delay the goal. Levels up to the next speed milestone count as one purchase, next to single levels.
+ * would delay the goal. Levels up to the next milestone count as one purchase, next to single levels.
  */
 function bestValue(
   state: GameState,
   traits: PlayerTraits,
   options: PurchaseOption[],
   income: number,
-  goalCost: number | null,
+  goalCost: number,
   content: Content,
 ): PurchaseOption | null {
   let best: PurchaseOption | null = null;
@@ -226,11 +258,9 @@ function bestValue(
     const extra = newIncome - income;
     if (!(extra > 0)) continue;
     const wait = Math.max(0, option.cost - state.coins) / income;
-    if (goalCost !== null) {
-      const goalWithout = (goalCost - state.coins) / income;
-      const goalWith = wait + (goalCost - Math.max(0, state.coins - option.cost)) / newIncome;
-      if (goalWith >= goalWithout) continue;
-    }
+    const goalWithout = (goalCost - state.coins) / income;
+    const goalWith = wait + (goalCost - Math.max(0, state.coins - option.cost)) / newIncome;
+    if (goalWith >= goalWithout) continue;
     const score = wait + option.cost / extra;
     if (score < bestScore) {
       best = option;
@@ -240,15 +270,14 @@ function bestValue(
   return best;
 }
 
-/** For each line, the levels up to its next speed milestone as one purchase (when that is more than one level). */
+/** For each line, the levels up to its next milestone as one purchase (when that is more than one level). */
 function milestoneOptions(state: GameState, content: Content): PurchaseOption[] {
   const options: PurchaseOption[] = [];
   for (const { id: lineId } of currentEra(state, content).lines) {
     const level = state.lines[lineId]?.level ?? 0;
     if (level < 1) continue;
-    const milestone = content.lines.speedMilestones.find((m) => m > level);
-    if (milestone === undefined || milestone - level < 2) continue;
-    const count = milestone - level;
+    const count = (nextMilestone(level, content)?.level ?? level) - level;
+    if (count < 2) continue;
     const cost = levelCost(state, lineId, count, content);
     options.push({ kind: "levels", lineId, count, cost, affordable: cannotPay(state, cost) === null });
   }

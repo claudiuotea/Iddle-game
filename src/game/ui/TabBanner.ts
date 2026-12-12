@@ -3,7 +3,7 @@
  * (x 16–568, y 176–256) once this page has stopped saving because another tab saved. Tap to reload.
  */
 import * as Phaser from "phaser";
-import { COLOR, CSS, DEPTH, FONT, MEANING, addText } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, MEANING, addText, getLook } from "./theme";
 
 const BOX = { x: 16, y: 176, w: 552, h: 80 };
 const TEXT_X = 88;
@@ -17,7 +17,7 @@ export class TabBanner {
   constructor(private readonly scene: Phaser.Scene, onReload: () => void) {
     this.root = scene.add.container(0, 0).setDepth(DEPTH.hud).setVisible(false);
     const g = scene.add.graphics();
-    g.fillStyle(COLOR.bgSlate, 1);
+    g.fillStyle(getLook().panel, 1);
     g.fillRoundedRect(BOX.x, BOX.y, BOX.w, BOX.h, 20);
     g.lineStyle(4, MEANING.danger.fill, 1);
     g.strokeRoundedRect(BOX.x, BOX.y, BOX.w, BOX.h, 20);

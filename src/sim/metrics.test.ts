@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { quantiles, summarize, type CrowdRun, type TimelineEntry } from "./metrics";
+import { quantiles, summarize, type PlayedEra, type TimelineEntry } from "./metrics";
 import { bandOf } from "./targets";
 
 /** A hand-made run: finished after `minutes` active (null = never), in one sitting. */
-function run(player: number, minutes: number | null, changes: Partial<CrowdRun> = {}): CrowdRun {
+function run(player: number, minutes: number | null, changes: Partial<PlayedEra> = {}): PlayedEra {
   const goal = minutes === null ? null : minutes * 60;
   return {
     player,
     preset: "active",
     seed: player,
+    era: "garage",
+    start: { active: 0, elapsed: 0, coins: 0 },
+    active: goal ?? 0,
+    elapsed: goal ?? 0,
     finished: goal !== null,
     goalActive: goal,
     goalElapsed: goal,
@@ -18,6 +22,7 @@ function run(player: number, minutes: number | null, changes: Partial<CrowdRun> 
     longestBroke: 10,
     visits: 1,
     visitsWithPurchase: 1,
+    longestEmptyRun: 0,
     income: [],
     levels: { bicycle: 10 },
     shopItems: 0,
@@ -29,7 +34,9 @@ function run(player: number, minutes: number | null, changes: Partial<CrowdRun> 
     earned: 100,
     spent: 0,
     coins: 100,
-    total: { activeSeconds: 0, elapsedSeconds: 0, visits: 1, purchases: 0, decisions: 0, taps: 0, coins: 100, earned: 100, spent: 0 },
+    earnedPerGoal: 1,
+    blueprints: 5,
+    carried: 0,
     ...changes,
   };
 }

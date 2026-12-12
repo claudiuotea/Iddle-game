@@ -48,7 +48,7 @@ describe("AC 1-4: new game, manual repairs, taps", () => {
   it("AC1 new game", () => {
     const s = createInitialState(42);
     expect(s.coins).toBe(0);
-    expect(s.saveVersion).toBe(3);
+    expect(s.saveVersion).toBe(4);
     expect(s.lines.bicycle).toMatchObject({ level: 1, hasMechanic: false, repairing: false });
     expect(s.lines.scooter!.level).toBe(0);
     expect(s.lines.motorbike!.level).toBe(0);
@@ -320,7 +320,7 @@ describe("AC 8-12: pay, speed, mechanics, long ticks", () => {
     const after = ok(buyLevels(s, "bicycle", 10));
     expect(after.lines.bicycle!.level).toBe(15);
     expect(lineStats(after, "bicycle").repairSeconds).toBe(0.75);
-    expect(getGarageView(after).lines[0]!.nextMilestone).toBe(25);
+    expect(getGarageView(after).lines[0]!.nextMilestone?.level).toBe(25);
     expect(getGarageView(setLine(after, "bicycle", { level: 200 })).lines[0]!.nextMilestone).toBeNull();
   });
 
@@ -412,7 +412,7 @@ describe("AC 13-15: unlocks, Shop, income", () => {
       expect(buyShopItem(s, item.id)).toEqual({ ok: false, reason: "alreadyOwned" });
     }
     expect(getGarageView(s).shopOwnedCount).toBe(shop.length);
-    expect(getGarageView(s).goal.kind).toBe("none");
+    expect(getGarageView(s).goal.kind).toBe("eraGoal");
   });
 
   it("AC14 effects: Pro Wrench, Fast Pump, Tap Gloves, Garage Lights, stacking with milestones", () => {
@@ -461,7 +461,7 @@ describe("AC 13-15: unlocks, Shop, income", () => {
 describe("§7.5 goal strip", () => {
   it("next locked line first, then the cheapest available Shop item", () => {
     let s = createInitialState(1);
-    expect(getGoal(s)).toMatchObject({ kind: "unlockLine", id: "scooter", cost: 100, canBuy: false, etaSeconds: null });
+    expect(getGoal(s)).toMatchObject({ kind: "unlockLine", id: "scooter", cost: 100, canBuy: false, etaSeconds: 75 });
     s = setLine(setLine(s, "scooter", { level: 1 }), "motorbike", { level: 1 });
     expect(getGoal(s)).toMatchObject({ kind: "shopItem", id: "proWrench" });
     s = { ...s, shopOwned: ["proWrench"] };
@@ -478,7 +478,7 @@ describe("§7.5 goal strip", () => {
     const s = withCoins(setLine(createInitialState(1), "bicycle", { level: 5, hasMechanic: true, repairing: true }), 50);
     const g = getGoal(s);
     expect(g.kind).toBe("unlockLine");
-    if (g.kind !== "none") expect(g.etaSeconds).toBeCloseTo((100 - 50) / (10 / 1.5), 9);
+    expect(g.etaSeconds).toBeCloseTo((100 - 50) / (10 / 1.5), 9);
   });
 });
 
@@ -497,10 +497,10 @@ describe("AC 16-19: save", () => {
     return s;
   }
 
-  it("AC16 round trip deep-equals and has saveVersion 3", () => {
+  it("AC16 round trip deep-equals and has the current saveVersion", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(3);
+    expect(JSON.parse(json).saveVersion).toBe(4);
     const r = parseSave(json);
     expect(r.ok).toBe(true);
     if (r.ok) {

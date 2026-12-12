@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { buyDepositCap, collectDeposit, depositCapSeconds } from "./deposit";
-import { createInitialState, type GameState } from "./state";
+import { applyPurchase, purchaseOptions } from "./purchases";
+import { createInitialState, freshLines, type GameState } from "./state";
 import { deepFreeze, ok } from "./testing";
 
 vi.mock("../content", () => import("../content/fixture"));
@@ -55,6 +56,32 @@ describe("deposit", () => {
     expect(s.deposit.capLevel).toBe(5);
     expect(depositCapSeconds(s)).toBe(8 * 3600);
     expect(buyDepositCap(s)).toEqual({ ok: false, reason: "maxLevel" });
+  });
+
+  it("a level of a later era can't be bought before it, and a skipped one stays available (M4a AC 10)", () => {
+    const content = structuredClone(CONTENT);
+    content.deposit.capLevels[2]!.era = "yard";
+    const at = (eraIndex: number, capLevel: number): GameState =>
+      deepFreeze({ ...withDeposit(0, 0, capLevel, 1e12), eraIndex, lines: freshLines(eraIndex) });
+    const locked = { ok: false, reason: "eraLocked" };
+    expect(buyDepositCap(at(0, 1), content)).toEqual(locked);
+    // Also without the coins: the era comes first.
+    expect(buyDepositCap({ ...at(0, 1), coins: 0 }, content)).toEqual(locked);
+    expect(purchaseOptions(at(0, 1), content).some((o) => o.kind === "depositCap")).toBe(false);
+    expect(applyPurchase(at(0, 1), { kind: "depositCap", level: 2, cost: 0, affordable: true }, content)).toEqual(locked);
+    for (const era of [1, 2]) {
+      const skipped = ok(buyDepositCap(at(era, 0), content));
+      expect(skipped.deposit.capLevel).toBe(1);
+      expect(purchaseOptions(skipped, content)).toContainEqual({ kind: "depositCap", level: 2, cost: 20_000, affordable: true });
+      expect(ok(buyDepositCap(skipped, content)).deposit.capLevel).toBe(2);
+    }
+  });
+
+  it("collecting never lifts coins or run earnings above the limit (M4a AC 15)", () => {
+    const { maxCoins } = CONTENT.saveLimits;
+    const after = ok(collectDeposit({ ...withDeposit(maxCoins, 7200, 0, maxCoins), stats: { coinsEarnedThisRun: maxCoins, totalTaps: 0 } }));
+    expect(after.coins).toBe(maxCoins);
+    expect(after.stats.coinsEarnedThisRun).toBe(maxCoins);
   });
 
   it("cap prices come from the content passed in", () => {

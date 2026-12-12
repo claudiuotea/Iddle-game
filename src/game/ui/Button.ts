@@ -6,7 +6,7 @@
  * Children added to `face` move with the face when pressed.
  */
 import * as Phaser from "phaser";
-import { COLOR, DRAG_SLOP, HIT_PAD, darken, getRenderScale, lighten, type ColorPair } from "./theme";
+import { COLOR, DRAG_SLOP, HIT_PAD, MEANING, darken, getRenderScale, lighten, type ColorPair } from "./theme";
 
 const EDGE = 6;
 const RADIUS = 16;
@@ -174,6 +174,11 @@ export class Button extends Phaser.GameObjects.Container {
     this.redraw();
   }
 
+  /** Forgets a press that has begun, so letting go does nothing. */
+  cancelPress(): void {
+    this.release();
+  }
+
   /** "Nope" shake: ±6 gu horizontally, 3 times, 200 ms. */
   nope(): void {
     if (this.shakeTween?.isPlaying()) return;
@@ -218,4 +223,18 @@ export class Button extends Phaser.GameObjects.Container {
   }
 
   static readonly EDGE = EDGE;
+}
+
+/** The round-cornered ✕ of sheets and modals. */
+export function closeButton(scene: Phaser.Scene, x: number, y: number, size: number, onPress: () => void): Button {
+  const close = new Button(scene, x, y, size, size, { onPress: () => onPress() });
+  close.setLook({ colors: MEANING.disabled, progress: null });
+  const cross = scene.add.graphics();
+  const a = size * 0.3;
+  const b = size * 0.7;
+  cross.lineStyle(7, COLOR.outline, 1);
+  cross.lineBetween(a, a, b, b);
+  cross.lineBetween(b, a, a, b);
+  close.face.add(cross);
+  return close;
 }

@@ -5,7 +5,7 @@ import { CONTENT, type Content, type LineId, type ShopItemDef, type ShopItemId }
 import { PROGRESS_EPSILON, addEarnings, lineStats, splitProgress, tapProgress } from "./production";
 import type { GameEvent } from "./events";
 import { roundPrice } from "./price";
-import { currentEra, findLineDef, type GameState, type LineState } from "./state";
+import { currentEra, findLineDef, isLastEra, type GameState, type LineState } from "./state";
 
 export type ActionFailure =
   | "unknownId"
@@ -21,7 +21,9 @@ export type ActionFailure =
   /** collectDeposit: nothing to collect. */
   | "depositEmpty"
   /** buyDepositCap: already at the highest level. */
-  | "maxLevel";
+  | "maxLevel"
+  /** buyDepositCap: the next level can only be bought from a later era on. */
+  | "eraLocked";
 
 export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 
@@ -81,7 +83,7 @@ export function tapLine(state: GameState, lineId: LineId, content: Content = CON
   const earned = count * payPerRepair;
   return {
     ok: true,
-    state: addEarnings(next, earned),
+    state: addEarnings(next, earned, content),
     events: [tapped, { type: "repairsCompleted", lineId, count, earned, via: "tap" }],
   };
 }
@@ -230,7 +232,16 @@ export function buyShopItem(state: GameState, itemId: ShopItemId, content: Conte
 
 // ---------- Era goal ----------
 
-/** Price of the current era's goal, e.g. "Move to the Workshop" (bought from M4; the simulator plays until it is affordable). */
-export function eraGoalCost(state: Pick<GameState, "eraIndex">, content: Content = CONTENT): number {
-  return roundPrice(currentEra(state, content).goal.cost);
+/**
+ * How much dearer the goal of the last era is after this many finished runs of it. The only place that knows this
+ * formula: the user may still change it (docs/milestones/M4a.md §12, decision 5).
+ */
+function repeatGoalFactor(lastEraRuns: number, content: Content): number {
+  return 1 + content.prestige.repeatGoalGrowth * lastEraRuns;
+}
+
+/** Price of the current era's goal, e.g. "Move to the Workshop" (bought with changeEra, eraChange.ts). */
+export function eraGoalCost(state: Pick<GameState, "eraIndex" | "lastEraRuns">, content: Content = CONTENT): number {
+  const { cost } = currentEra(state, content).goal;
+  return roundPrice(isLastEra(state, content) ? cost * repeatGoalFactor(state.lastEraRuns, content) : cost);
 }

@@ -1,7 +1,8 @@
 # Garage to Galaxy — Game Design Document
 
-Status: v0.1, design agreed, before implementation.
-Numbers are **starting values**, to be tuned with the simulator (section 14) and playtests. The Garage numbers (4.2, 4.3 and the 3 h deposit cap) were tuned in M3: see `docs/milestones/M3-balance.md`.
+Status: design agreed, being built milestone by milestone (section 15; where we are: `docs/STATUS.md`).
+Numbers live in `src/content/`. The Garage was tuned in M3 (`docs/milestones/M3-balance.md`). Eras 2-6, the deposit levels from 4 h on and the
+era change have **rough numbers until M9**. Sections about systems that don't exist yet show starting values.
 
 ---
 
@@ -36,16 +37,29 @@ Tap / repair vehicles ──> earn coins ──> level up lines, hire mechanics,
 
 ## 4. Eras and vehicle lines
 
-Six eras. Each has 3 vehicle lines (stored as data, so later eras can get 4–5 lines if playtests show they feel thin).
+Six eras. Each has 3 vehicle lines (decided 2026-12-10; they are data, so later eras could get more if M9 shows they need it).
 
-| # | Era | Line 1 | Line 2 | Line 3 | Era goal (prestige) |
-|---|---|---|---|---|---|
-| 1 | Garage | Bicycle | Scooter | Motorbike | "Move to the Workshop" |
-| 2 | Workshop | Hatchback | Pickup truck | Sports car | "Open the Factory" |
-| 3 | Factory | Bus | Truck | Excavator | "Build the Launch Pad" |
-| 4 | Launch Pad | Prop plane | Jet | Test rocket | "Reach Orbit" |
-| 5 | Orbit | Satellite | Space capsule | Station module | "Go Galactic" |
-| 6 | Galaxy | Shuttle | Starship | Warp cruiser | endless (repeat prestige in Galaxy) |
+| # | Era | Line 1 | Line 2 | Line 3 | Era goal (prestige) | Goal price |
+|---|---|---|---|---|---|---|
+| 1 | Garage | Bicycle | Scooter | Motorbike | "Move to the Workshop" | $15M |
+| 2 | Workshop | Hatchback | Pickup truck | Sports car | "Open the Factory" | $2.5T |
+| 3 | Factory | Bus | Truck | Excavator | "Build the Launch Pad" | $85ab |
+| 4 | Launch Pad | Prop plane | Jet | Test rocket | "Reach Orbit" | $300ad |
+| 5 | Orbit | Satellite | Space capsule | Station module | "Go Galactic" | $9.8ag |
+| 6 | Galaxy | Shuttle | Starship | Warp cruiser | "Jump to Galaxy 2", 3, … (endless, section 5.3) | $440ai, rising each run |
+
+**Every era brings something new** (decided 2026-12-10). Features arrive one at a time, so players learn by doing. The numbers also give each era its own character.
+
+| Era | New feature | Built in | Character of the numbers |
+|---|---|---|---|
+| Garage | Basics and the deposit | done | Relay: each line takes over from the one before |
+| Workshop | Raids (section 8) | M5 | Three partners: all lines open within minutes and are close in strength |
+| Factory | Turbo meter (section 10) | M4b | One big machine: save for the Excavator |
+| Launch Pad | Being raided, shields, revenge (sections 8.3, 9) | M6 | Few, big steps: every level is a decision |
+| Orbit | Capsule: sent away for 2, 4 or 8 hours, returns with a fixed reward that is shown before | M5 or M6 | The long climb: many cheap levels |
+| Galaxy | Endless runs | M4a; a twist per Galaxy after M6 | All of it, made to repeat |
+
+Eras 2-5 also each open one deposit level (section 6). Login rewards and missions belong to no era.
 
 ### 4.1 How a line works
 
@@ -53,7 +67,8 @@ Six eras. Each has 3 vehicle lines (stored as data, so later eras can get 4–5 
 2. **Unlocked, manual.** Tap the vehicle to start a repair. When the repair finishes, you are paid.
 3. **Mechanic hired.** Available once the line reaches **level 5**. Repairs then run automatically, including offline.
 4. **Level.** Can be bought repeatedly. Each level adds income. At levels **10, 25, 50, 100, 200** the repair speed doubles.
-5. **Tapping an automated vehicle** moves its current repair forward (each tap = 8% of the repair, 16% with Tap Gloves).
+   At levels **75, 125, 150, 175, 250** and then every 50 up to **500** the pay doubles (decided 2026-12-10), so the next bonus is always close.
+5. **Tapping an automated vehicle** moves its current repair forward (each tap = 8% of the repair, 16% with Tap Gloves). Every era's Shop has one item like Tap Gloves.
 
 ### 4.2 Garage numbers (tuned in M3)
 
@@ -64,9 +79,12 @@ Six eras. Each has 3 vehicle lines (stored as data, so later eras can get 4–5 
 | Motorbike | $3,500 | 10 s | $100 | ×1.14, base $2,500 | $10,000 |
 
 - Level cost: the upgrade from level L to L+1 costs `base × growth^(L-1)`, so the first upgrade costs exactly the base
-- Pay per repair: `pay = basePay × level × milestoneMultipliers × shopMultipliers × prestigeBonus`
+- Pay per repair: `pay = basePay × level × payMilestones × shopMultipliers × (1 + 0.05 × Blueprints)`
 - **Prices are charged exactly as shown (decided 2026-12-10, implemented in M3):** every price is rounded up the same way the screen shows it: whole dollars under $1,000, 3 significant digits above (e.g. $12,345 is charged as $12,400). What the player sees is what they pay. Measured effect on the Garage: +0.13–0.16% total cost (about 2 seconds over a 20-minute era); a few early Bicycle upgrades cost up to 11% more (under half a second each). This replaces M1's "show rounded up, charge exact" (M1 acceptance criterion 6: $5.40 becomes $6).
-- Later eras: the same structure with all money values scaled by an era factor (start at ×500 per era; tune).
+- **Later eras** have the same structure: `workshop.ts`, `factory.ts`, `launchPad.ts`, `orbit.ts` and `galaxy.ts` in `src/content/`. There is no fixed factor between eras. The first upgrade
+  of a new era costs about 1/3,000 of the goal just bought, so prices start a little above what the player knew and the money that moves along can't skip the era.
+  How the numbers were found: `docs/milestones/M4-numbers.md` §3.
+- **Large amounts** use letters: K, M, B, T, then aa (1,000T), ab, ac, … The highest money of any simulated player in 90 days is about $43aj (4.3e43). Money is limited to 1e300 and can never become infinite.
 - Era goal "Move to the Workshop": **$15,000,000**. A simulated active player can afford it after about 18-19 minutes in one sitting (guideline: 15–30).
 
 ### 4.3 Shop (one-time upgrades)
@@ -86,46 +104,68 @@ A list of one-time multipliers in each era, sorted by price. The Garage (tuned i
 | Air Compressor | All lines speed ×2 | $1,500,000 |
 | Neon Sign | All lines pay ×2 | $6,000,000 |
 
-About 8–12 items per era. Its job is to give the player a goal between line unlocks.
+Eras 2-6 have 10-12 items each (in their files in `src/content/`): pay and speed for each line, one tap upgrade, and upgrades for all lines. The Shop's job is to give the player
+a goal between line unlocks. Nothing in it is needed for the era change.
+
+**The goal strip** always shows the next thing: the next locked line; then the era goal if it can be paid; otherwise the cheapest Shop item below the goal price; otherwise the era goal.
 
 ## 5. Prestige (era change)
 
-- Buying the era goal moves you to the next era. **Coins, levels, mechanics and shop upgrades reset.**
-- You earn **Blueprints**: `blueprints = floor(5 × sqrt(lifetimeCoinsThisRun / eraGoalCost))`
-- Each Blueprint gives **+5% to all income**, permanently.
-- Once you reach the Galaxy era, you can prestige again inside it, as many times as you like.
-- **Kept on prestige:** Blueprints, energy, shields, the deposit cap upgrade, purchases, and daily login and mission progress.
+Rules: `src/core/eraChange.ts`. Numbers: `prestige` in `src/content/constants.ts`. Decisions: `docs/milestones/M4a.md` §12 (2026-12-10).
 
-**Deposit on era change (decided 2026-12-10, built in M4):** the uncollected deposit is collected, counted toward
-Blueprints, and **carried into the new era's starting coins**, so no money is lost. Rules the M4 plan must include,
-each with a test:
-1. **One single core action** does it all (collect, Blueprints, reset, carry). It is never split into separate
-   actions in `src/game`, so no save can capture a half-finished era change. The game saves right after it; if the
-   app is killed before that save, the old save (old era, deposit intact) is still there.
-2. **Time away is credited before the era change is possible** (the return is applied when the game opens or becomes
-   visible, before any input), so absence earnings never land in the new era at its lower income.
-3. **No era change while the "Welcome back" screen is open:** the era button is part of the input guard, and every
-   exit from that screen collects first.
-4. **A stale second tab can't change era:** the another-tab guard stops it from saving.
+- Buying the era goal moves you to the next era. Only coins pay for it, as for every other price; the deposit has to be collected first.
+- **Reset:** coins, levels, mechanics, Shop upgrades and the deposit's contents.
+- **Kept:** Blueprints, deposit levels, and later energy, shields, purchases, daily login and mission progress.
+
+### 5.1 Blueprints
+
+- `blueprints = floor(5 × sqrt(earned / goalPrice))`. `earned` is all money earned in this run, uncollected deposit included. Money that moved in from the last era doesn't count again.
+- **Always at least 5, and at most 10 per era change in eras 1-5.** 10 are reached at 4 times the goal price. **Galaxy has no limit.**
+- Each Blueprint gives **+5% to all income**, permanently: repairs, taps and deposit.
+- The limit is there so that "go now" is good advice: without it, waiting one absence before leaving the Garage made a player about 31% faster. With it, it is 3% for an Active player
+  (the Optimizer still gains about 7%; list for M9 in `docs/milestones/M4-numbers.md` §12).
+
+### 5.2 Money that moves along
+
+- Coins and deposit left after paying move with the player, **up to 1% of the base price of the goal just bought** ($150,000 from the Garage). The rest stays behind, and the screen says so before the move. It makes no difference whether the deposit was collected first.
+- Enough for the first mechanic or the second line, so the new era starts with something to buy but not with everything. The pace of the era doesn't depend on it.
+
+Rules that protect the player's money, each with a test once its part is built (1 and 2: core, done; 3 and 4: screens, M4a; 5: M6):
+1. **One single core action** does it all (collect, Blueprints, reset, carry), so no save can capture a half-finished era change. The game saves right after it.
+2. **Time away is credited before the era change is possible,** so it never lands in the new era at its lower income.
+3. **No era change while the "Welcome back" screen is open.** Every exit from that screen collects first.
+4. **A stale second tab can't change era.**
 5. **Raids (M6) are applied on return, before any input,** so no raid can happen between collect and era change.
 
-Pacing guidelines (they can be adapted, see section 14):
+### 5.3 Repeated Galaxy runs
 
-| Era | Target time to finish |
-|---|---|
-| Garage | roughly 15–30 min of active play |
-| Workshop | 2–4 h |
-| Factory | about 1 day |
-| Launch Pad | about 3 days |
-| Orbit | about 1 week |
-| Galaxy (first time) | 2–3 weeks |
+- The Galaxy goal leads to Galaxy 2, then 3, and so on without end. Each change works like any other, without the limit on Blueprints.
+- **Only the goal gets more expensive: by 15% of the first goal per finished run** (run 1 ×1, run 2 ×1.15, run 11 ×2.5). All other prices stay, and so does the money that moves along (1% of the Orbit goal).
+- Runs slowly get shorter, because Blueprints add up faster than the goal rises.
+- **Later, each Galaxy gets its own twist,** shown before the jump. Designed after M6.
+
+### 5.4 How long the eras last
+
+Rough until M9, which settles the final lengths. They are measured in visits more than in hours: from the Workshop on, most money comes through the deposit, and an era is about 4-8 visits for most player types. Longer eras need more things to buy:
+a higher goal alone only adds visits with nothing to do. Simulated medians (`docs/milestones/M4-numbers.md` §12), without raids, Turbo, ads and daily systems:
+
+| Era | Casual (3 visits a day) | Active (6 a day) | Idle (1 a day) |
+|---|---|---|---|
+| Garage | 15 h | 18-19 min in one sitting | 2 days |
+| Workshop | 1 day | 17 h | 4 days |
+| Factory | 2 days | 1 day | 7 days |
+| Launch Pad | 2 days | 1 day | 5 days |
+| Orbit | 2 days | 1 day | 6 days |
+| Galaxy, first run | 2 days | 1 day | 5 days |
+| **First Galaxy finished** | **day 9-10** | **day 5** | **day 29** |
 
 ## 6. Deposit (offline earnings)
 
 - While you are away, automated lines earn into the **deposit**, not into your coins.
 - The deposit stops filling at its **time cap**: 2 h at the start, upgradable with coins to 3 h, 4 h, 5 h, 6 h and 8 h (maximum).
-- **Prices: one upgrade per era** (decided 2026-12-10). Final (M3): 3 h = **$500,000**, in the Garage. Placeholders above the Garage
-  goal until M4 sets them: 4 h $20,000,000 (Workshop), 5 h $100,000,000 (Factory), 6 h $500,000,000 (Launch Pad), 8 h $2,500,000,000 (Orbit).
+- **Prices: one upgrade per era** (decided 2026-12-10). Each level can be bought from its era on; a skipped one stays available.
+  Until then the deposit screen says in which era it opens. Each costs about 4% of its era's goal (the first 3%).
+  Final (M3): 3 h = **$500,000**, in the Garage. Rough until M9: 4 h $100B (Workshop), 5 h $3.4ab (Factory), 6 h $12ad (Launch Pad), 8 h $390af (Orbit).
 - **The cap counts the fill time since the last Collect,** added up over several absences.
 - **What happens on return depends on the time away:**
   - Under 1 minute: the earnings go straight to coins.
@@ -133,7 +173,7 @@ Pacing guidelines (they can be adapted, see section 14):
   - 30 minutes or more: the "Welcome back" screen opens.
 - Collecting moves the deposit into your coins. After 30 minutes or more away, the game shows "Collect" and (from M8)
   "Watch ad: collect ×2". Every way out of that screen collects.
-- On an era change the deposit is collected automatically and carried over (section 5).
+- On an era change the deposit is collected automatically and counts like coins: for Blueprints, and for the money that moves along up to its limit (section 5).
 - **Raids steal from the deposit only.** Coins you have already collected are never at risk.
 - Open question: a paid "Vault" upgrade for +2 h (cap 10 h).
 
@@ -147,6 +187,8 @@ Pacing guidelines (they can be adapted, see section 14):
   Raids have random rewards, so paid energy would be close to a paid loot box (`docs/legal/legal-research.md` §2.1).
 
 ## 8. Raids (attacking)
+
+Raids open in the **Workshop** (era 2). Loot is based on the raider's own income. The amounts below are too large for short eras and are retuned in M5 (`docs/STATUS.md`).
 
 ### 8.1 Flow
 
@@ -175,6 +217,8 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
 - Revenge uses the same risk levels and safe-cracking minigame, but **gets past the raider's shields** and gives **+50% loot**.
 
 ## 9. Being raided (defending)
+
+Begins in the **Launch Pad** (era 4), together with shields and revenge. Before that nobody can be raided.
 
 ### 9.1 How often (controlled by the game while raiders are bots)
 
@@ -212,7 +256,7 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
   - rare: 1 shield
 - **"Watch ad: take all 3."**
 - The meter can be filled at most **3 times per hour**.
-- Planned for the last part of M4 (was M7), with a **discount** card added (user idea, 2026-12-10). Cards and numbers are settled in the M4 plan; see `docs/STATUS.md`.
+- Opens in the **Factory** (era 3) and is built in M4b, with a **discount** card added (user idea, 2026-12-10). Cards and numbers above are old starting values; they are settled in the M4b plan.
 
 ## 11. Daily systems
 
@@ -276,7 +320,8 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
    | Visit length | Time spent per visit | 30 s ↔ 15 min |
    | Tapping | Taps per second during a visit, and whether they fill the Turbo meter | never ↔ 8/s |
    | **Spending style** | **Impulsive:** buys the cheapest thing available right away. **Planner:** saves for the purchase that pays for itself fastest | impulsive ↔ planner |
-   | Prestige timing | Changes era as soon as possible, or waits for more Blueprints | early ↔ late/optimal |
+   | Prestige timing | Changes era as soon as possible, or waits one absence for more Blueprints (before the first era change, or before every one) | at once ↔ waits |
+   | Saving between visits | Keeps the money when the next return will pay the era goal (from the Workshop on) | never ↔ always |
    | Risk appetite | Which risk level they choose for raids | always Safe ↔ always Reckless |
    | Energy use | Spends all energy each visit, or lets it fill up | hoards ↔ spends all |
    | Revenge | How often they take revenge | never ↔ always |
@@ -292,12 +337,15 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
    | *Active* | The reference for the Garage: plays the first visit until the era goal, about 2 taps per second on average, plans half of the purchases and buys the cheapest thing otherwise. Later 6 visits a day |
    | *Impulsive* | Many short visits, taps a lot, buys whatever it can afford, always Reckless, takes every revenge, changes era early, low patience |
    | *Slow and steady* | Few, longer visits, rarely taps, plans purchases, always Safe, often lets energy fill up, high patience |
-   | *Optimizer* | Many visits, always buys the best value, changes era at the best moment, picks the best risk level, never makes mistakes |
+   | *Optimizer* | Many visits, always buys the best value, picks the best risk level, never makes mistakes |
    | *Casual* | 3 visits a day, average on everything, some mistakes |
    | *Idle* | 1 visit a day, never taps, collects the deposit and buys a few things |
    | *Ad watcher* | Casual, but accepts every ad offer |
    | *Payer* | Casual, plus starter pack, ×2 boost and occasional bundles |
    | *Lapsing* | Starts active and visits less and less each week, to test whether coming back after a break still feels good |
+
+   **Three extra types for checks,** played only when named and not part of the mix: *Never saves* (Active, but always buys the cheapest thing: can such a player get stuck?),
+   *Active who waits* and *Active who waits once* (an absence before every era change, or only before leaving the Garage: does waiting pay?).
 
    **Mixed population:** we also run a mix of presets (e.g. 40% Casual, 20% Idle, 15% Impulsive, 10% Slow and steady, 10% Ad watcher, 5% Payer). Raid targets and raiders are drawn from that mix, so for example an Impulsive player's raids land on Slow and steady players. This is how raid fairness between player types is checked.
    **Until M8** (no ads or purchases in the simulator yet) the standard mix is 40% Casual, 20% Idle, 15% Impulsive, 10% Slow and steady, 10% Active, 5% Optimizer.
@@ -327,7 +375,10 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
    - coins gained from raids and revenge, as a share of total income
    - **net raid balance**: coins gained from raids minus coins lost to them
    - how often shields run out, and how many free shields go unused
-4. **Targets to tune against:**
+4. **Serious problems and targets.** Until M9, eras 2-6 are checked only for **serious problems** (limits: `docs/milestones/M4a.md` §7, `src/sim/eras.ts`): a player gets stuck, waiting before an era change pays,
+   an era or its visits have nothing to do, or a rule is broken. The Garage keeps its M3 targets. The fine tuning happens once, in M9, with all systems in the game.
+
+   **Targets to tune against:**
    - First mechanic within 2 minutes.
    - **Most important: always something to do and something to come back to** (user decision, 2026-12-10): no long stalls, and at least 90% of visits have a meaningful purchase. The deposit, raids, daily systems and events all serve this. Finish times, including section 5, are guidelines that can be adapted, never a reason to make the pacing worse.
    - First era change after roughly 15–30 minutes of active play, in one or several visits.
@@ -340,13 +391,13 @@ Loot is measured in **U = 1 minute of the raider's current income**, so raids st
      | Casual, Impulsive | 8 min active | 48 h after installing |
      | Slow and steady | 10 min active | 48 h after installing |
      | Idle | the first visit | 4 days after installing |
-   - The era times in section 5.
+   - The era times in section 5.4: reported now, settled in M9.
    - An average non-payer loses at most about 15% of offline earnings to raids.
    - The net raid balance is positive for a player who uses their energy, so raids are worth doing overall.
    - Raids make up roughly 10–25% of total income for active players: noticeable, but not more than idle income.
    - A casual player's shields run out less than about once every 3 days.
    - Payers are at most about 2–3× faster than non-payers.
-   - Guideline: casual players reach the Workshop in about a day or so, once-a-day players in about 2–4 days. No preset is more than about 3× slower than the Optimizer overall. The game should work for every play style, not just the ideal one.
+   - Guideline: casual players reach the Workshop in about a day or so, once-a-day players in about 2–4 days. No preset needs more than about 3× the Optimizer's **active time** in the Garage. In days this can't hold: someone who plays once a day needs about 11 times as long as someone who plays 15 times a day. How to measure it over all eras is settled in M9. The game should work for every play style, not just the ideal one.
    - Impulsive players progress more slowly than planners, but never hit a wall. Slow and steady players, who are away longer and raided more, still stay within the 15% raid-loss limit.
 5. **Long-run engagement simulation (90 days of play):** see 14.1.
 6. **Playtests:** people test early versions to judge the feel, which the simulator can't measure.
@@ -369,8 +420,8 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | Visits with something to buy | Whether coming back feels worth it | ≥ 90% of visits |
 | Longest stall (no meaningful purchase, no unlock) | Finds walls | Under 2 visit intervals |
 | Income growth curve (log scale) | Should be smooth; flat stretches = walls, steep jumps = too easy | No flat stretch longer than about 1 day after week 1 |
-| Time until the best moment to prestige | Prestige should come at a clear point, not too far away | Each era's earnings need about 4× the previous run (rule of thumb from the Math of Idle Games series) |
-| Era change times | Pacing compared with section 5 | Within ±30% of the targets |
+| Gain from waiting before an era change | Changing era at once should be good advice | At most 5% sooner through the first Galaxy |
+| Era change times | Pacing compared with section 5 | Set in M9 |
 | New things per day | A new line, era, milestone, shop item or record | At least 1 per day for the first 30 days |
 | Energy and shield usage | Whether raids stay relevant | Energy mostly used up, and shields only sometimes empty |
 
@@ -397,10 +448,11 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | M1 | Core economy, Garage only | Tap, lines, levels, milestones, mechanics, shop, save and load |
 | M2 | Offline time and deposit | Closing and reopening the game shows the deposit, which can be collected and upgraded |
 | M3 | Simulator v1 | The Garage is tuned to about 20 minutes for the active player type |
-| M4 | Eras and prestige | All 6 eras as data, Blueprints, pacing checked in the simulator |
+| M4a | Eras and prestige | All 6 eras as data, era change with Blueprints, repeated Galaxy runs, simulator for all eras without serious problems |
+| M4b | Help for stuck players, Turbo meter | Hint and rush order, Turbo meter in the Factory, short check that they don't break the pace |
 | M5 | Energy, raids, minigame, revenge | Full raid flow against bots |
 | M6 | Defending: incoming raids, shields, damage, repair, raid log | Return screen works, simulator checks raid losses |
-| M7 | Turbo meter, daily login, missions | All daily systems |
+| M7 | Daily login, missions | All daily systems |
 | M8 | Ads and purchases (test mode) | All rewards work through the fake provider, then the real plugins |
 | M9 | Long-run balancing (14.1) | 90-day simulation with all systems, best parameter set chosen, HTML report |
 | M10 | Art, sound, polish, Android build | Installs and plays on a phone |
@@ -413,7 +465,7 @@ From the early marketing research (`docs/marketing/in-game-features.md`). The ar
 | Milestone | Addition |
 |---|---|
 | M2 | **Analytics interface** that does nothing yet (no provider). The simulator emits the same events, so real data can later be compared with the simulator's predictions. |
-| M4–M5 | **Highlight log**: stores the seed and player inputs of big moments (era change, raid jackpot, revenge win) so they can be replayed exactly. |
+| M5 | **Highlight log**: stores the seed and player inputs of big moments (era change, raid jackpot, revenge win) so they can be replayed exactly. |
 | M5 | **Director mode**, **development builds only** (never in release builds): loads a scene in 9:16, 1:1 or 16:9 framing without debug text, so a script can record gameplay clips and store screenshots. The exploit-hunter checks that it can't be reached in a release build. |
 | M7 | Rules for when to ask for a store review (after happy moments only, from about day 3, never after a loss), as plain core logic. |
 | M8 | Real analytics provider and remote config, sharing one consent screen with ads. |
@@ -422,7 +474,8 @@ From the early marketing research (`docs/marketing/in-game-features.md`). The ar
 ## 16. Open questions
 
 - Paid "Vault" deposit upgrade (+2 h): yes or no?
-- 3 lines per era, or 4–5 in later eras? Decide after the M4 simulator runs.
+- More than 3 lines in Orbit and Galaxy? Decided for now: 3 everywhere. Look again in M9, with raids in the game.
+- What is the twist of each repeated Galaxy? Designed after M6.
 - Raider names and portraits: generated, or a fixed set of characters?
 - Do Blueprints also unlock anything besides +% income, e.g. a permanent tap or energy-cap bonus?
 - Sound and music direction.

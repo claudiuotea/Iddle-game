@@ -23,6 +23,16 @@ export interface PlayerTraits {
   saveForGoalSeconds: number;
   /** Chance per purchase decision to pick a random thing instead. */
   mistakes: number;
+  /**
+   * Chance per visit to keep the money once the next return will pay the era goal. From the second era on: the Garage
+   * was tuned without it. 0 for planners, who decide by value.
+   */
+  savesBetweenVisits: number;
+  /**
+   * In these eras the player stops buying once the goal is affordable and changes era one absence later (to see if
+   * waiting pays). Everywhere else they change era at once.
+   */
+  waitsForReturn: "never" | "firstEra" | "everyEra";
 }
 
 export const PRESETS: PlayerTraits[] = [
@@ -36,6 +46,8 @@ export const PRESETS: PlayerTraits[] = [
     buysPerLook: 3,
     saveForGoalSeconds: 120,
     mistakes: 0.05,
+    savesBetweenVisits: 1,
+    waitsForReturn: "never",
   },
   {
     id: "optimizer",
@@ -47,6 +59,8 @@ export const PRESETS: PlayerTraits[] = [
     buysPerLook: 5,
     saveForGoalSeconds: 0,
     mistakes: 0,
+    savesBetweenVisits: 0,
+    waitsForReturn: "never",
   },
   {
     id: "casual",
@@ -58,6 +72,8 @@ export const PRESETS: PlayerTraits[] = [
     buysPerLook: 3,
     saveForGoalSeconds: 120,
     mistakes: 0.1,
+    savesBetweenVisits: 1,
+    waitsForReturn: "never",
   },
   {
     id: "impulsive",
@@ -69,6 +85,8 @@ export const PRESETS: PlayerTraits[] = [
     buysPerLook: 5,
     saveForGoalSeconds: 60,
     mistakes: 0.1,
+    savesBetweenVisits: 0.25,
+    waitsForReturn: "never",
   },
   {
     id: "slow",
@@ -80,6 +98,8 @@ export const PRESETS: PlayerTraits[] = [
     buysPerLook: 3,
     saveForGoalSeconds: 0,
     mistakes: 0.02,
+    savesBetweenVisits: 0,
+    waitsForReturn: "never",
   },
   {
     id: "idle",
@@ -91,7 +111,21 @@ export const PRESETS: PlayerTraits[] = [
     buysPerLook: 3,
     saveForGoalSeconds: 120,
     mistakes: 0.05,
+    savesBetweenVisits: 1,
+    waitsForReturn: "never",
   },
+];
+
+const ACTIVE = PRESETS.find((p) => p.id === "active")!;
+
+/** Player types that are only played when named with --preset: not in a mix, and not part of the M3 Garage rules. */
+export const EXTRA_PRESETS: PlayerTraits[] = [
+  /** Spends everything on the cheapest thing: can such a player get stuck? */
+  { ...ACTIVE, id: "neverSaves", planning: 0, saveForGoalSeconds: 0, savesBetweenVisits: 0 },
+  /** Waits one absence before every era change: does that trick pay? */
+  { ...ACTIVE, id: "activeWaits", waitsForReturn: "everyEra" },
+  /** The stronger version: waits only before leaving the first era, where an absence is worth many times the goal. */
+  { ...ACTIVE, id: "activeWaitsOnce", waitsForReturn: "firstEra" },
 ];
 
 /** Names for the report. */
@@ -102,6 +136,9 @@ export const PRESET_NAMES: Record<string, string> = {
   impulsive: "Impulsive",
   slow: "Slow and steady",
   idle: "Idle",
+  neverSaves: "Never saves",
+  activeWaits: "Active who waits",
+  activeWaitsOnce: "Active who waits once",
 };
 
 /** Mixed crowds: percent of each preset (must add up to 100). */
@@ -118,10 +155,13 @@ export const TAP_PERIOD_SECONDS = 20;
 export const MISTAKE_WAIT_SECONDS = 60;
 /** After losing time to the deposit cap, a player buys the next cap when it costs at most this share of the coins. */
 export const CAP_COIN_SHARE = 0.25;
+/** From the second era on, levels are bought in steps of up to this many when the step costs at most this share of the coins. */
+export const LEVEL_STEP = { most: 10, coinShare: 0.1 };
 
 export function findPreset(id: string): PlayerTraits {
-  const preset = PRESETS.find((p) => p.id === id);
-  if (!preset) throw new Error(`unknown preset "${id}" (known: ${PRESETS.map((p) => p.id).join(", ")})`);
+  const all = [...PRESETS, ...EXTRA_PRESETS];
+  const preset = all.find((p) => p.id === id);
+  if (!preset) throw new Error(`unknown preset "${id}" (known: ${all.map((p) => p.id).join(", ")})`);
   return preset;
 }
 
@@ -159,11 +199,12 @@ export function playerSeed(baseSeed: number, presetId: string, playerNumber: num
 }
 
 /** The player's own random streams, so one kind of draw never shifts another. */
-export function playerStreams(seed: number): { traits: Rng; visits: Rng; decisions: Rng } {
+export function playerStreams(seed: number): { traits: Rng; visits: Rng; decisions: Rng; saving: Rng } {
   return {
     traits: createRng(hashSeed(seed, "traits")),
     visits: createRng(hashSeed(seed, "visits")),
     decisions: createRng(hashSeed(seed, "decisions")),
+    saving: createRng(hashSeed(seed, "saving")),
   };
 }
 

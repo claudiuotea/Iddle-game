@@ -8,7 +8,7 @@
 import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type ShopItemId } from "../content";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface LineState {
   /** 0 = locked, >= 1 = unlocked. */
@@ -54,6 +54,10 @@ export interface GameState {
   coins: number;
   /** 0 = Garage. */
   eraIndex: number;
+  /** Earned by era changes; each raises all income for good (GDD §5). */
+  blueprints: number;
+  /** Finished runs of the last era (0 in "Galaxy", 1 in "Galaxy 2"); always 0 before it. */
+  lastEraRuns: number;
   lines: Record<LineId, LineState>;
   shopOwned: ShopItemId[];
   /** elapsedSeconds of the accepted taps inside the last tap window. */
@@ -64,7 +68,7 @@ export interface GameState {
 }
 
 /**
- * What happens to each part of the state on prestige (era change, M4), by dotted path. A path that is a
+ * What happens to each part of the state on prestige (era change), by dotted path; startEra follows it. A path that is a
  * key here covers everything under it (e.g. "lines"). state.test.ts checks that every field of
  * createInitialState() is covered, so a new field must be classified here.
  */
@@ -77,13 +81,17 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   "deposit.capLevel": "kept",
   "wallClock.lastSeenMs": "kept",
   "wallClock.firstSeenMs": "kept",
+  /** The era change sets these two to their new values. */
+  blueprints: "kept",
+  lastEraRuns: "kept",
+  /** Set to the money that moves along. */
   coins: "reset",
   /** Set to the new era. */
   eraIndex: "reset",
   lines: "reset",
   shopOwned: "reset",
   "stats.coinsEarnedThisRun": "reset",
-  /** M2 decision 7: the era change collects the deposit first (M4). */
+  /** Counts for Blueprints and for the money that moves along (eraChange.ts). */
   "deposit.amount": "reset",
   "deposit.filledSeconds": "reset",
 };
@@ -92,18 +100,25 @@ export function lockedLine(): LineState {
   return { level: 0, hasMechanic: false, repairing: false, progress: 0, repairsCompleted: 0 };
 }
 
-export function createInitialState(seed: number, content: Content = CONTENT): GameState {
+/** The lines of an era as a run of it starts: the free one at level 1, the others locked. */
+export function freshLines(eraIndex: number, content: Content = CONTENT): Record<LineId, LineState> {
   const lines: Record<LineId, LineState> = {};
-  for (const def of currentEra({ eraIndex: 0 }, content).lines) {
+  for (const def of currentEra({ eraIndex }, content).lines) {
     lines[def.id] = { ...lockedLine(), level: def.unlockCost === 0 ? 1 : 0 };
   }
+  return lines;
+}
+
+export function createInitialState(seed: number, content: Content = CONTENT): GameState {
   return {
     saveVersion: SAVE_VERSION,
     rngState: seed >>> 0,
     elapsedSeconds: 0,
     coins: 0,
     eraIndex: 0,
-    lines,
+    blueprints: 0,
+    lastEraRuns: 0,
+    lines: freshLines(0, content),
     shopOwned: [],
     recentTapTimes: [],
     stats: { coinsEarnedThisRun: 0, totalTaps: 0 },
@@ -113,12 +128,27 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
 }
 
 /**
- * Moves game time by deltaSeconds, together with every game-time stamp in the state, so their
- * distances stay the same. Each milestone that adds a game-time stamp (energy, boosts, raid timers)
- * must map it in mapGameTime and add it to the list in state.test.ts.
+ * `kept` where PRESTIGE_RULES says "kept", otherwise `fresh`, for the part of the state at `path` ("" = all of it).
+ * Lists and empty objects count as fields: without a rule they would silently start over, so they throw like any other field.
  */
-export function shiftGameTime(state: GameState, deltaSeconds: number): GameState {
-  return mapGameTime(state, (t) => t + deltaSeconds);
+export function byPrestigeRules(path: string, kept: unknown, fresh: unknown): unknown {
+  const rule = PRESTIGE_RULES[path];
+  if (rule !== undefined) return rule === "kept" ? kept : fresh;
+  if (typeof fresh !== "object" || fresh === null || Array.isArray(fresh) || Object.keys(fresh).length === 0) throw new Error(`"${path}" is missing in PRESTIGE_RULES`);
+  const old = kept as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(fresh).map(([key, value]) => [key, byPrestigeRules(path === "" ? key : `${path}.${key}`, old[key], value)]),
+  );
+}
+
+/** A new run: everything PRESTIGE_RULES calls "reset" starts over, the rest is kept. `next` sets what the era change decides. */
+export function startEra(
+  state: GameState,
+  next: Pick<GameState, "eraIndex" | "lastEraRuns" | "blueprints" | "coins">,
+  content: Content = CONTENT,
+): GameState {
+  const fresh: GameState = { ...createInitialState(state.rngState, content), lines: freshLines(next.eraIndex, content) };
+  return { ...(byPrestigeRules("", state, fresh) as GameState), ...next };
 }
 
 /**
@@ -126,24 +156,37 @@ export function shiftGameTime(state: GameState, deltaSeconds: number): GameState
  * to the game time (used to rebase a save whose game time is too large). Unlike adding a shift, it
  * stays exact for huge values: a stamp equal to the game time lands exactly on toSeconds, and stamps
  * at or below the game time end at or below toSeconds, in the same order.
+ * Each milestone that adds a game-time stamp (energy, boosts, raid timers) must map it here and add it to the
+ * list in state.test.ts.
  */
 export function rebaseGameTime(state: GameState, toSeconds: number): GameState {
-  return mapGameTime(state, (t) => toSeconds - (state.elapsedSeconds - t));
-}
-
-/** Applies f to game time and to every game-time stamp in the state. */
-function mapGameTime(state: GameState, f: (t: number) => number): GameState {
-  return {
-    ...state,
-    elapsedSeconds: f(state.elapsedSeconds),
-    recentTapTimes: state.recentTapTimes.map(f),
-  };
+  const rebase = (t: number) => toSeconds - (state.elapsedSeconds - t);
+  return { ...state, elapsedSeconds: rebase(state.elapsedSeconds), recentTapTimes: state.recentTapTimes.map(rebase) };
 }
 
 export function currentEra(state: Pick<GameState, "eraIndex">, content: Content = CONTENT): EraDef {
   const era = content.eras[state.eraIndex];
   if (!era) throw new RangeError(`no era at index ${state.eraIndex}`);
   return era;
+}
+
+/** The last era can be repeated forever. */
+export function isLastEra(state: Pick<GameState, "eraIndex">, content: Content = CONTENT): boolean {
+  return state.eraIndex === content.eras.length - 1;
+}
+
+/** Which run of its era this is: always 1 before the last era, then 1, 2, 3, … ("Galaxy", "Galaxy 2", …). */
+export function eraRun(state: Pick<GameState, "eraIndex" | "lastEraRuns">, content: Content = CONTENT): number {
+  return isLastEra(state, content) ? state.lastEraRuns + 1 : 1;
+}
+
+/** What follows this run: the next era, or the last era once more. */
+export function nextRun(
+  state: Pick<GameState, "eraIndex" | "lastEraRuns">,
+  content: Content = CONTENT,
+): Pick<GameState, "eraIndex" | "lastEraRuns"> {
+  if (isLastEra(state, content)) return { eraIndex: state.eraIndex, lastEraRuns: state.lastEraRuns + 1 };
+  return { eraIndex: state.eraIndex + 1, lastEraRuns: 0 };
 }
 
 export function findLineDef(state: GameState, lineId: LineId, content: Content = CONTENT): LineDef | undefined {

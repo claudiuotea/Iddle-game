@@ -13,7 +13,7 @@ export function depositCapSeconds(state: Pick<GameState, "deposit">, content: Co
   return capLevelDef(state.deposit.capLevel, content).hours * 3600;
 }
 
-function capLevelDef(capLevel: number, content: Content): { hours: number; cost: number } {
+function capLevelDef(capLevel: number, content: Content): Content["deposit"]["capLevels"][number] {
   const def = content.deposit.capLevels[capLevel];
   if (!def) throw new RangeError(`no deposit cap level ${capLevel}`);
   return def;
@@ -23,10 +23,10 @@ function capLevelDef(capLevel: number, content: Content): { hours: number; cost:
  * Moves the deposit into coins (counted as run earnings now, not when it was earned) and restarts the
  * cap's fill time. Fails with "depositEmpty" when there is nothing to collect.
  */
-export function collectDeposit(state: GameState, _content: Content = CONTENT): ActionResult {
+export function collectDeposit(state: GameState, content: Content = CONTENT): ActionResult {
   const amount = state.deposit.amount;
   if (!(amount > 0)) return fail("depositEmpty");
-  const next = addEarnings({ ...state, deposit: { ...state.deposit, amount: 0, filledSeconds: 0 } }, amount);
+  const next = addEarnings({ ...state, deposit: { ...state.deposit, amount: 0, filledSeconds: 0 } }, amount, content);
   return { ok: true, state: next, events: [{ type: "depositCollected", amount }] };
 }
 
@@ -36,16 +36,23 @@ export function nextDepositCapLevel(state: Pick<GameState, "deposit">, content: 
   return next < content.deposit.capLevels.length ? next : null;
 }
 
-/** Price of a deposit cap level (Infinity for a level that doesn't exist). The same in every era until M4. */
+/** Whether the player has reached the era from which this cap level can be bought. Levels owned earlier stay owned. */
+export function depositCapOpen(state: Pick<GameState, "eraIndex">, level: number, content: Content = CONTENT): boolean {
+  const { era } = capLevelDef(level, content);
+  return content.eras.slice(0, state.eraIndex + 1).some((e) => e.id === era);
+}
+
+/** Price of a deposit cap level (Infinity for a level that doesn't exist). */
 export function depositCapCost(_state: GameState, level: number, content: Content = CONTENT): number {
   const def = content.deposit.capLevels[level];
   return def ? roundPrice(def.cost) : Number.POSITIVE_INFINITY;
 }
 
-/** Buys the next deposit cap level. Fails with "maxLevel" at the top, "notEnoughCoins" without the coins. */
+/** Buys the next deposit cap level. Fails with "maxLevel" at the top, "eraLocked" before its era, "notEnoughCoins" without the coins. */
 export function buyDepositCap(state: GameState, content: Content = CONTENT): ActionResult {
   const capLevel = nextDepositCapLevel(state, content);
   if (capLevel === null) return fail("maxLevel");
+  if (!depositCapOpen(state, capLevel, content)) return fail("eraLocked");
   const cost = depositCapCost(state, capLevel, content);
   const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);

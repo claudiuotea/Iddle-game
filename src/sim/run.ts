@@ -3,36 +3,58 @@
  * Standard output is the same for the same arguments; how long it took goes to standard error.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { CONTENT, type Content } from "../content";
-import { compareRuns } from "./compare";
+import { serializeSave } from "../core/save";
+import { compareLaterEra, compareRuns } from "./compare";
 import { defaultWorkers, mixJobs, presetJobs, runCrowd, runJob, type Job } from "./crowd";
-import { eraPurchases, summarize, type CrowdRun, type Summary } from "./metrics";
+import { eraRows, findProblems, repeatRows, runRows, type Crowd } from "./eras";
+import { eraPurchases, playedEras, summarize, type CrowdRun } from "./metrics";
 import { parseAssignment, patchContent } from "./patch";
-import { MIXES, PRESETS, PRESET_NAMES, findPreset, mixCounts } from "./players";
-import { agreementTable, crowdTable, detailsText, playerText, targetTable, toJson } from "./report";
+import { EXTRA_PRESETS, MIXES, PRESETS, PRESET_NAMES, findPreset, mixCounts } from "./players";
+import {
+  agreementTable,
+  crowdTable,
+  detailsText,
+  eraTables,
+  playerText,
+  problemTable,
+  repeatTable,
+  runTable,
+  targetTable,
+  toJson,
+} from "./report";
 import type { SimOptions } from "./simulate";
+import { eraIndexOf, startState, typicalStart } from "../core/eraStart";
 import { bandOf, judge } from "./targets";
 
 const HELP = `Usage: npm run sim -- [options]
 
-  (no options)             fast mode, 1,000 players per preset and the standard mixed crowd, seed 1
-  --preset <id>            only this preset (repeatable): ${PRESETS.map((p) => p.id).join(", ")}
+  (no options)             the Garage in fast mode, 1,000 players per preset and the standard mixed crowd, seed 1
+  --preset <id>            only this preset (repeatable): ${PRESETS.map((p) => p.id).join(", ")};
+                           only when named: ${EXTRA_PRESETS.map((p) => p.id).join(", ")}
   --mix <name>             only this mixed crowd: ${Object.keys(MIXES).join(", ")}
   --runs <n>               players per crowd (default 1000)
   --seed <n>               base seed (default 1)
   --exact                  simulate every tap
-  --compare                exact against fast, per preset; a failed limit gives exit code 1
-  --days <n>               play on after the goal for this many days
+  --until <era>            play until the goal of this era: ${CONTENT.eras.map((e) => e.id).join(", ")}
+  --days <n>               play on for this many days, also through repeated runs of the last era
+  --era <era>              start at the beginning of this era and play it (with --until or --days: from there on)
+  --blueprints <n>         Blueprints at that start (default: 5 per era before it, plus 5)
+  --compare                exact against fast, per preset, in the Garage or in --era; a failed limit gives exit code 1
+                           (default 1,000 players per preset, in later eras 200)
   --player <preset>:<n>    one player of a crowd, with the timeline
   --set <path>=<value>     change a content number (repeatable), e.g. eras.garage.goal.cost=400000
   --sweep <path>=<a,b,c>   one result per value
   --workers <n>            worker threads (default: half the processor threads, at most 8)
+  --save-eras <dir>        only write one save file per era, at its beginning (see README.md)
   --json <file>            also write the results as JSON, e.g. sim-reports/x.json
 `;
 
 const DEFAULT_RUNS = 1000;
+/** For --compare in a later era: exact mode is slow there. */
+const LATER_ERA_COMPARE_RUNS = 200;
 
 /** A mistake in the arguments: the message is enough, without a stack trace. */
 class UsageError extends Error {}
@@ -69,6 +91,10 @@ function readArguments() {
         exact: { type: "boolean" },
         compare: { type: "boolean" },
         days: { type: "string" },
+        until: { type: "string" },
+        era: { type: "string" },
+        blueprints: { type: "string" },
+        "save-eras": { type: "string" },
         player: { type: "string" },
         set: { type: "string", multiple: true },
         sweep: { type: "string" },
@@ -77,9 +103,13 @@ function readArguments() {
       },
     }),
   );
-  if (values.compare && (values.exact || values.mix !== undefined || values.days !== undefined || values.sweep !== undefined)) {
-    throw new UsageError("--compare can't be combined with --exact, --mix, --days or --sweep");
+  if (values.compare && (values.exact || values.mix !== undefined || values.days !== undefined || values.until !== undefined || values.sweep !== undefined)) {
+    throw new UsageError("--compare can't be combined with --exact, --mix, --days, --until or --sweep");
   }
+  if (values.days !== undefined && values.until !== undefined) throw new UsageError("--days can't be combined with --until");
+  if (values.blueprints !== undefined && values.era === undefined) throw new UsageError("--blueprints needs --era");
+  const { "save-eras": saveDir, set: _set, seed: _seed, ...others } = values;
+  if (saveDir !== undefined && Object.keys(others).length > 0) throw new UsageError("--save-eras can only be combined with --seed and --set");
   if (values.player !== undefined && (values.compare || values.mix !== undefined || values.preset || values.sweep !== undefined || values.runs !== undefined)) {
     throw new UsageError("--player can't be combined with --compare, --mix, --preset, --sweep or --runs");
   }
@@ -108,7 +138,7 @@ async function simulateCrowds(
   runs: number,
   options: SimOptions,
   workers: number,
-): Promise<{ summaries: Summary[]; results: CrowdRun[] }> {
+): Promise<{ crowds: Crowd[]; results: CrowdRun[] }> {
   const key = (j: { traits: { id: string }; player: number }) => `${j.traits.id}:${j.player}`;
   const crowds = [
     ...chosen.presets.map((id) => ({ id, name: PRESET_NAMES[id] ?? id, jobs: presetJobs(id, runs, options) })),
@@ -117,8 +147,55 @@ async function simulateCrowds(
   const unique = new Map<string, Job>(crowds.flatMap((c) => c.jobs).map((j) => [key(j), j]));
   const results = await runCrowd([...unique.values()], workers);
   const byPlayer = new Map([...unique.keys()].map((k, i) => [k, results[i]!]));
-  const summaries = crowds.map((c) => summarize(c.id, c.name, c.jobs.map((j) => byPlayer.get(key(j))!), bandOf, eraPurchases(options.content.eras[0]!)));
-  return { summaries, results };
+  return { crowds: crowds.map(({ id, name, jobs }) => ({ id, name, runs: jobs.map((j) => byPlayer.get(key(j))!) })), results };
+}
+
+/** The players of a run by type, also when only a mix was chosen. */
+function byType(results: CrowdRun[]): Crowd[] {
+  return [...new Set(results.map((r) => r.preset))].map((id) => ({ id, name: PRESET_NAMES[id] ?? id, runs: results.filter((r) => r.preset === id) }));
+}
+
+/** The report of one set of crowds. `details`: with everything known about the only era played. */
+function report({ crowds, results }: { crowds: Crowd[]; results: CrowdRun[] }, options: SimOptions, details: boolean): { text: string; json: object } {
+  const { content, start, until } = options;
+  const first = start ? content.eras[eraIndexOf(start.era, content)]! : content.eras[0]!;
+  const oneEra = until.kind === "era" && until.era === first.id;
+  const summaries = crowds.map((c) => summarize(c.id, c.name, playedEras(c.runs, first.id), bandOf, eraPurchases(first)));
+  const detailTexts = details ? summaries.map((s) => `${detailsText(s)}\n`) : [];
+
+  // The M3 targets are made for a Garage played from the beginning.
+  const targets = start ? [] : judge(summaries, content, first);
+  if (oneEra && !start) return { text: [`${crowdTable(summaries)}\n`, ...detailTexts, targetTable(targets)].join("\n"), json: { summaries, targets } };
+
+  const types = byType(results);
+  const rows = [...types, ...crowds.filter((c) => !types.some((t) => t.id === c.id))];
+  const eras = eraRows(rows, content);
+  const repeats = repeatRows(rows);
+  const whole = runRows(rows, content);
+  const problems = findProblems(types, content);
+  const nameOf = eraNames(content);
+  const lastEra = content.eras[content.eras.length - 1]!.name;
+  const parts = [
+    eraTables(eras, nameOf),
+    ...(repeats.length > 0 ? [repeatTable(repeats, lastEra)] : []),
+    ...(oneEra ? detailTexts : []),
+    ...(oneEra ? [] : [runTable(whole, lastEra)]),
+    ...(start ? [] : [`THE GARAGE\n${targetTable(targets)}`]),
+    problemTable(problems),
+  ];
+  return { text: parts.join("\n\n"), json: { eras, repeats, whole, problems, ...(start ? {} : { targets }), ...(oneEra ? { summaries } : {}) } };
+}
+
+const eraNames = (content: Content) => (id: string): string => content.eras[eraIndexOf(id, content)]!.name;
+
+/** Writes one save file per era, as a typical player begins it. Loading one pays no absence: it has no wall-clock stamp. */
+function writeEraSaves(dir: string, seed: number, content: Content): void {
+  mkdirSync(dir, { recursive: true });
+  content.eras.forEach(({ id }, i) => {
+    const file = join(dir, `${i + 1}-${id}.json`);
+    writeFileSync(file, serializeSave(startState(seed, typicalStart(id, content), content)));
+    console.log(`wrote ${file}`);
+  });
 }
 
 function sayTime(results: CrowdRun[], milliseconds: number, workers: number): void {
@@ -134,22 +211,33 @@ function sayTime(results: CrowdRun[], milliseconds: number, workers: number): vo
 async function main(): Promise<void> {
   const args = readArguments();
   if (args.help) return console.log(HELP);
-  const runs = args.runs === undefined ? DEFAULT_RUNS : integer("runs", args.runs, 1);
   const seed = args.seed === undefined ? 1 : integer("seed", args.seed, 0);
   const workers = args.workers === undefined ? defaultWorkers() : integer("workers", args.workers, 1);
-  const until: SimOptions["until"] = args.days === undefined ? { kind: "goal" } : { kind: "days", days: integer("days", args.days, 1) };
-  const chosen = chosenCrowds(args, runs);
-
   const patch = (content: Content, path: string, value: string): Content => fromArguments(() => patchContent(content, path, number(value)));
   const content = (args.set ?? []).reduce((c, text) => {
     const { path, value } = fromArguments(() => parseAssignment(text));
     return patch(c, path, value);
   }, CONTENT);
-  const options: SimOptions = { content, seed, mode: args.exact ? "exact" : "fast", until };
+  if (args["save-eras"] !== undefined) return writeEraSaves(args["save-eras"], seed, content);
 
+  const firstEra = content.eras[0]!.id;
+  const playedEra = args.era ?? firstEra;
+  const blueprints = args.blueprints === undefined ? undefined : integer("blueprints", args.blueprints, 0);
+  const fromStart = playedEra === firstEra && blueprints === undefined;
+  const start = fromStart ? undefined : fromArguments(() => typicalStart(playedEra, content, blueprints));
+  const untilEra = args.until ?? playedEra;
+  if (fromArguments(() => eraIndexOf(untilEra, content)) < eraIndexOf(playedEra, content)) throw new UsageError(`--until ${untilEra} comes before --era ${playedEra}`);
+  const until: SimOptions["until"] = args.days === undefined ? { kind: "era", era: untilEra } : { kind: "days", days: integer("days", args.days, 1) };
+  const options: SimOptions = { content, seed, mode: args.exact ? "exact" : "fast", until, ...(start ? { start } : {}) };
+  const later = playedEra !== firstEra;
+  const runs = args.runs === undefined ? (args.compare && later ? LATER_ERA_COMPARE_RUNS : DEFAULT_RUNS) : integer("runs", args.runs, 1);
+  const chosen = chosenCrowds(args, runs);
+
+  const nameOf = eraNames(content);
   const settings = [
     `${args.compare ? "fast against exact" : `${options.mode} mode`}, seed ${seed}`,
-    until.kind === "days" ? `${until.days} days` : "until the goal",
+    ...(start ? [`from the beginning of ${nameOf(playedEra)} with ${start.blueprints} Blueprints`] : []),
+    until.kind === "days" ? `${until.days} days` : start || untilEra !== firstEra ? `until the goal of ${nameOf(untilEra)}` : "until the goal",
     ...(args.set ?? []),
   ].join(", ");
   const json: Record<string, unknown> = { settings };
@@ -161,15 +249,16 @@ async function main(): Promise<void> {
     const traits = fromArguments(() => findPreset(args.player!.slice(0, Math.max(0, at))));
     const player = integer("player", args.player.slice(at + 1), 0);
     const run = runJob({ traits, player, options });
-    console.log(playerText(PRESET_NAMES[traits.id] ?? traits.id, player, run));
+    console.log(playerText(PRESET_NAMES[traits.id] ?? traits.id, player, run, nameOf));
     json.player = run;
   } else if (args.compare) {
+    const era = content.eras[eraIndexOf(playedEra, content)]!;
     const jobs = (mode: SimOptions["mode"]) => chosen.presets.flatMap((id) => presetJobs(id, runs, { ...options, mode }));
     const exact = await runCrowd(jobs("exact"), workers);
     const fast = await runCrowd(jobs("fast"), workers);
     const agreement = chosen.presets.map((id) => {
-      const of = (results: CrowdRun[]) => results.filter((r) => r.preset === id);
-      return { preset: id, rows: compareRuns(of(exact), of(fast)) };
+      const of = (results: CrowdRun[]) => playedEras(results.filter((r) => r.preset === id), era.id);
+      return { preset: id, rows: (later ? compareLaterEra : compareRuns)(of(exact), of(fast), era) };
     });
     for (const { preset, rows } of agreement) console.log(agreementTable(`${PRESET_NAMES[preset] ?? preset} (${runs} players)`, rows) + "\n");
     const failed = agreement.flatMap((a) => a.rows).filter((r) => !r.ok).length;
@@ -183,22 +272,20 @@ async function main(): Promise<void> {
     const results: CrowdRun[] = [];
     json.sweep = [];
     for (const variant of variants) {
-      const run = await simulateCrowds(chosen, runs, { ...options, content: variant.content }, workers);
-      const targets = judge(run.summaries, variant.content);
+      const changed = { ...options, content: variant.content };
+      const run = await simulateCrowds(chosen, runs, changed, workers);
+      const { text, json: values } = report(run, changed, false);
       results.push(...run.results);
-      console.log(`===== ${path} = ${variant.value} =====\n\n${crowdTable(run.summaries)}\n\n${targetTable(targets)}\n`);
-      (json.sweep as unknown[]).push({ path, value: Number(variant.value), summaries: run.summaries, targets });
+      console.log(`===== ${path} = ${variant.value} =====\n\n${text}\n`);
+      (json.sweep as unknown[]).push({ path, value: Number(variant.value), ...values });
     }
     sayTime(results, performance.now() - started, workers);
   } else {
-    const { summaries, results } = await simulateCrowds(chosen, runs, options, workers);
-    const targets = judge(summaries, content);
-    console.log(`${crowdTable(summaries)}\n`);
-    for (const s of summaries) console.log(`${detailsText(s)}\n`);
-    console.log(targetTable(targets));
-    json.summaries = summaries;
-    json.targets = targets;
-    sayTime(results, performance.now() - started, workers);
+    const run = await simulateCrowds(chosen, runs, options, workers);
+    const { text, json: values } = report(run, options, true);
+    console.log(text);
+    Object.assign(json, values);
+    sayTime(run.results, performance.now() - started, workers);
   }
 
   if (args.json !== undefined) {

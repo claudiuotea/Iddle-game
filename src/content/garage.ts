@@ -7,6 +7,7 @@ import type { EraDef } from "./types";
 export const GARAGE: EraDef = {
   id: "garage",
   name: "Garage",
+  phrase: { the: "the Garage", in: "in the Garage" },
   goal: { name: "Move to the Workshop", cost: 15_000_000 },
   lines: [
     {

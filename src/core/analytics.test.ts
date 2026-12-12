@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NoopAnalytics, RecordingAnalytics, toAnalytics } from "./analytics";
 import { buyLevels, hireMechanic, tapLine, unlockLine, type ActionResult } from "./actions";
 import { buyDepositCap, collectDeposit } from "./deposit";
+import { changeEra } from "./eraChange";
 import type { GameEvent } from "./events";
 import { noteWallClock, returnFromAway } from "./offline";
 import { tickWithEvents } from "./production";
@@ -75,6 +76,22 @@ describe("toAnalytics", () => {
     expect(toAnalytics(events, createInitialState(1))).toEqual([
       { name: "mechanic_hired", params: { line: "scooter" } },
       { name: "shop_item_bought", params: { item: "proWrench" } },
+    ]);
+  });
+
+  it("sends first_mechanic only in the first era (M4a AC 12)", () => {
+    const event: GameEvent = { type: "mechanicHired", lineId: "cart", cost: 10_000, mechanicsOwned: 1 };
+    const names = (eraIndex: number) => toAnalytics([event], { ...createInitialState(1), eraIndex }).map((e) => e.name);
+    expect(names(0)).toEqual(["mechanic_hired", "first_mechanic"]);
+    expect(names(1)).toEqual(["mechanic_hired"]);
+    expect(names(2)).toEqual(["mechanic_hired"]);
+  });
+
+  it("sends era_changed once per era change (M4a AC 12)", () => {
+    const changed = changeEra({ ...createInitialState(1), coins: 250_000, elapsedSeconds: 1110 });
+    if (!changed.ok) throw new Error(changed.reason);
+    expect(toAnalytics(changed.events, changed.state)).toEqual([
+      { name: "era_changed", params: { era: "yard", run: 1, blueprints: 5, game_minutes: 19 } },
     ]);
   });
 

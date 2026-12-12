@@ -7,6 +7,9 @@
 /** Float noise that must not push a price up (1230.0000000001 is 1,230). */
 const NOISE = 1e-9;
 
+/** Largest n for which 10 ** n is exact. */
+const MAX_EXACT_POWER = 22;
+
 /** The price the screen shows: whole dollars below 1,000, else 3 significant digits, always up. Non-finite stays as is. */
 export function roundPrice(n: number): number {
   if (!Number.isFinite(n)) return n;
@@ -22,5 +25,6 @@ export function roundPrice(n: number): number {
     digits /= 10;
     exponent++;
   }
-  return digits * 10 ** exponent;
+  // Powers of 10 are exact only up to 1e22. Above, let the number be read from its digits, as the content files are.
+  return exponent <= MAX_EXACT_POWER ? digits * 10 ** exponent : Number(`${digits}e${exponent}`);
 }

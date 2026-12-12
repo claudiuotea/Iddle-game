@@ -9,14 +9,18 @@ import { tick } from "../core/production";
 import { applyPurchase } from "../core/purchases";
 import { createInitialState } from "../core/state";
 import { findPreset, playerSeed } from "./players";
-import { simulatePlayer, type RecordedAction, type SimOptions } from "./simulate";
+import { simulatePlayer as simulate, type RecordedAction, type SimOptions } from "./simulate";
+import { withFirstEra } from "./testing";
+
+/** The run with its Garage values (since M4a the results are kept per era). */
+const simulatePlayer = (...args: Parameters<typeof simulate>) => withFirstEra(simulate(...args));
 
 const SEED = 3;
 const options = (preset: string, player: number, mode: SimOptions["mode"]): SimOptions => ({
   content: CONTENT,
   seed: playerSeed(SEED, preset, player),
   mode,
-  until: { kind: "goal" },
+  until: { kind: "era", era: "garage" },
 });
 
 describe("what the simulator reports, measured again (seed 3, live content)", () => {
@@ -54,7 +58,7 @@ describe("what the simulator reports, measured again (seed 3, live content)", ()
         s = bought.state;
         spent += (bought.events[0] as { cost: number }).cost;
         const levelAfter = option.kind === "levels" ? s.lines[option.lineId]!.level : 0;
-        const meaningful = option.kind !== "levels" || CONTENT.lines.speedMilestones.some((m) => levelBefore < m && m <= levelAfter);
+        const meaningful = option.kind !== "levels" || CONTENT.lines.milestones.some((m) => levelBefore < m.level && m.level <= levelAfter);
         if (option.kind === "mechanic") firstMechanic ??= s.elapsedSeconds;
         if (meaningful) {
           longestStall = Math.max(longestStall, s.elapsedSeconds - lastMeaningful);

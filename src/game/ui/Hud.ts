@@ -1,14 +1,18 @@
 /**
- * HUD (docs/ui/garage-screen.md §4): era name, coins, income per second, settings gear.
+ * HUD (docs/ui/garage-screen.md §4): era button, coins, income per second (mechanics and by hand), settings gear.
  * The coin counter rolls toward the real value and never shows more than the player has.
  */
 import * as Phaser from "phaser";
-import { formatMoney, formatRate } from "../format";
+import type { GarageView } from "../../core/view";
+import { formatMoney } from "../format";
+import { eraButtonTexts, incomeTexts } from "../screenTexts";
 import { Button } from "./Button";
-import { COLOR, CSS, DEPTH, FONT, T, addText, drawCoin, styleText } from "./theme";
+import { EraButton } from "./EraButton";
+import { COLOR, CSS, DEPTH, FONT, T, addText, drawCoin, getLook } from "./theme";
 
 const COINS_Y = 92;
 const COINS_X = 384;
+const INCOME = { x: 360, y: 140, gap: 12, right: 552 };
 const LOAD_COUNT_MS = 600;
 const MAX_BOUNCES_PER_SECOND = 4;
 /** Spend ghost: rise and the linear fade at the end of t.float. */
@@ -19,10 +23,12 @@ const GAINED_GAP = 16;
 const GAINED_RISE = 24;
 
 export class Hud {
-  private readonly eraText: Phaser.GameObjects.Text;
+  readonly eraButton: EraButton;
   private readonly coinsText: Phaser.GameObjects.Text;
   private readonly coinIcon: Phaser.GameObjects.Container;
   private readonly incomeText: Phaser.GameObjects.Text;
+  private readonly handText: Phaser.GameObjects.Text;
+  private readonly hintText: Phaser.GameObjects.Text;
   private readonly incomeArrow: Phaser.GameObjects.Text;
   private shown = 0;
   private countUpStart = -1;
@@ -32,19 +38,21 @@ export class Hud {
   private arrowMs = 0;
   readonly gear: Button;
 
-  constructor(private readonly scene: Phaser.Scene, onSettings: () => void) {
-    this.eraText = addText(scene, 360, 44, "", FONT.tiny, CSS.lightMuted).setOrigin(0.5).setLetterSpacing(6).setDepth(DEPTH.hud);
+  constructor(private readonly scene: Phaser.Scene, onSettings: () => void, onEra: () => void) {
+    this.eraButton = new EraButton(scene, onEra);
     this.coinsText = addText(scene, COINS_X, COINS_Y, "$0", FONT.coins, CSS.white, true).setOrigin(0.5).setDepth(DEPTH.hud);
     this.coinIcon = scene.add.container(0, COINS_Y).setDepth(DEPTH.hud);
     const g = scene.add.graphics();
     drawCoin(g, 0, 0, 48);
     this.coinIcon.add(g);
-    this.incomeText = addText(scene, 360, 140, "", FONT.income, CSS.income, true).setOrigin(0.5).setDepth(DEPTH.hud);
-    this.incomeArrow = addText(scene, 0, 140, "▲", FONT.small, CSS.income, true).setOrigin(0, 0.5).setDepth(DEPTH.hud).setVisible(false);
+    this.incomeText = addText(scene, INCOME.x, INCOME.y, "", FONT.income, CSS.income, true).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.handText = addText(scene, INCOME.x, INCOME.y, "", FONT.small, CSS.lightMuted, true).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.hintText = addText(scene, INCOME.x, INCOME.y, "", FONT.income, CSS.lightMuted, true).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.incomeArrow = addText(scene, 0, INCOME.y, "▲", FONT.small, CSS.income, true).setOrigin(0, 0.5).setDepth(DEPTH.hud).setVisible(false);
 
     // Settings gear: rare action, top-left, 64×64.
     this.gear = new Button(scene, 16, 24, 64, 64, { onPress: onSettings });
-    this.gear.setLook({ colors: { fill: COLOR.bgSlate, edge: 0x1b1f3a }, progress: null }).setDepth(DEPTH.hud);
+    this.gear.setLook({ colors: { fill: getLook().panel, edge: getLook().edge }, progress: null }).setDepth(DEPTH.hud);
     const gg = scene.add.graphics();
     gg.lineStyle(6, COLOR.white, 1);
     gg.strokeCircle(32, 32, 12);
@@ -55,16 +63,18 @@ export class Hud {
     this.gear.face.add(gg);
   }
 
-  setEraName(name: string): void {
-    this.eraText.setText(name.toUpperCase());
-  }
-
   /** Coins count up from 0 on game load (small "welcome back"). */
   countUpOnLoad(timeMs: number): void {
     this.countUpStart = timeMs;
     this.countUpFrom = 0;
     this.countUpMs = LOAD_COUNT_MS;
     this.shown = 0;
+  }
+
+  /** Shows the real amount at once (the era change was skipped). */
+  showExact(coins: number): void {
+    this.countUpStart = -1;
+    this.shown = coins;
   }
 
   /**
@@ -93,7 +103,9 @@ export class Hud {
     this.scene.tweens.add({ targets: this.coinIcon, scale: { from: 1.15, to: 1 }, duration: 120 });
   }
 
-  update(coins: number, income: number, dtMs: number, timeMs: number): void {
+  update(view: GarageView, dtMs: number, timeMs: number): void {
+    const { coins } = view;
+    this.eraButton.update(eraButtonTexts(view));
     const before = this.shown;
     if (this.countUpStart >= 0) {
       const t = Math.max(0, Math.min(1, (timeMs - this.countUpStart) / this.countUpMs));
@@ -115,16 +127,24 @@ export class Hud {
     this.coinsText.setText(formatMoney(this.shown, "down"));
     this.coinIcon.x = this.coinsText.x - this.coinsText.displayWidth / 2 - 8 - 24;
 
-    if (income > 0) {
-      this.incomeText.setText(`+${formatRate(income)}`);
-      styleText(this.incomeText, CSS.income, FONT.income.stroke);
-    } else {
-      this.incomeText.setText("Tap a vehicle to earn!");
-      styleText(this.incomeText, CSS.lightMuted, FONT.income.stroke);
-    }
     this.arrowMs = Math.max(0, this.arrowMs - dtMs);
-    this.incomeArrow.setVisible(this.arrowMs > 0);
-    this.incomeArrow.x = this.incomeText.x + this.incomeText.displayWidth / 2 + 8;
+    this.updateIncome(view);
+  }
+
+  /** "+$45.6/s  by hand +$2.5/s", centered together; only one of them, or the hint, is centered alone. */
+  private updateIncome(view: GarageView): void {
+    const { auto, hand, hint } = incomeTexts(view);
+    this.hintText.setVisible(hint !== null).setText(hint ?? "");
+    this.incomeText.setVisible(auto !== null).setText(auto ?? "");
+    this.handText.setVisible(hand !== null).setText(hand ?? "");
+    const autoW = auto === null ? 0 : this.incomeText.width;
+    const handW = hand === null ? 0 : this.handText.width;
+    const total = autoW + handW + (auto !== null && hand !== null ? INCOME.gap : 0);
+    this.incomeText.x = INCOME.x - total / 2 + autoW / 2;
+    this.handText.x = INCOME.x + total / 2 - handW / 2;
+    const arrowX = INCOME.x + total / 2 + 8;
+    // Only if there is room before the shields' place (garage-screen.md §4).
+    this.incomeArrow.setX(arrowX).setVisible(this.arrowMs > 0 && arrowX + this.incomeArrow.width <= INCOME.right);
   }
 
   /** Big jump (e.g. a large repair): the number pulses. */
@@ -148,7 +168,7 @@ export class Hud {
   /** Income per second went up: brighter flash and a "▲" for 1 s. */
   incomeUp(): void {
     this.arrowMs = 1000;
-    this.scene.tweens.add({ targets: this.incomeText, scale: { from: 1.12, to: 1 }, duration: 250, ease: "Back.out" });
+    this.scene.tweens.add({ targets: [this.incomeText, this.handText], scale: { from: 1.12, to: 1 }, duration: 250, ease: "Back.out" });
   }
 
   /** Where flying coins go. */

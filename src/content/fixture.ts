@@ -1,5 +1,6 @@
 /**
- * Frozen test numbers: the content as it was before the M3 tuning, plus the era goal. Tests that assert
+ * Frozen test numbers: the content as it was before the M3 tuning, plus the era goal
+ * and, since M4a, two tiny later eras (the last one is the one that repeats). Tests that assert
  * concrete amounts use it instead of the live content, so tuning doesn't break them:
  *   vi.mock("../content", () => import("../content/fixture"));
  * Only tests import this file. Don't update it when src/content/ is tuned.
@@ -9,6 +10,7 @@ import type { Content, EraDef } from "./types";
 const GARAGE: EraDef = {
   id: "garage",
   name: "Garage",
+  phrase: { the: "the Garage", in: "in the Garage" },
   goal: { name: "Move to the Workshop", cost: 250_000 },
   lines: [
     {
@@ -56,20 +58,48 @@ const GARAGE: EraDef = {
   ],
 };
 
+const YARD: EraDef = {
+  id: "yard",
+  name: "Yard",
+  phrase: { the: "the Yard", in: "in the Yard" },
+  goal: { name: "Reach the Moon", cost: 100_000_000 },
+  lines: [
+    { id: "cart", name: "Cart", unlockCost: 0, repairSeconds: 2, basePay: 200, levelCostBase: 1000, levelCostGrowth: 1.2, mechanicCost: 10_000 },
+    { id: "van", name: "Van", unlockCost: 20_000, repairSeconds: 5, basePay: 3000, levelCostBase: 20_000, levelCostGrowth: 1.15, mechanicCost: 100_000 },
+  ],
+  shop: [
+    { id: "cartPaint", name: "Cart Paint", description: "Cart pay ×2", cost: 50_000, effect: { stat: "pay", target: "cart", multiplier: 2 } },
+    { id: "yardLights", name: "Yard Lights", description: "All lines pay ×2", cost: 10_000_000, effect: { stat: "pay", target: "all", multiplier: 2 } },
+  ],
+};
+
+const MOON: EraDef = {
+  id: "moon",
+  name: "Moon",
+  phrase: { the: "the Moon", in: "on the Moon" },
+  goal: { name: "Jump to Moon", cost: 10_000_000_000 },
+  lines: [
+    { id: "rover", name: "Rover", unlockCost: 0, repairSeconds: 2, basePay: 20_000, levelCostBase: 100_000, levelCostGrowth: 1.2, mechanicCost: 1_000_000 },
+    { id: "lander", name: "Lander", unlockCost: 2_000_000, repairSeconds: 5, basePay: 300_000, levelCostBase: 2_000_000, levelCostGrowth: 1.15, mechanicCost: 10_000_000 },
+  ],
+  shop: [{ id: "moonBoots", name: "Moon Boots", description: "All lines speed ×2", cost: 1_000_000_000, effect: { stat: "speed", target: "all", multiplier: 2 } }],
+};
+
 export const CONTENT: Content = {
-  eras: [GARAGE],
-  lines: { mechanicLevel: 5, speedMilestones: [10, 25, 50, 100, 200], milestoneSpeedMultiplier: 2 },
+  eras: [GARAGE, YARD, MOON],
+  lines: { mechanicLevel: 5, milestones: [10, 25, 50, 100, 200].map((level) => ({ level, stat: "speed", multiplier: 2 })) },
   taps: { maxPerSecond: 10, windowSeconds: 1, progressPerTap: 0.05 },
   deposit: {
     capLevels: [
-      { hours: 2, cost: 0 },
-      { hours: 3, cost: 2_000 },
-      { hours: 4, cost: 20_000 },
-      { hours: 5, cost: 100_000 },
-      { hours: 6, cost: 500_000 },
-      { hours: 8, cost: 2_500_000 },
+      { hours: 2, cost: 0, era: "garage" },
+      { hours: 3, cost: 2_000, era: "garage" },
+      { hours: 4, cost: 20_000, era: "garage" },
+      { hours: 5, cost: 100_000, era: "garage" },
+      { hours: 6, cost: 500_000, era: "garage" },
+      { hours: 8, cost: 2_500_000, era: "garage" },
     ],
   },
+  prestige: { incomePerBlueprint: 0.05, blueprintsAtGoal: 5, blueprintPower: 0.5, maxPerChange: 10, carryShare: 0.01, repeatGoalGrowth: 0.15 },
   offline: { minAwaySeconds: 60, returnScreenSeconds: 1800, maxAwaySeconds: 2_592_000, maxClockDebtSeconds: 86_400 },
-  saveLimits: { maxLineLevel: 100_000, maxCoins: 1e300, maxElapsedSeconds: 1e12 },
+  saveLimits: { maxLineLevel: 100_000, maxCoins: 1e300, maxElapsedSeconds: 1e12, maxBlueprints: 1e6 },
 };

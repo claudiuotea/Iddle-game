@@ -5,7 +5,7 @@
 import * as Phaser from "phaser";
 import type { DepositView } from "../../core/view";
 import { formatHours, formatMoney } from "../format";
-import { COLOR, CSS, DEPTH, FONT, HIT_PAD, JAR_MIN_FILL, MEANING, T, addText, drawJar, styleText } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, HIT_PAD, JAR_MIN_FILL, MEANING, T, addText, drawJar, styleText, getLook } from "./theme";
 
 const BOX = { x: 16, y: 96, w: 160, h: 64 };
 const EDGE = 4;
@@ -157,8 +157,8 @@ export class DepositChip {
     const down = this.pressed ? EDGE : 0;
     this.face.y = down;
     const empty = state === "empty";
-    const fill = empty ? COLOR.bgSlate : COLOR.card;
-    const edgeColor = empty ? 0x1b1f3a : MEANING.coin.edge;
+    const fill = empty ? getLook().panel : COLOR.card;
+    const edgeColor = empty ? getLook().edge : MEANING.coin.edge;
     const g = this.edge;
     g.clear();
     g.fillStyle(COLOR.outline, 1);

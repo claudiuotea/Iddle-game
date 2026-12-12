@@ -9,7 +9,7 @@ import * as Phaser from "phaser";
 import { formatHours, formatMoney, formatTimeMinutes } from "../format";
 import { playSfx } from "../sound";
 import { Button } from "./Button";
-import { COLOR, CSS, DEPTH, FONT, H, JAR_MIN_FILL, MEANING, T, W, addText, drawCoin, drawJar } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, H, JAR_MIN_FILL, MEANING, T, W, addText, drawCoin, drawJar, getLook } from "./theme";
 
 const BOX = { x: 60, y: 300, w: 600, h: 700 };
 const JAR = { cx: 360, cy: 490, w: 160, h: 140 };
@@ -39,6 +39,8 @@ export interface ReturnModalData {
   full: boolean;
   nextCapHours: number | null;
   nextCapCost: number | null;
+  /** The next level belongs to a later era ("in the Workshop"). */
+  nextCapOpensIn: string | null;
   /** Some line has a mechanic: "earned by your mechanics", else "earned while you were away". */
   byMechanics: boolean;
 }
@@ -103,7 +105,7 @@ export class ReturnModal {
     const panel = s.add.graphics();
     panel.fillStyle(COLOR.shadow, 0.35);
     panel.fillRoundedRect(-BOX.w / 2, -BOX.h / 2 + 6, BOX.w, BOX.h, 20);
-    panel.fillStyle(COLOR.bgSlate, 1);
+    panel.fillStyle(getLook().panel, 1);
     panel.fillRoundedRect(-BOX.w / 2, -BOX.h / 2, BOX.w, BOX.h, 20);
     panel.lineStyle(4, COLOR.outline, 1);
     panel.strokeRoundedRect(-BOX.w / 2, -BOX.h / 2, BOX.w, BOX.h, 20);
@@ -194,10 +196,17 @@ export class ReturnModal {
     const s = this.scene;
     const cx = W / 2 + ox;
     const cy = NUDGE.y + NUDGE.h / 2 + oy;
-    if (data.full && data.nextCapHours === null) {
+    if (data.nextCapHours === null) {
+      // The largest deposit: nothing to offer, so nothing to tap.
+      if (!data.full) return s.add.container(0, 0);
       return addText(s, cx, cy, `Deposit at max (${formatHours(data.capSeconds)})`, FONT.body, CSS.lightMuted).setOrigin(0.5);
     }
     const row = s.add.container(0, 0);
+    if (data.nextCapOpensIn !== null) {
+      // Nothing to buy in this era: a note when the deposit was full, otherwise nothing.
+      if (data.full) row.add(addText(s, cx, cy, `A bigger deposit opens ${data.nextCapOpensIn}`, FONT.small, CSS.lightMuted).setOrigin(0.5));
+      return row;
+    }
     if (data.full) {
       const g = s.add.graphics();
       g.lineStyle(4, MEANING.goal.fill, 1);

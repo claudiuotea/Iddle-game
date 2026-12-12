@@ -71,19 +71,85 @@ describe("Garage content", () => {
   });
 });
 
+describe("all six eras (M4a §4.1)", () => {
+  const { eras } = CONTENT;
+
+  it("are the eras, lines and goals of GDD §4, in order", () => {
+    expect(eras.map((e) => [e.id, e.name, ...e.lines.map((l) => l.name), e.goal.name])).toEqual([
+      ["garage", "Garage", "Bicycle", "Scooter", "Motorbike", "Move to the Workshop"],
+      ["workshop", "Workshop", "Hatchback", "Pickup truck", "Sports car", "Open the Factory"],
+      ["factory", "Factory", "Bus", "Truck", "Excavator", "Build the Launch Pad"],
+      ["launchPad", "Launch Pad", "Prop plane", "Jet", "Test rocket", "Reach Orbit"],
+      ["orbit", "Orbit", "Satellite", "Space capsule", "Station module", "Go Galactic"],
+      ["galaxy", "Galaxy", "Shuttle", "Starship", "Warp cruiser", "Jump to Galaxy"],
+    ]);
+    for (const e of eras) {
+      expect(e.phrase.the).toMatch(new RegExp(`${e.name}$`));
+      expect(e.phrase.in).toMatch(new RegExp(`^(in|at) .*${e.name}$`));
+    }
+  });
+
+  it("have era, line and Shop ids that are unique over all eras", () => {
+    const ids = eras.flatMap((e) => [e.id, ...e.lines.map((l) => l.id), ...e.shop.map((i) => i.id)]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it.each(eras.map((e) => [e.name, e] as const))("%s: later lines cost and pay more, the Shop is in price order, with valid numbers", (_name, era) => {
+    expect(era.lines[0]!.unlockCost).toBe(0);
+    for (const key of ["unlockCost", "repairSeconds", "basePay", "levelCostBase", "mechanicCost"] as const) {
+      expect(ascending(era.lines.map((l) => l[key])), key).toBe(true);
+    }
+    for (const l of era.lines) {
+      expect(l.levelCostGrowth).toBeGreaterThan(1);
+      for (const n of [l.repairSeconds, l.basePay, l.levelCostBase, l.mechanicCost]) expect(n).toBeGreaterThan(0);
+    }
+    expect(era.shop.length).toBeGreaterThanOrEqual(8);
+    expect(era.shop.length).toBeLessThanOrEqual(12);
+    expect(new Set(era.shop.map((i) => i.name)).size).toBe(era.shop.length);
+    expect(ascending(era.shop.map((i) => i.cost))).toBe(true);
+    for (const item of era.shop) expect(era.goal.cost).toBeGreaterThan(item.cost);
+  });
+
+  it.each(eras.map((e) => [e.name, e] as const))("%s: every Shop item changes a line of its own era and says what it does", (_name, era) => {
+    const names = new Map(era.lines.map((l) => [l.id, l.name]));
+    for (const { description, effect } of era.shop) {
+      expect(effect.multiplier).toBeGreaterThanOrEqual(2);
+      expect(effect.multiplier).toBeLessThanOrEqual(5);
+      const subject = effect.target === "all" ? "All lines" : names.get(effect.target);
+      expect(subject).toBeDefined();
+      const what = effect.stat === "tapPower" ? "Tap power" : `${subject} ${effect.stat}`;
+      expect(description).toBe(`${what} ×${effect.multiplier}`);
+    }
+  });
+
+  it("start with small steps: the first upgrade costs about 1/3,000 of the goal just bought (M4-numbers §3.1)", () => {
+    for (let i = 1; i < eras.length; i++) {
+      const steps = eras[i - 1]!.goal.cost / eras[i]!.lines[0]!.levelCostBase;
+      expect(steps, eras[i]!.name).toBeGreaterThan(1800);
+      expect(steps, eras[i]!.name).toBeLessThan(4000);
+    }
+  });
+});
+
 describe("rules in content", () => {
   it("has fixed prices that are already rounded, so the files show what players pay", () => {
     const prices = [
-      GARAGE.goal.cost,
-      ...GARAGE.lines.flatMap((l) => [l.unlockCost, l.levelCostBase, l.mechanicCost]),
-      ...GARAGE.shop.map((i) => i.cost),
+      ...CONTENT.eras.map((e) => e.goal.cost),
+      ...CONTENT.eras.flatMap((e) => e.lines.flatMap((l) => [l.unlockCost, l.levelCostBase, l.mechanicCost])),
+      ...CONTENT.eras.flatMap((e) => e.shop.map((i) => i.cost)),
       ...CONTENT.deposit.capLevels.map((l) => l.cost),
     ];
     for (const p of prices) expect(roundPrice(p)).toBe(p);
   });
 
   it("has the line and tap rules of GDD §4.1 and §10", () => {
-    expect(CONTENT.lines).toEqual({ mechanicLevel: 5, speedMilestones: [10, 25, 50, 100, 200], milestoneSpeedMultiplier: 2 });
+    const { mechanicLevel, milestones } = CONTENT.lines;
+    expect(mechanicLevel).toBe(5);
+    const levels = (stat: string) => milestones.filter((m) => m.stat === stat).map((m) => m.level);
+    expect(levels("speed")).toEqual([10, 25, 50, 100, 200]);
+    expect(levels("pay")).toEqual([75, 125, 150, 175, 250, 300, 350, 400, 450, 500]); // M4a decision 4
+    expect(ascending(milestones.map((m) => m.level))).toBe(true);
+    for (const m of milestones) expect(m.multiplier).toBe(2);
     expect(CONTENT.taps).toMatchObject({ maxPerSecond: 10, windowSeconds: 1 });
     expect(CONTENT.taps.progressPerTap).toBeGreaterThanOrEqual(0.02);
     expect(CONTENT.taps.progressPerTap).toBeLessThanOrEqual(0.1);
@@ -94,6 +160,27 @@ describe("rules in content", () => {
     expect(levels.map((l) => l.hours)).toEqual([2, 3, 4, 5, 6, 8]);
     expect(levels[0]!.cost).toBe(0);
     expect(ascending(levels.map((l) => l.cost))).toBe(true);
+  });
+
+  it("opens one deposit cap level per era, at 2-10% of that era's goal", () => {
+    const levels = CONTENT.deposit.capLevels;
+    expect(levels.map((l) => l.era)).toEqual(["garage", "garage", "workshop", "factory", "launchPad", "orbit"]);
+    for (const { cost, era } of levels.slice(1)) {
+      const share = cost / CONTENT.eras.find((e) => e.id === era)!.goal.cost;
+      expect(share).toBeGreaterThan(0.02);
+      expect(share).toBeLessThan(0.1);
+    }
+  });
+
+  it("has the decided era change rules (M4a §12)", () => {
+    expect(CONTENT.prestige).toEqual({
+      incomePerBlueprint: 0.05,
+      blueprintsAtGoal: 5,
+      blueprintPower: 0.5,
+      maxPerChange: 10,
+      carryShare: 0.01,
+      repeatGoalGrowth: 0.15,
+    });
   });
 
   it("has the offline thresholds of M2 §3.3 and §7", () => {

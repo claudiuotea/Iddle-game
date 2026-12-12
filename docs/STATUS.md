@@ -1,11 +1,15 @@
 # Status and next steps
 
-Last updated: 2026-12-10 (end of M3). Updated at the end of every milestone.
+Last updated: 2026-12-12 (M4a merged). Updated at the end of every milestone.
 
 ## Resume here
-M3 is finished and merged into `main`. Next: the M4 plan (`docs/milestones/M4.md`), starting from `docs/milestones/M3-review.md` §M4. Its three
-open decisions (leftover money on an era change, Blueprints from offline money, M4 as one or two milestones) go to the user first. The Android
-ad test is approved and also comes now. Old saves are far too rich for the new prices: Settings → Reset save.
+**M4a is done and merged into `main`** (2026-12-12). Next, in this order:
+1. Plan M4b (help for stuck players, Turbo meter); the user approves the plan before any code. Start with the notes for M4b in `docs/milestones/M4a-review.md`.
+2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
+   `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
+
+**Trying any era:** Settings → Test eras, each with its own save (user decision, 2026-12-12). It is in `npm run dev` and in the test build (`npm run build:test`, `dist-test/`),
+never in the release build, and the test build is never published as the real game.
 
 ## Dependencies (checked 2026-12-10, start of M4)
 0 known vulnerabilities. Phaser 4.3.0 came out today: wait about two weeks, then look at it (and at the flicker). TypeScript 7: wait. `@types/node`: tiny, no need.
@@ -20,6 +24,8 @@ ad test is approved and also comes now. Old saves are far too rich for the new p
 - **M3, simulator v1 and the tuned Garage:** merged into `main` on 2026-12-10. The user played
   a little and found it not too slow, and chose to merge before a full 20-minute playtest; the stretch after the Motorbike is untested by a person.
   Final review: `docs/milestones/M3-review.md`.
+- **M4a, six eras, era change, Blueprints, simulator for six eras:** merged into `main` on 2026-12-12, before a playtest by the user (user decision: not much time on
+  that now). Final review: `docs/milestones/M4a-review.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
@@ -30,23 +36,41 @@ ad test is approved and also comes now. Old saves are far too rich for the new p
   for real-player raids is built** (the clock is behind `src/game/clock.ts`, so only that file changes).
   Test: `it.fails` in `src/core/offline.exploit.test.ts`.
 
+## Put off (with the milestone that handles it)
+How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decision, 2026-12-10).
+**This list must be empty before launch** (user, 2026-12-11: balance everything once and carefully towards the end, design included, and don't forget it).
+- **M9:** fine tuning of all eras. The list is in `docs/milestones/M4-numbers.md` §12: waiting once before leaving the Garage still pays (Optimizer 7%, Active 3%;
+  a Blueprint limit of 8 or 7 instead of 10 would fix it, to settle **before launch**), empty visits of Active and Idle players in the Workshop and
+  of Impulsive players in Orbit and Galaxy, and repeated Galaxy runs that get shorter than planned.
+- **Repeated Galaxy runs (research 2026-12-10):** most known games have no fixed goal; the player chooses when to reset and the formula gives
+  less and less for staying ([Pecorella, 2017](https://gamedeveloper.com/design/the-math-of-idle-games-part-iii)). One developer found a fixed
+  goal repetitive and gave every run other requirements
+  ([devlog](https://meapps.itch.io/terminal-colony-deep-core/devlog/1111944/prestige-requirements-redesign)). **User decision:** keep the goal
+  rising by 15% of the first one, and later give each Galaxy its own twist that is shown before the jump. Design the twists after M6.
+- **M4b (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
+- **M10:** full design pass over every screen, with the final art: all items in "Small UI follow-ups" below and in the UI reviews, and the simpler bicycle.
+- **M10, saving:** use native storage and wait for the write after an era change (later also after purchases). Today a crash of the whole browser can lose the
+  last minute, including an era change; nothing is doubled. **Must be fixed before real purchases exist.** Also tell the player when the
+  device can't store the save.
+- **M10, from the M4a final review:** "Next stop" in "Your journey" lies under the button that confirms the era change, so a slow second tap can change era. Watch for it in the playtest.
+- **M10, from the M4a screen check:** the flying "+25%" starts on top of the coins; the message "Next: the Workshop!" covers a Level up button; the message for a
+  locked deposit level covers its button; "New letters!" comes after letters are already visible in prices; waiting times like "51d 11h" early in an era
+  are discouraging; empty space on the moving screen; the ✓ marks on the deposit ladder are faint; "van" is also said for rockets and Galaxy jumps;
+  two fingers on two vehicles count as one tap.
+- **M4a playtest, whenever the user has time:** the list in `docs/milestones/M4a-review.md`, "Before the merge" and "Not verified here". A "Get goal money" button for test games
+  would make era changes quick to try (proposal, put off by the user).
+- **M4b, first step:** the two small findings 2 and 4 of the M4a review (income factor of a jump from core; a test for "no era change while Welcome back is open").
+- **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
+
 ## Small UI follow-ups (from the M1 and M3 reviews)
 - **Flicker (fixed in M3):** whole layers vanished for single frames on NVIDIA with OpenGL; `antialiasGL: false` in `src/main.ts` stops it.
   Check it on a real phone (Android test) and again when Phaser is updated.
-- **M4:** income on screen doesn't move when a line without a mechanic gets better (after unlocking Scooter), so the goal's waiting time
-  is too long as well. Needs a value from core.
-- **M4:** with all upgrades bought nothing pulls the player on until the goal button exists, and the deposit's green "+" invites buying the
-  next era's cap.
-- **M4 or M9:** level buttons can't be compared between lines; "+$X/s" on automated lines would help players who buy the cheapest thing.
 - **M10:** buying in the Shop after a return could feel bigger, if the playtest shows it matters.
 - **"Please update the game" screen (M10):** add an "Update" button once there is a store build.
 - Coin pops of automated lines float into the empty row above the cards, and the "SPEED ×2!" banner covers the milestone label (M7, with the Turbo meter row).
 
 ## Large numbers (user decisions, 2026-12-10)
-- **M4:** after trillions, use letters: K, M, B, T, aa, ab, ac, … (replaces Qa, Qi, … Dc in `src/game/format.ts`).
-- **M4:** the game is mostly endless, and normal numbers stop at about 1e308 (then "infinity"). Measure in the 90-day simulation how
-  high money gets, also for the fastest players and repeated Galaxy runs. If it can get close, the `architect` brings the
-  options (a big-number format, or a design that slows the growth) to the user before the later eras are tuned.
+- **Done in M4a:** letters after trillions (K, M, B, T, aa, ab, …). Highest money in the 90-day simulation: 4.3e43, far below the limit of normal numbers (about 1e308).
 - **M10:** a setting "Scientific numbers" (1.4e15), off by default, used on every screen.
 
 ## Art and sound (user decisions, 2026-12-10)
@@ -78,16 +102,23 @@ ad test is approved and also comes now. Old saves are far too rich for the new p
   speed up is part of the game, and mechanics would be worth less.
 - First playtest impression (short, not the full 20 minutes): not too slow.
 
-## Help for stuck players and the Turbo meter (2026-12-10, both for the M4 plan)
+## Era change (2026-12-10, for the M4 plan)
+- **User decision: leftover money moves with the player up to a limit,** the same whether it is in coins or still in the deposit. All of it counts
+  for Blueprints. Nobody should be frustrated, and nobody should get everything at once. This replaces the deposit rule in GDD §5.
+- **User decision: at most 10 Blueprints per era change in eras 1-5, no limit in Galaxy.** All M4a decisions: `docs/milestones/M4a.md` §12.
+- **User decision: two parts.** M4a: the 6 eras, the era change, goal button, simulator for 6 eras. M4b: help for stuck players and the Turbo
+  meter. Each has its own checks and save version.
+
+## Help for stuck players and the Turbo meter (2026-12-10, both for M4b)
 - **User decision: visible help, the same rules for everyone,** never hidden changes to prices or income. First a hint on the goal strip after
   about 3 minutes without a meaningful purchase ("Save up: 2 minutes to go!"), then a "rush order": a well-paid repair the player accepts with
   a tap. It always pays less than waiting on purpose costs, with a pause between orders. Numbers are first guesses to test.
 - The simulator gets a "never saves" player type (about 52 minutes for the M3 Garage, stalls of about 9 minutes) to check this help.
-- **User idea: the Turbo meter (GDD §10) comes earlier, in M4 instead of M7, if it isn't too much.** Our answer: yes, as the last part of
-  M4, so it can move out if M4 gets too big. Its boosts change the pace, so it should exist before the later eras are tuned.
+- **User idea: the Turbo meter (GDD §10) comes earlier, in M4 instead of M7, if it isn't too much.** Our answer: yes, in M4b. Its boosts change the pace, so it should exist before the later eras are tuned.
 - **User decision: every era has something of its own,** so the Turbo meter doesn't share the Workshop with raids.
-  Proposed order (not decided, part of the M4 plan): Garage = basics and the deposit; Workshop = raids; Factory = Turbo meter;
-  Launch Pad = being raided, shields and revenge; Orbit = open, needs an idea; Galaxy = endless era changes. Login rewards start early
+  Order (approved by the user): Garage = basics and the deposit; Workshop = raids; Factory = Turbo meter;
+  Launch Pad = being raided, shields and revenge; Orbit = a capsule sent away for 2, 4 or 8 hours that returns with a fixed
+  reward shown before; Galaxy = endless era changes. Login rewards start early
   and belong to no era.
 - **Proposals for that plan (not decided):** first cards are
   double income, a coin bag and a discount; energy and shield cards join in M5 and M6; the GDD's coin bag (5 minutes of income, 3 times
@@ -101,14 +132,18 @@ other recommendations are **not decided yet**; each is brought to the user befor
 ## Next milestones
 | # | Milestone |
 |---|---|
-| Android ad test (after M3, approved 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer) |
-| M4 | All 6 eras and prestige (Blueprints), help for stuck players, then the Turbo meter as the last part |
+| M4a (**done**) | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
+| M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
+| Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
 | M8 | Ads and purchases (test mode first) |
-| M9 | Long-run balancing (90-day simulation) |
-| M10 | Art, sound, polish, Android build |
+| M9 | **The careful balancing of the whole game** (90-day simulation, all systems in), starting from the "Put off" list |
+| M10 | **The careful design pass,** final art, sound, polish, Android build, starting from the "Put off" list |
+After M4a, when the user wants it: the test build on Cloudflare Pages through the GitHub repository (see "Resume here"), so the user and others can play on a phone without the PC.
+A login in front (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
+
 Full list and "done when" criteria: `docs/GDD.md` §15.
 
 ## What you can run

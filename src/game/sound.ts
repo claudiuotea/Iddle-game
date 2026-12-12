@@ -19,7 +19,11 @@ export type SfxHook =
   | "sfx.depositFull"
   | "sfx.collect"
   | "sfx.capUp"
-  | "sfx.warning";
+  | "sfx.warning"
+  | "sfx.goalReady"
+  | "sfx.van"
+  | "sfx.eraStart"
+  | "sfx.blueprint";
 
 const MIN_GAP_MS = 50;
 const lastPlayed = new Map<SfxHook, number>();

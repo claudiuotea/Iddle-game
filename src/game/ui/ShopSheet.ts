@@ -9,7 +9,7 @@
 import * as Phaser from "phaser";
 import type { ShopItemView } from "../../core/view";
 import { formatMoney } from "../format";
-import { Button } from "./Button";
+import { Button, closeButton } from "./Button";
 import { COLOR, CSS, DEPTH, FONT, H, MEANING, T, W, addText, drawCoin, drawPadlock, getRenderScale, styleText } from "./theme";
 
 const SHEET_TOP = 184;
@@ -89,13 +89,7 @@ export class ShopSheet {
     const headerZone = scene.add.zone(0, 0, W, HEADER_H).setOrigin(0).setInteractive();
     const title = addText(scene, 40, 16, "Shop", FONT.title, CSS.textDark);
     this.subtitle = addText(scene, 40, 64, "", FONT.small, CSS.textMuted);
-    const close = new Button(scene, 616, 12, 80, 80, { onPress: () => this.close() });
-    close.setLook({ colors: MEANING.disabled, progress: null });
-    const x = scene.add.graphics();
-    x.lineStyle(7, COLOR.outline, 1);
-    x.lineBetween(24, 24, 56, 56);
-    x.lineBetween(56, 24, 24, 56);
-    close.face.add(x);
+    const close = closeButton(scene, 616, 12, 80, () => this.close());
     header.add([hbg, headerZone, title, this.subtitle, close]);
 
     const bottomCover = scene.add.graphics();

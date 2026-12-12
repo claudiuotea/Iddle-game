@@ -4,7 +4,7 @@
  */
 import * as Phaser from "phaser";
 import type { BuyAmount } from "../../core/view";
-import { COLOR, CSS, DEPTH, FONT, HIT_PAD, T, addText, styleText } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, HIT_PAD, T, addText, styleText, getLook } from "./theme";
 
 const BOX = { x: 584, y: 176, w: 120, h: 80 };
 /** The hit area grows 8 gu on every side; toward the goal strip that leaves 8 gu of dead space. */
@@ -56,7 +56,7 @@ export class BuyToggle {
     const isDefault = amount === 1;
     // ×1 (default): slate with white stroked text. ×10 / MAX: cream with dark text, visible at a glance.
     this.box.clear();
-    this.box.fillStyle(isDefault ? COLOR.bgSlate : COLOR.card, 1);
+    this.box.fillStyle(isDefault ? getLook().panel : COLOR.card, 1);
     this.box.fillRoundedRect(-BOX.w / 2, -BOX.h / 2, BOX.w, BOX.h, 20);
     this.box.lineStyle(4, COLOR.outline, 1);
     this.box.strokeRoundedRect(-BOX.w / 2, -BOX.h / 2, BOX.w, BOX.h, 20);

@@ -2,7 +2,7 @@
  * Toast (docs/ui/style-guide.md §6.4): one short message above the bottom nav; a new one replaces the old.
  */
 import * as Phaser from "phaser";
-import { COLOR, CSS, DEPTH, FONT, addText } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, addText, getLook } from "./theme";
 
 const CENTER_Y = 1100;
 const SHOW_MS = 1800;
@@ -32,7 +32,7 @@ export class Toast {
     const w = Math.min(MAX_W, this.text.width + PAD_X * 2);
     const h = Math.max(MIN_H, this.text.height + PAD_Y * 2);
     this.bg.clear();
-    this.bg.fillStyle(COLOR.bgSlate, 0.96);
+    this.bg.fillStyle(getLook().panel, 0.96);
     this.bg.fillRoundedRect(-w / 2, -h / 2, w, h, MIN_H / 2);
     this.bg.lineStyle(3, COLOR.outline, 1);
     this.bg.strokeRoundedRect(-w / 2, -h / 2, w, h, MIN_H / 2);
@@ -43,9 +43,9 @@ export class Toast {
     this.hideTimer = this.scene.time.delayedCall(durationMs, () => this.fadeOut());
   }
 
-  /** Hides `message` early; does nothing if another message has replaced it. */
-  hide(message: string): void {
-    if (this.message !== message) return;
+  /** Hides `message` early; does nothing if another message has replaced it. Without an argument: hides any message. */
+  hide(message = this.message): void {
+    if (!this.root.visible || this.message !== message) return;
     this.hideTimer?.remove(false);
     this.scene.tweens.killTweensOf(this.root);
     this.fadeOut();

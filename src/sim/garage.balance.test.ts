@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CONTENT, type Content } from "../content";
 import { presetJobs, runJob } from "./crowd";
-import { eraPurchases, summarize, type Summary } from "./metrics";
+import { eraPurchases, playedEras, summarize, type Summary } from "./metrics";
 import { patchContent } from "./patch";
 import { PRESETS } from "./players";
 import { bandOf, judge, type TargetResult } from "./targets";
@@ -28,7 +28,7 @@ const play = (preset: string, content: Content): Summary =>
   summarize(
     preset,
     preset,
-    presetJobs(preset, PLAYERS, { content, seed: 1, mode: "fast", until: { kind: "goal" } }).map(runJob),
+    playedEras(presetJobs(preset, PLAYERS, { content, seed: 1, mode: "fast", until: { kind: "era", era: "garage" } }).map(runJob), "garage"),
     bandOf,
     eraPurchases(content.eras[0]!),
   );
@@ -39,7 +39,7 @@ const withSlack = ({ unit, value, min, max }: TargetResult): boolean =>
 
 describe("Garage pacing, live numbers (M3 §5.1)", () => {
   const summaries = new Map<string, Summary>();
-  const results = (preset: string, ...ids: string[]) => judge([summaries.get(preset)!], CONTENT).filter((r) => ids.includes(r.id));
+  const results = (preset: string, ...ids: string[]) => judge([summaries.get(preset)!], CONTENT, CONTENT.eras[0]!).filter((r) => ids.includes(r.id));
 
   beforeAll(() => {
     for (const { id } of PRESETS) summaries.set(id, play(id, CONTENT));

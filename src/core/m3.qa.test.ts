@@ -202,13 +202,20 @@ describe("AC 8-9: time away on the live content", () => {
 });
 
 describe("AC 23: only the values of §5.2 differ from the fixture", () => {
-  it("has no other difference anywhere in the content", () => {
+  // M4a added eras 2-6 and pay milestones to the live content; the fixture keeps the speed milestones and has its own later eras.
+  const comparable = (c: Content) => ({
+    ...c,
+    eras: [c.eras[0]],
+    lines: { ...c.lines, milestones: c.lines.milestones.filter((m) => m.stat === "speed") },
+  });
+
+  it("has no other difference in the Garage or the rules", () => {
     const allowed = [
       /^eras\.0\.lines\.\d\.(unlockCost|repairSeconds|basePay|levelCostBase|levelCostGrowth|mechanicCost)$/,
       /^eras\.0\.goal\.cost$/,
       /^eras\.0\.shop\.\d+\.(cost|description|effect\.multiplier)$/,
       /^taps\.progressPerTap$/,
-      /^deposit\.capLevels\.[1-5]\.cost$/,
+      /^deposit\.capLevels\.[1-5]\.(cost|era)$/, // era: M4a
     ];
     const differences: string[] = [];
     const walk = (a: unknown, b: unknown, path: string): void => {
@@ -219,7 +226,7 @@ describe("AC 23: only the values of §5.2 differ from the fixture", () => {
       } else if (a !== b) differences.push(path);
     };
     // The fixture holds exactly the fields core can read.
-    walk(Object.fromEntries(Object.keys(FIXTURE).map((k) => [k, (CONTENT as unknown as Record<string, unknown>)[k]])), FIXTURE, "");
+    walk(Object.fromEntries(Object.keys(FIXTURE).map((k) => [k, (comparable(CONTENT) as unknown as Record<string, unknown>)[k]])), comparable(FIXTURE), "");
     expect(differences.filter((path) => !allowed.some((a) => a.test(path)))).toEqual([]);
     expect(CONTENT.taps.progressPerTap).toBeGreaterThanOrEqual(0.02);
     expect(CONTENT.taps.progressPerTap).toBeLessThanOrEqual(0.1);
@@ -259,7 +266,9 @@ describe("AC 25: the GDD shows the numbers of src/content", () => {
 
   it("§6 cap hours and prices", () => {
     const text = section("## 6.", "## 7.");
-    for (const { hours, cost } of CONTENT.deposit.capLevels.slice(1)) expect(text).toMatch(new RegExp(`${hours} h (= \\*\\*)?\\${dollars(cost)}\\b`));
+    // From the Workshop on, prices are too long to write out: the GDD shows them as the screen does.
+    const shown = (cost: number) => (cost < ERA.goal.cost ? dollars(cost) : formatMoney(cost, "up"));
+    for (const { hours, cost } of CONTENT.deposit.capLevels.slice(1)) expect(text).toMatch(new RegExp(`${hours} h (= \\*\\*)?\\${shown(cost)}\\b`));
   });
 });
 
@@ -268,12 +277,12 @@ describe("AC 26: saves from M2", () => {
   const M2_SAVE =
     '{"saveVersion":3,"rngState":42,"elapsedSeconds":3900.1,"coins":19969.83942014104,"eraIndex":0,"lines":{"bicycle":{"level":12,"hasMechanic":true,"repairing":true,"progress":0.5166666666664241,"repairsCompleted":5440},"scooter":{"level":12,"hasMechanic":true,"repairing":true,"progress":0.5,"repairsCompleted":1912},"motorbike":{"level":12,"hasMechanic":true,"repairing":true,"progress":0.20000000000004547,"repairsCompleted":738}},"shopOwned":["proWrench","tapGloves"],"recentTapTimes":[],"stats":{"coinsEarnedThisRun":190140,"totalTaps":2814},"deposit":{"amount":5414400,"filledSeconds":3600,"capLevel":3},"wallClock":{"lastSeenMs":1765003900000,"firstSeenMs":1765000000000}}';
 
-  it("loads without migration and loses nothing", () => {
-    expect(SAVE_VERSION).toBe(3);
+  it("loads into the current version and loses nothing", () => {
+    expect(SAVE_VERSION).toBe(4);
     const loaded = parseSave(M2_SAVE);
     if (!loaded.ok) throw new Error(loaded.error);
-    expect(loaded.migratedFrom).toBeUndefined();
-    expect(JSON.parse(serializeSave(loaded.state))).toEqual(JSON.parse(M2_SAVE));
+    expect(loaded.migratedFrom).toBe(3);
+    expect(JSON.parse(serializeSave(loaded.state))).toEqual({ ...JSON.parse(M2_SAVE), saveVersion: 4, blueprints: 0, lastEraRuns: 0 });
   });
 
   it("plays on at the new prices: collects the old deposit, returns, buys", () => {

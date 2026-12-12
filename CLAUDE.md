@@ -18,7 +18,7 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 1. `architect` (+ `ui-designer` for screens, `balance-designer` for numbers) writes the plan.
 2. **The user approves the plan** before any code is written.
 3. `implementer` builds it.
-4. `qa-tester` and `ui-designer` (and `balance-designer` when numbers are involved, `exploit-hunter` when saves, time, money, raids, ads or purchases are involved) check it in parallel.
+4. The checkers that the milestone needs check it in parallel, each to the depth given in "How deep to check" below.
 5. Fixes go back to `implementer`, then `architect` does the final review.
 6. Commit locally on the milestone's branch, and update `docs/STATUS.md`.
 
@@ -27,6 +27,21 @@ Mobile idle tycoon game with raids. Design: `docs/GDD.md`. Commands and folder r
 `monetization` proposals go to `docs/monetization/`; the main session passes them to `ui-designer` (layout) and `balance-designer` (numbers), and the user approves them.
 
 Give agents the plan file and the requirements, not another agent's reasoning, so their checks stay independent.
+
+### How deep to check (user decision, 2026-12-10)
+**What the next milestone will change anyway waits; what gets more expensive to fix later is checked now.**
+- `qa-tester`: every milestone, in full. Mistakes in money or saves end up under everything built later.
+- `architect`: plan and final review every milestone; short plans for small milestones.
+- `balance-designer`: rough numbers until M9. Each milestone gets one short simulator check, and only serious problems are fixed: a player
+  who gets stuck, a trick that pays, an era or a visit with nothing to do, or a broken rule. Targets missed by a little wait. The fine
+  tuning happens once, in M9, with all systems in the game.
+- `ui-designer`: designs before the build as before. The check after it reports only what is broken or confusing; polish waits for M10.
+- `exploit-hunter`: only new and risky parts (M4a era change and saves, M5, M6, M8), and one full check before launch.
+- `artist`: nothing new until M10. `monetization`: before M8. `marketing-launch`: when the game is done.
+- Everything put off goes into the "Put off" list in `docs/STATUS.md`, with the milestone that handles it.
+- **The careful final pass is promised to the user and can't be skipped:** M9 balances the whole game once, with all systems in it, and M10
+  does the same for design, art, texts and feel. The M9 and M10 plans start from the "Put off" list, and **nothing launches while an item on it is
+  open**, unless the user drops that item.
 
 ### Rules for parallel work
 - Agents run in parallel only when they don't change the same files and don't depend on each other's results.
@@ -55,8 +70,12 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   Agents report open decisions with their pros and cons; they don't settle them.
   Routine steps need no question: committing, merging a finished and checked milestone into `main`, and starting
   to plan the next one.
+- **English only,** in the game, the documents and the conversation with the user. If the user writes in another language, remind them
+  briefly, show their message in English, and answer in English (the user asked for this).
 - **Stay inside this folder:** the main session and all agents read and write only inside the project folder.
   Temporary files go in `.tmp/`, not in `/tmp` or a scratchpad. This comes on top of the Chrome privacy rule above.
+- **Only stop processes you started yourself, by their process id.** Never `pkill`, `killall` or anything else that matches by name: on 2026-12-11 an
+  agent's `pkill -x -f "cat"` also hit two helper processes of the user's Chrome.
 - **All project agents use Opus 5.5 at medium effort** (`model` and `effort` in each `.claude/agents/*.md` file).
   New agents get the same two lines; don't override them when starting an agent.
 - Marketing work starts after the game is done; only the automation research (features the game needs and
@@ -72,6 +91,6 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   Security fixes and Google Play deadlines don't wait.
 
 ## Git
-- Commit locally at the end of each milestone and after meaningful fixes. No remote yet (GitHub comes later).
+- Commit locally at the end of each milestone and after meaningful fixes. The remote is GitHub (`origin`).
 - One branch per milestone (`m1-garage-economy`, …), merged into `main` after the final review.
 - Never commit secrets (`.env`, keys).

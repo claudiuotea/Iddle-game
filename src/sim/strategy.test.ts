@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content/fixture";
-import { tapLine } from "../core/actions";
-import { lineStats, tickWithEvents, tickWithPlay } from "../core/production";
+import { eraGoalCost, levelCost, tapLine } from "../core/actions";
+import { depositCapSeconds } from "../core/deposit";
+import { incomePerSecond, lineStats, tickWithEvents, tickWithPlay } from "../core/production";
 import { purchaseOptions } from "../core/purchases";
 import { createRng, type Rng } from "../core/rng";
 import { createInitialState, type GameState } from "../core/state";
 import { ok, withLineFields } from "../core/testing";
+import { patchContent } from "./patch";
 import { PRESETS, findPreset, type PlayerTraits } from "./players";
-import { cheapestCost, chooseNext, estimateIncome, idleManualLines, steadyPlay, tapTarget, tapTime, tapsBefore } from "./strategy";
+import { startState } from "../core/eraStart";
+import { cheapestCost, chooseNext, estimateIncome, idleManualLines, steadyPlay, tapTarget, tapTime, tapsBefore, type DecisionContext } from "./strategy";
 
 const C = CONTENT;
 const start = (coins = 0): GameState => ({ ...createInitialState(1, C), coins });
@@ -15,7 +18,7 @@ const automated = (s: GameState, id: string, level: number) => withLineFields(s,
 const traits = (changes: Partial<PlayerTraits>): PlayerTraits => ({ ...findPreset("active"), mistakes: 0, saveForGoalSeconds: 0, ...changes });
 const CHEAP = traits({ planning: 0 });
 const PLANNER = traits({ planning: 1 });
-const PENDING = { goalPending: true, lostToCap: false };
+const PENDING: DecisionContext = { lostToCap: false, savesForReturnAfter: null };
 /** Always draws the same number. */
 const fixedRng = (value: number): Rng => ({ next: () => value, int: (min) => min, getState: () => 0 });
 const choose = (s: GameState, t: PlayerTraits, context = PENDING, rng: Rng = createRng(1)) => chooseNext(s, t, context, rng, C);
@@ -130,8 +133,6 @@ describe("chooseNext", () => {
   it("a planner saves for the goal when nothing pays for itself before it", () => {
     const s = automated(start(249_990), "bicycle", 60);
     expect(choose(s, PLANNER)).toEqual({ option: null, cost: 250_000 });
-    // After the goal (--days) there is always something to buy.
-    expect(choose(s, PLANNER, { goalPending: false, lostToCap: false }).option).not.toBeNull();
   });
 
   it("others stop spending when the goal is close in time", () => {
@@ -140,11 +141,10 @@ describe("chooseNext", () => {
     const saver = { ...CHEAP, saveForGoalSeconds: 120 };
     expect(choose({ ...s, coins: 250_000 - 119 * income }, saver)).toEqual({ option: null, cost: 250_000 });
     expect(choose({ ...s, coins: 250_000 - 121 * income }, saver).option).not.toBeNull();
-    expect(choose({ ...s, coins: 250_000 - 119 * income }, saver, { goalPending: false, lostToCap: false }).option).not.toBeNull();
   });
 
   it("buys the deposit cap only after it cost time, for at most a quarter of the coins", () => {
-    const lost = { goalPending: true, lostToCap: true };
+    const lost = { ...PENDING, lostToCap: true };
     expect(choose(start(8000), CHEAP, lost).option).toMatchObject({ kind: "depositCap", level: 1, cost: 2000 });
     expect(choose(start(7999), CHEAP, lost).option!.kind).not.toBe("depositCap");
     expect(choose(start(8000), CHEAP).option!.kind).not.toBe("depositCap");
@@ -167,12 +167,60 @@ describe("chooseNext", () => {
     for (const s of [start(), start(8000), automated(start(249_990), "bicycle", 60)]) {
       for (const t of [CHEAP, PLANNER, { ...CHEAP, mistakes: 1 }]) {
         const rng = createRng(1);
-        choose(s, t, { goalPending: true, lostToCap: true }, rng);
+        choose(s, t, { ...PENDING, lostToCap: true }, rng);
         const reference = createRng(1);
         for (let i = 0; i < 3; i++) reference.next();
         expect(rng.getState()).toBe(reference.getState());
       }
     }
+  });
+
+  describe("from the second era on", () => {
+    const YARD = C.eras[1]!;
+    const yard = (coins: number, level: number): GameState =>
+      automated(startState(1, { era: YARD.id, blueprints: 0, coins }, C), "cart", level);
+    const cart = (s: GameState, context = PENDING) => choose(s, CHEAP, context).option;
+
+    it("buys up to 10 levels in one step, not past a milestone, for at most 10% of the coins", () => {
+      // Level 12 -> 13 costs $8,916 (1.2 per level); ten levels cost about 26 times as much.
+      const ten = { ...yard(0, 12), shopOwned: ["cartPaint", "yardLights"] };
+      const price = (count: number) => levelCost(ten, "cart", count, C);
+      const locked = (coins: number) => withLineFields({ ...ten, coins }, "van", { level: 60, hasMechanic: true, repairing: true });
+      expect(cart(locked(10 * price(10)))).toMatchObject({ kind: "levels", lineId: "cart", count: 10, cost: price(10) });
+      expect(cart(locked(10 * price(4)))).toMatchObject({ count: 4, cost: price(4) });
+      expect(cart(locked(10 * price(1)))).toMatchObject({ count: 1 });
+      expect(cart(locked(price(1)))).toMatchObject({ count: 1 });
+      const near = withLineFields(locked(1e7), "cart", { level: 22 });
+      expect(cart(near)).toMatchObject({ kind: "levels", lineId: "cart", count: 3 });
+    });
+
+    it("the Garage keeps single levels", () => {
+      expect(choose(start(10_000), CHEAP).option).toMatchObject({ kind: "levels", lineId: "bicycle", count: 1 });
+    });
+
+    it("keeps the money once the next return will pay the goal", () => {
+      const base = yard(0, 60);
+      const HOURS_4 = 4 * 3600;
+      const deposit = HOURS_4 * incomePerSecond(base, C);
+      const content = patchContent(C, "eras.yard.goal.cost", 2 * deposit);
+      const goal = eraGoalCost(base, content);
+      const pick = (coins: number, savesForReturnAfter: number | null) =>
+        chooseNext({ ...base, coins }, CHEAP, { ...PENDING, savesForReturnAfter }, createRng(1), content).option;
+      const van = { kind: "unlockLine", lineId: "van", cost: 20_000 };
+      expect(pick(goal - deposit + 1, HOURS_4)).toBeNull();
+      expect(pick(goal - deposit + 1, null)).toMatchObject(van);
+      expect(pick(goal - deposit - 1, HOURS_4)).toMatchObject(van);
+      // The deposit holds only its cap (8 h), however long the absence.
+      const full = depositCapSeconds(base, C) * incomePerSecond(base, C);
+      const dearer = patchContent(C, "eras.yard.goal.cost", 2 * full);
+      const week = { ...PENDING, savesForReturnAfter: 7 * 24 * 3600 };
+      const after = (coins: number) => chooseNext({ ...base, coins }, CHEAP, week, createRng(1), dearer).option;
+      expect(after(eraGoalCost(base, dearer) - full + 1)).toBeNull();
+      expect(after(eraGoalCost(base, dearer) - full - 1)).toMatchObject(van);
+      // Never in the Garage.
+      const garage = { ...automated(start(249_000), "bicycle", 60) };
+      expect(choose(garage, CHEAP, week).option).not.toBeNull();
+    });
   });
 
   it("plans with the trait as a chance per decision", () => {

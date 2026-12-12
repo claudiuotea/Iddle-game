@@ -8,7 +8,7 @@
 import { CONTENT, type Content, type LineId } from "../content";
 import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
-import { SAVE_VERSION, createInitialState, lockedLine, rebaseGameTime, type GameState, type LineState } from "./state";
+import { SAVE_VERSION, freshLines, isLastEra, lockedLine, rebaseGameTime, type GameState, type LineState } from "./state";
 
 /** Thrown by serializeSave for a state that can't be saved faithfully. */
 export class SaveWriteError extends Error {}
@@ -60,6 +60,8 @@ const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
     deposit: { amount: 0, filledSeconds: 0, capLevel: 0 },
     wallClock: { lastSeenMs: null, firstSeenMs: null },
   }),
+  // v3 (M2, M3) -> v4 (M4a): no Blueprints yet; only the Garage existed.
+  3: (raw) => ({ ...raw, saveVersion: 4, blueprints: 0, lastEraRuns: 0 }),
 };
 
 class SaveError extends Error {
@@ -129,7 +131,7 @@ function obj(raw: Raw, key: string): Raw {
 }
 
 /**
- * Checks the v3 structure and types only: objects where objects belong, finite numbers, booleans,
+ * Checks the structure of the current version and types only: objects where objects belong, finite numbers, booleans,
  * lists, a known era. Throws SaveError on the first problem. Ranges are fixed later by normalize().
  */
 function validate(raw: Raw, content: Content): GameState {
@@ -169,6 +171,8 @@ function validate(raw: Raw, content: Content): GameState {
     elapsedSeconds: num(raw, "elapsedSeconds"),
     coins: num(raw, "coins"),
     eraIndex,
+    blueprints: num(raw, "blueprints"),
+    lastEraRuns: num(raw, "lastEraRuns"),
     lines,
     shopOwned: shopOwned as string[],
     recentTapTimes: taps as number[],
@@ -195,7 +199,7 @@ const count = (v: number, max = Number.MAX_SAFE_INTEGER): number => clamp(Math.f
 /**
  * Fits a structurally valid save to the current content and rules. Numbers out of range are clamped
  * (content.saveLimits), counts floored, progress outside [0, 1) reset, game time above the limit rebased
- * with all its stamps. Every line of the era gets an entry (missing ones are locked, unknown ones
+ * with all its stamps, and runs of the last era are only counted in it. Every line of the era gets an entry (missing ones are locked, unknown ones
  * dropped), line flags are made consistent (no mechanic below the mechanic level), unknown or repeated
  * shop ids and items for still-locked lines are dropped, and only tap stamps inside the current tap
  * window are kept. A state the game can reach comes out unchanged.
@@ -209,6 +213,8 @@ function normalize(raw: GameState, content: Content): GameState {
     rngState: raw.rngState >>> 0,
     elapsedSeconds: Math.max(0, raw.elapsedSeconds),
     coins: clamp(raw.coins, 0, limits.maxCoins),
+    blueprints: count(raw.blueprints, limits.maxBlueprints),
+    lastEraRuns: isLastEra(raw, content) ? count(raw.lastEraRuns) : 0,
     stats: {
       coinsEarnedThisRun: clamp(raw.stats.coinsEarnedThisRun, 0, limits.maxCoins),
       totalTaps: count(raw.stats.totalTaps),
@@ -225,10 +231,10 @@ function normalize(raw: GameState, content: Content): GameState {
     state = rebaseGameTime(state, limits.maxElapsedSeconds);
   }
 
-  const fresh = createInitialState(state.rngState, content);
+  const fresh = freshLines(state.eraIndex, content);
   const lines: Record<LineId, LineState> = {};
   for (const def of era.lines) {
-    const saved = state.lines[def.id] ?? fresh.lines[def.id] ?? lockedLine();
+    const saved = state.lines[def.id] ?? fresh[def.id]!;
     const line: LineState = {
       ...saved,
       level: count(saved.level, limits.maxLineLevel),

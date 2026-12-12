@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { tick } from "./production";
-import { PRESTIGE_RULES, SAVE_VERSION, createInitialState, currentEra, findLineDef, rebaseGameTime, shiftGameTime } from "./state";
+import { PRESTIGE_RULES, SAVE_VERSION, byPrestigeRules, createInitialState, currentEra, eraRun, findLineDef, freshLines, nextRun, rebaseGameTime, startEra } from "./state";
+import { deepFreeze } from "./testing";
 
 vi.mock("../content", () => import("../content/fixture"));
 
 /** Dotted paths of a state, descending into objects until a path classified in PRESTIGE_RULES. */
 function statePaths(value: unknown, prefix = ""): string[] {
   if (prefix !== "" && prefix in PRESTIGE_RULES) return [prefix];
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return [prefix];
+  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).length === 0) return [prefix];
   return Object.entries(value).flatMap(([k, v]) => statePaths(v, prefix === "" ? k : `${prefix}.${k}`));
 }
 
@@ -16,11 +17,13 @@ describe("game state", () => {
   it("starts a new game: 0 coins, Bicycle level 1 manual and idle, Scooter and Motorbike locked", () => {
     const s = createInitialState(42);
     expect(s.saveVersion).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(3);
+    expect(SAVE_VERSION).toBe(4);
     expect(s.rngState).toBe(42);
     expect(s.coins).toBe(0);
     expect(s.elapsedSeconds).toBe(0);
     expect(s.eraIndex).toBe(0);
+    expect(s.blueprints).toBe(0);
+    expect(s.lastEraRuns).toBe(0);
     expect(s.shopOwned).toEqual([]);
     expect(s.recentTapTimes).toEqual([]);
     expect(s.stats).toEqual({ coinsEarnedThisRun: 0, totalTaps: 0 });
@@ -73,13 +76,13 @@ describe("game state", () => {
 
   it("a new unclassified field fails the prestige classification check", () => {
     const s = createInitialState(1);
-    const extended = { ...s, energy: 5, deposit: { ...s.deposit, shields: 2 } };
-    expect(statePaths(extended).filter((p) => !(p in PRESTIGE_RULES)).sort()).toEqual(["deposit.shields", "energy"]);
+    const extended = { ...s, energy: 5, purchases: {}, raidLog: [], deposit: { ...s.deposit, shields: 2 } };
+    expect(statePaths(extended).filter((p) => !(p in PRESTIGE_RULES)).sort()).toEqual(["deposit.shields", "energy", "purchases", "raidLog"]);
   });
 
-  it("shiftGameTime moves exactly the game-time stamps (elapsedSeconds, recentTapTimes)", () => {
+  it("rebaseGameTime moves exactly the game-time stamps (elapsedSeconds, recentTapTimes)", () => {
     // The list of game-time stamp fields. A milestone adding one (energy, boosts, raid timers) adds it here
-    // and to mapGameTime (used by shiftGameTime and rebaseGameTime).
+    // and to rebaseGameTime.
     const GAME_TIME_STAMPS = ["elapsedSeconds", "recentTapTimes"];
     const base = createInitialState(1);
     const s = {
@@ -90,12 +93,64 @@ describe("game state", () => {
       deposit: { amount: 3, filledSeconds: 30, capLevel: 1 },
       wallClock: { lastSeenMs: 5000, firstSeenMs: 1000 },
     };
-    const shifted = shiftGameTime(s, -40);
+    const shifted = rebaseGameTime(s, 60);
     expect(shifted.elapsedSeconds).toBe(60);
     expect(shifted.recentTapTimes).toEqual([59.5, 60]);
     const changed = (Object.keys(s) as (keyof typeof s)[]).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(shifted[k]));
     expect(changed.sort()).toEqual(GAME_TIME_STAMPS);
     expect(s.elapsedSeconds).toBe(100);
+  });
+
+  it("startEra keeps and resets every field as PRESTIGE_RULES says (M4a AC 2)", () => {
+    /** The state with every leaf changed to something that is neither its start value nor a value startEra sets. */
+    const changed = (value: unknown): unknown => {
+      if (typeof value === "number") return value + 17;
+      if (typeof value === "boolean") return !value;
+      if (value === null) return 17;
+      if (Array.isArray(value)) return [17];
+      return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, changed(v)]));
+    };
+    const at = (value: unknown, path: string) => path.split(".").reduce((v, key) => (v as Record<string, unknown>)[key], value);
+    const start = createInitialState(1);
+    const before = changed(start) as typeof start;
+    const next = { eraIndex: 1, lastEraRuns: 3, blueprints: 8, coins: 55 };
+    const after = startEra(deepFreeze(before), next);
+    for (const [path, rule] of Object.entries(PRESTIGE_RULES)) {
+      if (path in next) continue;
+      expect(at(before, path), path).not.toEqual(at(start, path));
+      const expected = path === "lines" ? freshLines(1) : rule === "kept" ? at(before, path) : at(start, path);
+      expect(at(after, path), path).toEqual(expected);
+    }
+    expect(after).toMatchObject(next);
+    expect(Object.keys(after.lines)).toEqual(["cart", "van"]);
+    expect(after.lines.cart!.level).toBe(1);
+    expect(after.lines.van!.level).toBe(0);
+    expect(Object.keys(after).sort()).toEqual(Object.keys(start).sort());
+  });
+
+  it("startEra refuses a state with a field nobody classified", () => {
+    const extended = { ...createInitialState(1) };
+    const rule = PRESTIGE_RULES.coins!;
+    delete PRESTIGE_RULES.coins;
+    try {
+      expect(() => startEra(extended, { eraIndex: 1, lastEraRuns: 0, blueprints: 5, coins: 0 })).toThrow(/coins/);
+    } finally {
+      PRESTIGE_RULES.coins = rule;
+    }
+  });
+
+  it("an era change refuses an unclassified field that starts empty, instead of wiping it", () => {
+    const s = createInitialState(1);
+    expect(() => byPrestigeRules("", { ...s, purchases: { noAds: true } }, { ...s, purchases: {} })).toThrow(/purchases/);
+    expect(() => byPrestigeRules("", { ...s, raidLog: [1] }, { ...s, raidLog: [] })).toThrow(/raidLog/);
+    expect(() => byPrestigeRules("", { ...s, raidLog: [1] }, { ...s, raidLog: [0] })).toThrow(/raidLog/);
+  });
+
+  it("nextRun goes through the eras once, then repeats the last one", () => {
+    let run = { eraIndex: 0, lastEraRuns: 0 };
+    const seen = [run];
+    for (let i = 0; i < 4; i++) seen.push((run = nextRun(run)));
+    expect(seen.map((r) => [r.eraIndex, r.lastEraRuns, eraRun(r)])).toEqual([[0, 0, 1], [1, 0, 1], [2, 0, 1], [2, 1, 2], [2, 2, 3]]);
   });
 
   it("rebaseGameTime sets game time exactly and keeps each stamp's distance to it", () => {

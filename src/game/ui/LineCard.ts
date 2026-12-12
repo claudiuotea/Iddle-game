@@ -5,20 +5,22 @@
 import * as Phaser from "phaser";
 import type { LineView } from "../../core/view";
 import { formatMoney, formatRate, formatTime } from "../format";
+import { levelGainText } from "../screenTexts";
 import { Button } from "./Button";
+import { drawVehicle, linePaint } from "./lineArt";
 import {
   COLOR,
   CSS,
   DEPTH,
   FAST_MODE_SECONDS,
   FONT,
-  LINE_ART,
-  LINE_ART_DEFAULT,
   MEANING,
   T,
   addText,
   drawCoin,
   drawPadlock,
+  fitWidth,
+  getLook,
   getRenderScale,
   lighten,
   styleText,
@@ -34,9 +36,12 @@ const BAR = { x: 12, y: 148, w: 664, h: 28 };
 const TAP_AREA_H = BAR.y + BAR.h + 4;
 const MILESTONE_BAR = { x: 244, y: 120, w: 432, h: 16 };
 const TAP_HINT_IDLE_MS = 3000;
-const FAST_POP_MS = 500;
+/** Fast mode: one pop for the number of repairs that take about this long. */
+const FAST_POP_SECONDS = 0.5;
 const MAX_POPS = 6;
 const LOCKED_LATER_ALPHA = 0.6;
+/** Where leaving cards go: the van's loading height. */
+const CARD_LEAVE_Y = 1000;
 
 export interface LineCardCallbacks {
   onTapVehicle(lineId: string, x: number, y: number): void;
@@ -56,20 +61,14 @@ export interface CardContext {
   coins: number;
 }
 
-/** Fits a text into a width by scaling it down. */
-function fitWidth(t: Phaser.GameObjects.Text, maxWidth: number): void {
-  t.setScale(1);
-  if (t.width > maxWidth) t.setScale(maxWidth / t.width);
-}
-
 export class LineCard {
   readonly root: Phaser.GameObjects.Container;
+  private readonly restY: number;
   private readonly body: Phaser.GameObjects.Container;
   private readonly bg: Phaser.GameObjects.Graphics;
   private readonly stage: Phaser.GameObjects.Graphics;
   private readonly vehicle: Phaser.GameObjects.Container;
   private readonly vehicleGfx: Phaser.GameObjects.Graphics;
-  private readonly initial: Phaser.GameObjects.Text;
   private readonly mechanic: Phaser.GameObjects.Container;
   private readonly lockIcon: Phaser.GameObjects.Graphics;
   private readonly lockQuestion: Phaser.GameObjects.Text;
@@ -87,6 +86,7 @@ export class LineCard {
   private readonly levelBtn: Button;
   private readonly levelTitle: Phaser.GameObjects.Text;
   private readonly levelSub: Phaser.GameObjects.Text;
+  private readonly levelBonus: Phaser.GameObjects.Text;
   private readonly levelPrice: Phaser.GameObjects.Text;
   private readonly levelCoin: Phaser.GameObjects.Graphics;
   private readonly mechBtn: Button;
@@ -107,9 +107,9 @@ export class LineCard {
   private barFlashMs = 0;
   private stripeOffset = 0;
   private fastPopAmount = 0;
-  private fastPopMs = 0;
+  private fastPopCount = 0;
   private livePops = 0;
-  private prev = { canBuyLevel: false, canHire: false, canUnlock: false };
+  private prev = { levelBonus: false, canBuyLevel: false, canHire: false, canUnlock: false };
   private lastMechPulse = 0;
   private lastUnlockPulse = 0;
 
@@ -121,6 +121,7 @@ export class LineCard {
     private readonly fx: Phaser.GameObjects.Container,
     cb: LineCardCallbacks,
   ) {
+    this.restY = y + CARD_H / 2;
     this.root = scene.add.container(x + CARD_W / 2, y + CARD_H / 2).setDepth(DEPTH.cards);
     this.body = scene.add.container(-CARD_W / 2, -CARD_H / 2);
     this.root.add(this.body);
@@ -130,7 +131,6 @@ export class LineCard {
     this.vehicle = scene.add.container(STAGE.x + STAGE.w / 2 - 8, STAGE.y + STAGE.h / 2 + 4);
     this.vehicleGfx = scene.add.graphics();
     this.vehicle.add(this.vehicleGfx);
-    this.initial = addText(scene, STAGE.x + 12, STAGE.y + 8, "", FONT.small, CSS.white, true);
     this.lockIcon = scene.add.graphics();
     this.lockQuestion = addText(scene, STAGE.x + STAGE.w / 2, STAGE.y + STAGE.h / 2, "?", FONT.hero, CSS.white, true).setOrigin(0.5);
 
@@ -169,9 +169,10 @@ export class LineCard {
     this.levelBtn = new Button(scene, 12, 184, 424, 80, { repeat: true, onPress: (r) => cb.onLevelUp(lineId, r) });
     this.levelTitle = addText(scene, 16, 6, "Level up", FONT.button, CSS.white, true);
     this.levelSub = addText(scene, 16, 44, "", FONT.small, CSS.white, true);
+    this.levelBonus = addText(scene, 0, 42, "", FONT.small, CSS.coin, true);
     this.levelPrice = addText(scene, 408, 40, "", FONT.button, CSS.white, true).setOrigin(1, 0.5);
     this.levelCoin = scene.add.graphics();
-    this.levelBtn.face.add([this.levelTitle, this.levelSub, this.levelCoin, this.levelPrice]);
+    this.levelBtn.face.add([this.levelTitle, this.levelSub, this.levelBonus, this.levelCoin, this.levelPrice]);
 
     // Mechanic slot (x 452–676).
     this.mechBtn = new Button(scene, 452, 184, 224, 80, { onPress: () => cb.onMechanic(lineId) });
@@ -203,7 +204,6 @@ export class LineCard {
       this.bg,
       this.stage,
       this.vehicle,
-      this.initial,
       this.lockIcon,
       this.lockQuestion,
       this.mechanic,
@@ -313,22 +313,11 @@ export class LineCard {
     const showHint = view.status === "manual" && (ctx.hintAlways || this.idleMs >= TAP_HINT_IDLE_MS);
     this.tapHint.setVisible(showHint);
     if (showHint) this.tapHint.y = STAGE.y + 22 + Math.sin(timeMs / 180) * 5;
-
-    // Fast mode: one combined pop every 0.5 s.
-    if (fast) {
-      this.fastPopMs += dtMs;
-      if (this.fastPopMs >= FAST_POP_MS && this.fastPopAmount > 0) {
-        this.spawnPop(`+${formatMoney(this.fastPopAmount, "down", true)}`);
-        this.fastPopAmount = 0;
-        this.fastPopMs = 0;
-      }
-    }
   }
 
   private drawStatic(view: LineView): void {
     const locked = view.status === "locked";
     const lockedLater = locked && !view.isNextUnlock;
-    const art = LINE_ART[view.id] ?? LINE_ART_DEFAULT;
 
     this.bg.clear();
     this.bg.fillStyle(COLOR.shadow, 0.35);
@@ -339,18 +328,18 @@ export class LineCard {
     this.bg.strokeRoundedRect(0, 0, CARD_W, CARD_H, 20);
 
     this.stage.clear();
-    this.stage.fillStyle(locked ? COLOR.outline : art, locked ? 0.7 : 1);
+    this.stage.fillStyle(locked ? COLOR.outline : getLook().box, locked ? 0.7 : 1);
     this.stage.fillRoundedRect(STAGE.x, STAGE.y, STAGE.w, STAGE.h, 16);
     if (!locked) {
       // Work-bay floor.
-      this.stage.fillStyle(lighten(art, 0.35), 1);
+      this.stage.fillStyle(getLook().floor, 1);
       this.stage.fillRoundedRect(STAGE.x, STAGE.y + STAGE.h - 30, STAGE.w, 30, { tl: 0, tr: 0, bl: 16, br: 16 });
     }
     this.stage.lineStyle(4, COLOR.outline, 1);
     this.stage.strokeRoundedRect(STAGE.x, STAGE.y, STAGE.w, STAGE.h, 16);
 
-    this.drawVehicle(view.id, locked ? COLOR.outline : art, locked);
-    this.initial.setText(locked ? "" : view.name.charAt(0));
+    this.vehicleGfx.clear();
+    drawVehicle(this.vehicleGfx, view.id, locked);
 
     this.lockIcon.clear();
     drawPadlock(this.lockIcon, STAGE.x + STAGE.w / 2, STAGE.y + STAGE.h / 2, 56);
@@ -358,64 +347,19 @@ export class LineCard {
     // Locked, later: only the card body and the art are faded; the name and the
     // "Unlock <previous> first" text stay at full opacity in text.dark so they stay readable.
     const faded = lockedLater ? LOCKED_LATER_ALPHA : 1;
-    for (const part of [this.bg, this.stage, this.vehicle, this.initial, this.lockQuestion]) part.setAlpha(faded);
+    for (const part of [this.bg, this.stage, this.vehicle, this.lockQuestion]) part.setAlpha(faded);
     this.statsText.setColor(lockedLater ? CSS.textDark : CSS.textMuted);
-  }
-
-  private drawVehicle(id: string, color: number, silhouette: boolean): void {
-    const g = this.vehicleGfx;
-    g.clear();
-    const dark = silhouette ? 0x120c14 : COLOR.outline;
-    const body = silhouette ? 0x120c14 : color === LINE_ART_DEFAULT ? color : Phaser.Display.Color.IntegerToColor(color).darken(25).color;
-    if (id === "bicycle") {
-      g.lineStyle(7, dark, 1);
-      g.strokeCircle(-40, 20, 24);
-      g.strokeCircle(40, 20, 24);
-      g.lineStyle(7, body, 1);
-      g.lineBetween(-40, 20, -6, -12);
-      g.lineBetween(-6, -12, 30, -12);
-      g.lineBetween(30, -12, 40, 20);
-      g.lineBetween(-6, -12, 2, 20);
-      g.lineBetween(2, 20, -40, 20);
-      g.lineStyle(6, dark, 1);
-      g.lineBetween(30, -12, 26, -30);
-      g.lineBetween(18, -30, 36, -30);
-      g.lineBetween(-14, -20, 2, -20);
-    } else if (id === "scooter") {
-      g.fillStyle(dark, 1);
-      g.fillCircle(-44, 30, 15);
-      g.fillCircle(44, 30, 15);
-      g.fillStyle(body, 1);
-      g.fillRoundedRect(-56, 8, 96, 16, 8);
-      g.fillRoundedRect(-60, -6, 44, 20, 8);
-      g.lineStyle(8, body, 1);
-      g.lineBetween(40, 16, 32, -36);
-      g.lineStyle(6, dark, 1);
-      g.lineBetween(20, -36, 44, -36);
-    } else {
-      g.fillStyle(dark, 1);
-      g.fillCircle(-46, 24, 22);
-      g.fillCircle(46, 24, 22);
-      g.fillStyle(silhouette ? dark : 0x8c877d, 1);
-      g.fillCircle(-46, 24, 9);
-      g.fillCircle(46, 24, 9);
-      g.fillStyle(body, 1);
-      g.fillRoundedRect(-44, -16, 84, 32, 14);
-      g.fillStyle(dark, 1);
-      g.fillRoundedRect(-36, -26, 40, 14, 7);
-      g.lineStyle(6, dark, 1);
-      g.lineBetween(36, -12, 44, -32);
-    }
   }
 
   private updateMilestone(view: LineView): void {
     if (view.nextMilestone === null) {
-      this.milestoneLabel.setText("All speed bonuses reached");
+      this.milestoneLabel.setText("All bonuses reached");
       return;
     }
-    this.milestoneLabel.setText(`Speed ×2 at Lv ${view.nextMilestone}`);
-    this.milestoneCount.setText(`${view.level}/${view.nextMilestone}`);
-    const span = view.nextMilestone - view.previousMilestone;
+    const { level, stat, multiplier } = view.nextMilestone;
+    this.milestoneLabel.setText(`${stat === "speed" ? "Speed" : "Pay"} ×${multiplier} at Lv ${level}`);
+    this.milestoneCount.setText(`${view.level}/${level}`);
+    const span = level - view.previousMilestone;
     const frac = (view.level - view.previousMilestone) / span;
     const g = this.milestoneBar;
     const b = MILESTONE_BAR;
@@ -498,8 +442,17 @@ export class LineCard {
     const stroke = affordable ? FONT.button.stroke : 0;
     this.levelTitle.setText(view.levelCount > 1 ? `Level up ×${view.levelCount}` : "Level up");
     styleText(this.levelTitle, color, stroke);
-    this.levelSub.setText(`+${formatMoney(view.payGain, "down", true)} / repair`);
-    styleText(this.levelSub, color, affordable ? FONT.small.stroke : 0);
+    const gain = levelGainText(view);
+    this.levelSub.setText(gain.text);
+    // Gold while the purchase reaches a bonus level, with the bonus beside it.
+    if (gain.bonus === null) styleText(this.levelSub, color, affordable ? FONT.small.stroke : 0);
+    else styleText(this.levelSub, CSS.coin, FONT.small.stroke + 1);
+    this.levelBonus.setVisible(gain.bonus !== null);
+    if (gain.bonus !== null) {
+      this.levelBonus.setText(`×${gain.bonus}`).setX(16 + this.levelSub.width + 10);
+      if (!this.prev.levelBonus) this.levelBtn.pulse();
+    }
+    this.prev.levelBonus = gain.bonus !== null;
     this.levelPrice.setText(formatMoney(view.levelCost, "up"));
     styleText(this.levelPrice, color, stroke);
     fitWidth(this.levelTitle, 400 - this.levelPrice.width - 48);
@@ -632,13 +585,26 @@ export class LineCard {
     }
   }
 
-  /** A repair finished: coin pop (combined in fast mode). */
-  repairDone(amount: number, fast: boolean): void {
-    if (fast) {
-      this.fastPopAmount += amount;
+  /**
+   * `count` repairs finished and paid `amount` together: coin pop. Fast mode combines a fixed number of repairs
+   * (not a fixed time, which caught 2 repairs in one pop and 3 in the next: the same bike seemed to pay
+   * different amounts).
+   */
+  repairDone(amount: number, count: number, fast: boolean): void {
+    if (!fast || !this.view) {
+      this.spawnPop(`+${formatMoney(amount, "down", true)}`);
       return;
     }
-    this.spawnPop(`+${formatMoney(amount, "down", true)}`);
+    this.fastPopAmount += amount;
+    this.fastPopCount += count;
+    const perPop = Math.ceil(FAST_POP_SECONDS / this.view.repairSeconds);
+    if (this.fastPopCount < perPop) return;
+    const rest = this.fastPopCount % perPop;
+    // Rounded to cents, so a division can't turn $468 into $467.
+    const restAmount = Math.round((this.fastPopAmount * rest * 100) / this.fastPopCount) / 100;
+    this.spawnPop(`+${formatMoney(this.fastPopAmount - restAmount, "down", true)}`);
+    this.fastPopAmount = restAmount;
+    this.fastPopCount = rest;
   }
 
   private spawnPop(label: string): void {
@@ -693,9 +659,9 @@ export class LineCard {
   }
 
   /** Speed milestone reached: "SPEED ×2!" banner (×4, ×8 when one purchase passes several) stamps over the card, star burst, bar flash. */
-  milestoneFeedback(speedUp: number): void {
+  milestoneFeedback(bonus: string): void {
     const c = this.toWorld(CARD_W / 2, CARD_H / 2 - 20);
-    const banner = addText(this.scene, c.x, c.y, `SPEED ×${speedUp}!`, FONT.hero, CSS.coin, true).setOrigin(0.5).setAngle(-4);
+    const banner = addText(this.scene, c.x, c.y, `${bonus}!`, FONT.hero, CSS.coin, true).setOrigin(0.5).setAngle(-4);
     this.fx.add(banner);
     this.scene.tweens.add({ targets: banner, scale: { from: 1.4, to: 1 }, duration: 300, ease: "Back.out" });
     this.scene.tweens.add({ targets: banner, alpha: 0, delay: T.celebrate - 250, duration: 250, onComplete: () => banner.destroy() });
@@ -719,7 +685,7 @@ export class LineCard {
     this.body.add(flash);
     this.scene.tweens.add({ targets: flash, alpha: 0, duration: 400, onComplete: () => flash.destroy() });
     this.scene.tweens.add({ targets: this.root, scale: { from: 1.04, to: 1 }, duration: 400, ease: "Back.out" });
-    const color = LINE_ART[this.lineId] ?? LINE_ART_DEFAULT;
+    const color = linePaint(this.lineId);
     const top = this.toWorld(0, 0);
     for (let i = 0; i < 18; i++) {
       const piece = this.scene.add.rectangle(top.x + 40 + Math.random() * (CARD_W - 80), top.y + 20, 10, 16, i % 3 === 0 ? MEANING.coin.fill : color);
@@ -740,6 +706,41 @@ export class LineCard {
   /** Card reveal after the previous line was unlocked (locked-later becomes locked-next). */
   revealFeedback(): void {
     this.scene.tweens.add({ targets: this.vehicle, x: { from: this.vehicle.x - 60, to: this.vehicle.x }, alpha: { from: 0, to: 1 }, duration: 400, ease: "Cubic.out" });
+  }
+
+  /** Old era: the card hops and drops out of the screen, into the van. */
+  leave(delayMs: number): void {
+    this.scene.tweens.killTweensOf(this.root);
+    const y = this.root.y;
+    this.scene.tweens.add({ targets: this.root, y: y - 36, delay: delayMs, duration: 140, ease: "Quad.out" });
+    this.scene.tweens.add({ targets: this.root, y: CARD_LEAVE_Y, scale: 0.15, angle: 12, delay: delayMs + 140, duration: 320, ease: "Quad.in" });
+  }
+
+  /** New era: hidden until arrive() or show(). */
+  hide(): void {
+    this.root.setAlpha(0);
+  }
+
+  /** New era: the card drops into its place. */
+  arrive(delayMs: number): void {
+    const y = this.restY;
+    this.scene.tweens.add({ targets: this.root, y: { from: y - 70, to: y }, alpha: { from: 0, to: 1 }, delay: delayMs, duration: 320, ease: "Back.out" });
+  }
+
+  /** New era, skipped animation: in place at once. */
+  show(): void {
+    this.scene.tweens.killTweensOf(this.root);
+    this.root.setAlpha(1).setY(this.restY);
+  }
+
+  /** Where the pay is written, and a flash of it: Blueprints raised it. */
+  payAnchor(): { x: number; y: number } {
+    return this.toWorld(TEXT_X + 60, 72);
+  }
+
+  flashPay(): void {
+    this.statsText.setColor(CSS.eraDark);
+    this.scene.time.delayedCall(600, () => this.statsText.setColor(CSS.textMuted));
   }
 
   /** Flash the card outline in the goal color (goal strip tap, Shop item effect). */

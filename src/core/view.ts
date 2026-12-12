@@ -2,9 +2,10 @@
  * Selectors for the screen: everything the Garage screen shows, computed from the state,
  * so the UI never re-implements a rule.
  */
-import { CONTENT, type Content, type LineId, type ModifierStat, type ShopItemDef, type ShopItemId } from "../content";
+import { CONTENT, type Content, type EraDef, type LineId, type Milestone, type ModifierStat, type ShopItemDef, type ShopItemId } from "../content";
 import {
   cannotPay,
+  eraGoalCost,
   levelCost,
   maxAffordableLevels,
   mechanicCost,
@@ -14,10 +15,10 @@ import {
   shopItemLineLocked,
   unlockCost,
 } from "./actions";
-import { depositCapCost, depositCapSeconds, nextDepositCapLevel } from "./deposit";
-import { payMultiplier } from "./modifiers";
-import { incomePerSecond, lineStats } from "./production";
-import { currentEra, type GameState } from "./state";
+import { depositCapCost, depositCapOpen, depositCapSeconds, nextDepositCapLevel } from "./deposit";
+import { nextMilestone, payMultiplier } from "./modifiers";
+import { handIncomePerSecond, incomePerSecond, lineStats, playIncomePerSecond } from "./production";
+import { currentEra, eraRun, isLastEra, nextRun, type GameState } from "./state";
 
 /** How many levels the level-up button buys: 1, 10, or as many as affordable ("max", at least 1). */
 export type BuyAmount = 1 | 10 | "max";
@@ -35,7 +36,7 @@ export interface LineView {
   repairsCompleted: number;
   repairSeconds: number;
   payPerRepair: number;
-  /** Pay per repair at level 1 with current multipliers = what every level adds (the teaser for locked lines). */
+  /** Pay per repair at level 1 with the current multipliers, reached pay milestones included (the teaser for locked lines). */
   basePayPerRepair: number;
   incomePerSecond: number;
   /** Levels the level-up button buys with the chosen BuyAmount (>= 1). */
@@ -43,11 +44,13 @@ export interface LineView {
   /** Price of those levels. */
   levelCost: number;
   canBuyLevel: boolean;
-  /** Extra pay per repair after buying those levels. */
+  /** Extra pay per repair after buying those levels, milestones they reach included. */
   payGain: number;
-  /** Next of the speed milestones, null after the last one. */
-  nextMilestone: number | null;
-  /** The milestone before nextMilestone (0 before the first). */
+  /** Extra income per second after buying those levels, milestones included; 0 without a mechanic. */
+  incomeGain: number;
+  /** The next level with a bonus, null after the last one. */
+  nextMilestone: Milestone | null;
+  /** Level of the milestone before nextMilestone (0 before the first). */
   previousMilestone: number;
   mechanicLevel: number;
   mechanicAvailable: boolean;
@@ -75,7 +78,8 @@ export interface ShopItemView {
 export type GoalView =
   | { kind: "unlockLine"; id: LineId; name: string; cost: number; canBuy: boolean; etaSeconds: number | null }
   | { kind: "shopItem"; id: ShopItemId; name: string; cost: number; canBuy: boolean; etaSeconds: number | null }
-  | { kind: "none" };
+  /** The era change. `id` names the run it starts, e.g. "workshop:1". Previewed and done by eraChange.ts. */
+  | { kind: "eraGoal"; id: string; name: string; cost: number; canBuy: boolean; etaSeconds: number | null };
 
 export interface DepositView {
   amount: number;
@@ -95,14 +99,31 @@ export interface DepositView {
   nextCapAmount: number | null;
   /** Next cap level's hours and price; null at the top level. */
   nextCapHours: number | null;
+  /** Null also while the level belongs to a later era (nextCapOpensIn). */
   nextCapCost: number | null;
+  /** The era from which the next level can be bought, as a phrase ("in the Workshop"); null when it is open, and at the top. */
+  nextCapOpensIn: string | null;
   canUpgrade: boolean;
 }
 
 export interface GarageView {
-  eraName: string;
+  era: {
+    index: number;
+    /** Number of eras in the game. */
+    count: number;
+    name: string;
+    phrase: EraDef["phrase"];
+    /** 1, or which run of the last era this is. */
+    run: number;
+  };
+  blueprints: number;
+  /** Extra income from Blueprints: 0.3 = +30%. */
+  incomeBonus: number;
   coins: number;
+  /** Automated lines: also what fills the deposit. */
   incomePerSecond: number;
+  /** Lines without a mechanic, while the player keeps them running. */
+  handIncomePerSecond: number;
   lines: LineView[];
   /** Sorted by cost. */
   shop: ShopItemView[];
@@ -118,12 +139,14 @@ const canPay = (state: GameState, cost: number): boolean => cannotPay(state, cos
 
 export function getGarageView(state: GameState, buyAmount: BuyAmount = 1, content: Content = CONTENT): GarageView {
   const era = currentEra(state, content);
-  const income = incomePerSecond(state, content);
   const shop = [...era.shop].sort((a, b) => a.cost - b.cost).map((item) => shopItemView(state, item, content));
   return {
-    eraName: era.name,
+    era: { index: state.eraIndex, count: content.eras.length, name: era.name, phrase: era.phrase, run: eraRun(state, content) },
+    blueprints: state.blueprints,
+    incomeBonus: state.blueprints * content.prestige.incomePerBlueprint,
     coins: state.coins,
-    incomePerSecond: income,
+    incomePerSecond: incomePerSecond(state, content),
+    handIncomePerSecond: handIncomePerSecond(state, content),
     lines: era.lines.map((def) => lineView(state, def.id, buyAmount, content)),
     shop,
     shopOwnedCount: shop.filter((i) => i.owned).length,
@@ -139,7 +162,8 @@ export function getDepositView(state: GameState, content: Content = CONTENT): De
   const income = incomePerSecond(state, content);
   const nextLevel = nextDepositCapLevel(state, content);
   const next = nextLevel === null ? null : levels[nextLevel]!;
-  const nextCapCost = nextLevel === null ? null : depositCapCost(state, nextLevel, content);
+  const open = nextLevel !== null && depositCapOpen(state, nextLevel, content);
+  const nextCapCost = open ? depositCapCost(state, nextLevel, content) : null;
   const nextCapSeconds = next ? next.hours * 3600 : null;
   return {
     amount: state.deposit.amount,
@@ -154,6 +178,7 @@ export function getDepositView(state: GameState, content: Content = CONTENT): De
     nextCapAmount: nextCapSeconds === null ? null : nextCapSeconds * income,
     nextCapHours: next ? next.hours : null,
     nextCapCost,
+    nextCapOpensIn: next && !open ? content.eras.find((e) => e.id === next.era)!.phrase.in : null,
     canUpgrade: nextCapCost !== null && canPay(state, nextCapCost),
   };
 }
@@ -166,10 +191,9 @@ function lineView(state: GameState, lineId: LineId, buyAmount: BuyAmount, conten
   const isNextUnlock = nextLockedLineId(state, content) === lineId;
   const levelCount = !unlocked ? 1 : buyAmount === "max" ? Math.max(1, maxAffordableLevels(state, lineId, content)) : buyAmount;
   const cost = unlocked ? levelCost(state, lineId, levelCount, content) : 0;
-  const milestones = content.lines.speedMilestones;
-  const nextMilestone = milestones.find((m) => m > line.level) ?? null;
-  const previousMilestone = [...milestones].reverse().find((m) => m <= line.level) ?? 0;
-  const payMult = payMultiplier(state, lineId, content);
+  const upgraded: GameState = { ...state, lines: { ...state.lines, [lineId]: { ...line, level: line.level + levelCount } } };
+  const after = lineStats(upgraded, lineId, content);
+  const previousMilestone = content.lines.milestones.filter((m) => m.level <= line.level).at(-1)?.level ?? 0;
   const mechanicAvailable = mechanicLevelReached(state, lineId, content);
   const unlockPrice = unlockCost(state, lineId, content);
   const mechanicPrice = mechanicCost(state, lineId, content);
@@ -186,13 +210,14 @@ function lineView(state: GameState, lineId: LineId, buyAmount: BuyAmount, conten
     repairsCompleted: line.repairsCompleted,
     repairSeconds: stats.repairSeconds,
     payPerRepair: stats.payPerRepair,
-    basePayPerRepair: def.basePay * payMult,
+    basePayPerRepair: def.basePay * payMultiplier(state, lineId, content),
     incomePerSecond: stats.incomePerSecond,
     levelCount,
     levelCost: cost,
     canBuyLevel: unlocked && canPay(state, cost),
-    payGain: def.basePay * levelCount * payMult,
-    nextMilestone,
+    payGain: after.payPerRepair - stats.payPerRepair,
+    incomeGain: after.incomePerSecond - stats.incomePerSecond,
+    nextMilestone: nextMilestone(line.level, content),
     previousMilestone,
     mechanicLevel: content.lines.mechanicLevel,
     mechanicAvailable,
@@ -222,28 +247,39 @@ function shopItemView(state: GameState, item: ShopItemDef, content: Content): Sh
   };
 }
 
+/** The name of the era goal. In the last era it says which run comes next: "Jump to Galaxy 2". */
+export function eraGoalName(state: GameState, content: Content = CONTENT): string {
+  const { name } = currentEra(state, content).goal;
+  return isLastEra(state, content) ? `${name} ${eraRun(nextRun(state, content), content)}` : name;
+}
+
 /**
- * The goal strip: the next locked line; otherwise the cheapest Shop item not owned and available;
- * otherwise nothing. (From M4 the era goal joins this list.)
+ * The goal strip, first match: the next locked line; the era goal if it can be paid; the cheapest Shop item that is
+ * available and costs less than the era goal; the era goal to save for.
  */
 export function getGoal(state: GameState, content: Content = CONTENT): GoalView {
   const era = currentEra(state, content);
-  const income = incomePerSecond(state, content);
-  const eta = (cost: number): number | null =>
-    canPay(state, cost) ? 0 : income > 0 ? (cost - state.coins) / income : null;
+  const income = playIncomePerSecond(state, content);
+  const price = (cost: number) => {
+    const canBuy = canPay(state, cost);
+    return { cost, canBuy, etaSeconds: canBuy ? 0 : income > 0 ? (cost - state.coins) / income : null };
+  };
 
   const lineId = nextLockedLineId(state, content);
   if (lineId !== null) {
-    const def = era.lines.find((l) => l.id === lineId)!;
-    const cost = unlockCost(state, lineId, content);
-    return { kind: "unlockLine", id: lineId, name: def.name, cost, canBuy: canPay(state, cost), etaSeconds: eta(cost) };
+    const { name } = era.lines.find((l) => l.id === lineId)!;
+    return { kind: "unlockLine", id: lineId, name, ...price(unlockCost(state, lineId, content)) };
   }
+
+  const next = nextRun(state, content);
+  const id = `${currentEra(next, content).id}:${eraRun(next, content)}`;
+  const eraGoal: GoalView = { kind: "eraGoal", id, name: eraGoalName(state, content), ...price(eraGoalCost(state, content)) };
+  if (eraGoal.canBuy) return eraGoal;
+
   const item = [...era.shop]
     .sort((a, b) => a.cost - b.cost)
     .find((i) => !state.shopOwned.includes(i.id) && !shopItemLineLocked(state, i));
-  if (item) {
-    const cost = shopItemCost(state, item.id, content);
-    return { kind: "shopItem", id: item.id, name: item.name, cost, canBuy: canPay(state, cost), etaSeconds: eta(cost) };
-  }
-  return { kind: "none" };
+  const itemCost = item ? shopItemCost(state, item.id, content) : Number.POSITIVE_INFINITY;
+  if (item && itemCost < eraGoal.cost) return { kind: "shopItem", id: item.id, name: item.name, ...price(itemCost) };
+  return eraGoal;
 }

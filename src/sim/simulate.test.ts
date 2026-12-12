@@ -6,9 +6,9 @@ import { applyPurchase } from "../core/purchases";
 import { createInitialState } from "../core/state";
 import { ok } from "../core/testing";
 import { patchContent } from "./patch";
-import { PRESETS, findPreset, playerSeed, type PlayerTraits } from "./players";
+import { EXTRA_PRESETS, PRESETS, findPreset, playerSeed, type PlayerTraits } from "./players";
 import { simulatePlayer, type RecordedAction, type SimOptions } from "./simulate";
-import { slowed } from "./testing";
+import { slowed, slowedEras, withFirstEra } from "./testing";
 
 /** The live content must never be used by the simulator: any access throws (M3 AC 11). */
 vi.mock("../content", () => ({
@@ -25,7 +25,7 @@ const MODES = ["fast", "exact"] as const;
 function play(preset: string | PlayerTraits, player: number, changes: Partial<SimOptions> = {}, record?: RecordedAction[]) {
   const traits = typeof preset === "string" ? findPreset(preset) : preset;
   const seed = playerSeed(1, traits.id, player);
-  return simulatePlayer(traits, { content: SLOW, seed, mode: "fast", until: { kind: "goal" }, ...changes }, record);
+  return withFirstEra(simulatePlayer(traits, { content: SLOW, seed, mode: "fast", until: { kind: "era", era: "garage" }, ...changes }, record));
 }
 
 describe("simulatePlayer", () => {
@@ -53,10 +53,12 @@ describe("simulatePlayer", () => {
   it("money adds up: final coins + spent = earned, at the goal and at the end (M3 AC 12)", () => {
     for (const { id } of PRESETS) {
       for (const mode of MODES) {
-        for (const until of [{ kind: "goal" } as const, { kind: "days", days: 2 } as const]) {
+        for (const until of [{ kind: "era", era: "garage" } as const, { kind: "days", days: 2 } as const]) {
           if (mode === "exact" && until.kind === "days" && id === "optimizer") continue; // slow, adds nothing
           const r = play(id, 1, { mode, until });
-          for (const m of [r, r.total]) expect(Math.abs(m.coins + m.spent - m.earned)).toBeLessThanOrEqual(1e-6 * m.earned);
+          const left = r.total.leftBehind;
+          expect(Math.abs(r.coins + r.spent - r.earned)).toBeLessThanOrEqual(1e-6 * r.earned);
+          expect(Math.abs(r.total.coins + r.total.spent + left - r.total.earned)).toBeLessThanOrEqual(1e-6 * r.total.earned);
         }
       }
     }
@@ -125,7 +127,7 @@ describe("simulatePlayer", () => {
     for (const id of ["active", "casual"]) {
       const untilGoal = play(id, 2);
       const days = play(id, 2, { until: { kind: "days", days: 5 } });
-      expect({ ...days, total: null }).toEqual({ ...untilGoal, total: null });
+      expect(days.eras[0]).toEqual(untilGoal.eras[0]);
       expect(days.total.elapsedSeconds).toBeCloseTo(5 * 86_400, 0);
       expect(days.total.visits).toBeGreaterThan(untilGoal.visits);
       expect(days.total.purchases).toBeGreaterThan(untilGoal.total.purchases);
@@ -167,5 +169,121 @@ describe("simulatePlayer", () => {
       expect(r.goalElapsed).toBeCloseTo(r.goalActive!, 6);
       expect(r.returns.count).toBe(0);
     }
+  });
+});
+
+describe("several eras (M4a §5.2)", () => {
+  const ERAS = slowedEras(FIXTURE);
+  const all: Partial<SimOptions> = { content: ERAS, until: { kind: "era", era: "moon" } };
+  const days = (n: number): Partial<SimOptions> => ({ content: ERAS, until: { kind: "days", days: n } });
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+  it("plays every type through all eras, in both modes, with the money adding up (AC 17)", () => {
+    for (const { id } of [...PRESETS, ...EXTRA_PRESETS]) {
+      for (const mode of MODES) {
+        const { eras, repeats, total, gaveUp, brokenRules } = play(id, 0, { ...all, mode });
+        expect(eras.map((e) => [e.era, e.finished])).toEqual([["garage", true], ["yard", true], ["moon", true]]);
+        expect({ repeats, gaveUp, brokenRules }).toEqual({ repeats: [], gaveUp: false, brokenRules: [] });
+        for (const e of eras) expect(Math.abs((e.coins + e.spent) / (e.start.coins + e.earned) - 1)).toBeLessThan(1e-6);
+        expect(Math.abs((total.coins + total.spent + total.leftBehind) / total.earned - 1)).toBeLessThan(1e-6);
+        // The last goal is reached, but not paid.
+        expect(total.blueprints).toBe(eras[0]!.blueprints + eras[1]!.blueprints);
+      }
+    }
+  });
+
+  it("measures each era from its start", () => {
+    const { eras, total } = play("casual", 1, all);
+    for (const [i, e] of eras.entries()) {
+      const before = eras[i - 1];
+      expect(e.start).toEqual(
+        before ? { active: before.start.active + before.goalActive!, elapsed: before.start.elapsed + before.goalElapsed!, coins: before.carried } : { active: 0, elapsed: 0, coins: 0 },
+      );
+      expect(e.timeline[0]!.visit).toBeGreaterThanOrEqual(1);
+      expect(e.timeline[e.timeline.length - 1]!.elapsed).toBeLessThanOrEqual(e.goalElapsed!);
+      expect(e.longestEmptyRun).toBeLessThanOrEqual(e.visits - e.visitsWithPurchase);
+      expect(e.earnedPerGoal).toBeCloseTo(e.earned / ERAS.eras[i]!.goal.cost, 9);
+      // The change itself belongs to the era it starts.
+      expect(e.analytics.era_changed ?? 0).toBe(i === 0 ? 0 : 1);
+      expect(e.analytics.first_mechanic ?? 0).toBe(i === 0 ? 1 : 0);
+    }
+    expect(sum(eras.map((e) => e.goalElapsed!))).toBeCloseTo(total.elapsedSeconds, 3);
+    // The visit that changes era counts for both eras.
+    expect(sum(eras.map((e) => e.visits))).toBe(total.visits + 2);
+  });
+
+  it("the era change ends a visit until the goal, after 3 more minutes", () => {
+    const { eras, total } = play("active", 0, days(1));
+    const firstReturn = eras[1]!.timeline.find((e) => e.visit === 2)!;
+    expect(eras[0]!.visits).toBe(1);
+    expect(firstReturn.active).toBeGreaterThanOrEqual(180);
+    expect(firstReturn.elapsed - firstReturn.active).toBeGreaterThan(2 * 3600);
+    expect(eras[1]!.timeline.filter((e) => e.visit === 1).every((e) => e.active <= 180)).toBe(true);
+    expect(total.visits).toBeGreaterThan(1);
+  });
+
+  it("repeats the last era with a short record per run, and reports the unfinished one", () => {
+    const { eras, repeats, total, gaveUp } = play("active", 0, days(20));
+    expect(eras).toHaveLength(3);
+    expect(repeats.length).toBeGreaterThan(5);
+    expect(repeats.slice(0, -1).every((r) => r.finished && r.blueprints >= 5)).toBe(true);
+    expect(repeats[repeats.length - 1]).toMatchObject({ finished: false, blueprints: 0 });
+    expect(gaveUp).toBe(false);
+    expect(sum([...eras.map((e) => e.elapsed), ...repeats.map((r) => r.elapsed)])).toBeCloseTo(total.elapsedSeconds, 2);
+    expect(sum([...eras, ...repeats].map((e) => e.visits))).toBe(total.visits + eras.length + repeats.length - 1);
+    expect(sum([...eras, ...repeats].map((e) => e.blueprints))).toBe(total.blueprints);
+    expect(total.highestCoins).toBeGreaterThanOrEqual(total.coins);
+  });
+
+  it("starts in a later era with what it is given", () => {
+    const start = { era: "yard", blueprints: 7, coins: 2000 };
+    const { eras, total, brokenRules } = play("casual", 0, { content: ERAS, start, until: { kind: "era", era: "yard" } });
+    expect(eras).toHaveLength(1);
+    expect(eras[0]).toMatchObject({ era: "yard", finished: true, start: { active: 0, elapsed: 0, coins: 2000 } });
+    expect(total.blueprints).toBe(7);
+    expect(brokenRules).toEqual([]);
+    // More Blueprints are faster.
+    const rich = play("casual", 0, { content: ERAS, start: { ...start, blueprints: 200 }, until: { kind: "era", era: "yard" } });
+    expect(rich.goalActive!).toBeLessThan(eras[0]!.goalActive!);
+    expect(() => play("casual", 0, { content: ERAS, start, until: { kind: "era", era: "garage" } })).toThrow(/starts after/);
+    expect(() => play("casual", 0, { until: { kind: "era", era: "mars" } })).toThrow(/unknown era/);
+  });
+
+  it("gives up in a later era after 30 days there", () => {
+    const impossible = patchContent(ERAS, "eras.yard.goal.cost", 1e60);
+    const { eras, gaveUp } = play("idle", 0, { ...all, content: impossible });
+    expect(eras.map((e) => e.finished)).toEqual([true, false]);
+    expect(gaveUp).toBe(true);
+    expect(eras[1]!.elapsed).toBeGreaterThan(29 * 86_400);
+    expect(eras[1]!.elapsed).toBeLessThanOrEqual(30 * 86_400 + 1);
+  });
+
+  it("the waiting player changes era one absence later, without spending the goal money", () => {
+    const now = play("active", 0);
+    const waits = play({ ...findPreset("activeWaits"), id: "active" }, 0);
+    // The same player up to the goal.
+    expect(waits.timeline).toEqual(now.timeline);
+    expect(waits.visits).toBe(2);
+    expect(waits.goalActive!).toBeCloseTo(now.goalActive!, 6);
+    expect(waits.goalElapsed! - now.goalElapsed!).toBeGreaterThan(2 * 3600);
+    expect(waits.coins).toBeGreaterThan(now.coins);
+    expect(waits.blueprints).toBeGreaterThan(now.blueprints);
+  });
+
+  it("the player who waits once does so only in the first era", () => {
+    const as = (id: string) => play({ ...findPreset(id), id: "active" }, 0, all).eras;
+    const [every, once] = [as("activeWaits"), as("activeWaitsOnce")];
+    expect(once[0]).toEqual(every[0]);
+    // The next era starts the same; only the player who waits everywhere stays an absence longer.
+    expect(once[1]!.start).toEqual(every[1]!.start);
+    expect(once[1]!.goalElapsed ?? once[1]!.elapsed).toBeLessThan(every[1]!.goalElapsed ?? every[1]!.elapsed);
+    expect(once[1]!.visits).toBeLessThan(every[1]!.visits);
+  });
+
+  it("saving between visits changes nothing in the Garage", () => {
+    const changed = { ...findPreset("casual"), savesBetweenVisits: 0 };
+    expect(play(changed, 5)).toEqual(play("casual", 5));
+    const laterEras = (traits: PlayerTraits) => Array.from({ length: 10 }, (_, player) => play(traits, player, all).total.purchases);
+    expect(laterEras(changed)).not.toEqual(laterEras(findPreset("casual")));
   });
 });
