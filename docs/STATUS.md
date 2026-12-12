@@ -4,15 +4,15 @@ Last updated: 2026-12-12 (M4a merged). Updated at the end of every milestone.
 
 ## Resume here
 **M4a is done and merged into `main`** (2026-12-12). Next, in this order:
-1. Plan M4b (help for stuck players, Turbo meter); the user approves the plan before any code. Start with the notes for M4b in `docs/milestones/M4a-review.md`.
+1. **M4b (help for stuck players, Turbo meter): the plan is written and waits for the user's decisions D1-D4,** `docs/milestones/M4b.md` §8, on branch `m4b-help-turbo`. No code before that.
 2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
    `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
 
 **Trying any era:** Settings → Test eras, each with its own save (user decision, 2026-12-12). It is in `npm run dev` and in the test build (`npm run build:test`, `dist-test/`),
 never in the release build, and the test build is never published as the real game.
 
-## Dependencies (checked 2026-12-10, start of M4)
-0 known vulnerabilities. Phaser 4.3.0 came out today: wait about two weeks, then look at it (and at the flicker). TypeScript 7: wait. `@types/node`: tiny, no need.
+## Dependencies (checked 2026-12-12, start of M4b)
+0 known vulnerabilities. Phaser 4.3.0 is two days old: look at it from about 2026-12-24 (and at the flicker). TypeScript 7: wait. `@types/node` 26.6.12: tiny, no need.
 
 ## Where we are
 - **Done:** M0 project setup. **M1, the Garage economy** (tapping, vehicle lines, mechanics, levels ×1/×10/Max,
