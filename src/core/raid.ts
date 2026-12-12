@@ -45,8 +45,8 @@ export interface RaidsView {
 
 const findLevel = (levelId: string, content: Content): RaidLevelDef | undefined => content.raids.levels.find((l) => l.id === levelId);
 
-/** Everything random in a raid, from its seed: the safes by position and who is raided (computer-controlled; real players come in here later). */
-function rollRaid(level: RaidLevelDef, seed: number, content: Content): { safes: SafeDef[]; targetName: string; rngState: number } {
+/** Everything random in a raid, rolled once at its start: the safes by position and who is raided (computer-controlled; real players come in here later). */
+function rollRaid(level: RaidLevelDef, seed: number, content: Content): { safes: SafeDef[]; targetId: string; rngState: number } {
   const safes = level.safes.flatMap(({ safe, count }) => Array.from({ length: count }, () => safe));
   const rng = createRng(seed);
   for (let i = safes.length - 1; i > 0; i--) {
@@ -55,17 +55,17 @@ function rollRaid(level: RaidLevelDef, seed: number, content: Content): { safes:
   }
   const { targets } = content.raids;
   const target = targets[rng.int(0, targets.length - 1)]!;
-  return { safes, targetName: target.name, rngState: rng.getState() };
+  return { safes, targetId: target.id, rngState: rng.getState() };
 }
 
-/** Everything in a raid's safes, by position. For the end of the raid: while it runs the screen must not show it. */
+/** The safes that a seed gives with this content, by position (to replay a raid from its event). A running raid has its own in `raid.safes`. */
 export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: Content = CONTENT): SafeDef[] {
   return rollRaid(findLevel(raid.levelId, content)!, raid.seed, content).safes;
 }
 
-/** What was in the safes of a raid that is over, with their coins, by position. */
-export function raidContents(raid: RaidState, content: Content = CONTENT): { safe: SafeDef; coins: number }[] {
-  return raidLayout(raid, content).map((safe) => ({ safe, coins: unitsOf(safe) * raid.unit }));
+/** Everything in a raid's safes with its coins, by position. For the end of the raid: while it runs the screen must not show it. */
+export function raidContents(raid: RaidState): { safe: SafeDef; coins: number }[] {
+  return raid.safes.map((safe) => ({ safe, coins: unitsOf(safe) * raid.unit }));
 }
 
 /** Coins per unit of loot for a raid that starts now. */
@@ -76,12 +76,11 @@ function lootUnit(state: GameState, content: Content): number {
 
 const unitsOf = (safe: SafeDef): number => (safe.kind === "coins" ? safe.units : 0);
 
-function lootOf(raid: RaidState, content: Content): { units: number; energy: number } {
-  const layout = raidLayout(raid, content);
+function lootOf(raid: RaidState): { units: number; energy: number } {
   let units = 0;
   let energy = 0;
   for (const position of raid.opened) {
-    const safe = layout[position]!;
+    const safe = raid.safes[position]!;
     units += unitsOf(safe);
     if (safe.kind === "energy") energy += safe.energy;
   }
@@ -108,18 +107,19 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
 }
 
 function runningView(raid: RaidState, content: Content): RunningRaidView {
-  const { safes: layout, targetName } = rollRaid(findLevel(raid.levelId, content)!, raid.seed, content);
-  const { units, energy } = lootOf(raid, content);
+  const { safes } = raid;
+  const { units, energy } = lootOf(raid);
+  const target = content.raids.targets.find((t) => t.id === raid.targetId) ?? content.raids.targets[0]!;
   return {
     levelId: raid.levelId,
-    targetName,
-    safes: layout.map((safe, i) => (raid.opened.includes(i) ? { safe, coins: unitsOf(safe) * raid.unit } : null)),
+    targetName: target.name,
+    safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, coins: unitsOf(safe) * raid.unit } : null)),
     picksLeft: content.raids.picks - raid.opened.length,
     coins: units * raid.unit,
     energy,
     // An opened alarm ends the raid, so all of them are still closed.
-    alarmsLeft: layout.filter((s) => s.kind === "alarm").length,
-    closedLeft: layout.length - raid.opened.length,
+    alarmsLeft: safes.filter((s) => s.kind === "alarm").length,
+    closedLeft: safes.length - raid.opened.length,
     canStop: raid.opened.length > 0,
   };
 }
@@ -132,13 +132,14 @@ export function startRaid(state: GameState, levelId: string, content: Content = 
   if (!level) return fail("unknownId");
   if (state.energy.amount < level.energy) return fail("notEnoughEnergy");
   const seed = state.rngState;
+  const { safes, targetId, rngState } = rollRaid(level, seed, content);
   return {
     ok: true,
     state: {
       ...state,
-      rngState: rollRaid(level, seed, content).rngState,
+      rngState,
       energy: { ...state.energy, amount: state.energy.amount - level.energy },
-      raid: { levelId, unit: lootUnit(state, content), seed, opened: [] },
+      raid: { levelId, targetId, unit: lootUnit(state, content), safes, seed, opened: [] },
     },
     events: [{ type: "raidStarted", levelId, energy: level.energy }],
   };
@@ -147,7 +148,7 @@ export function startRaid(state: GameState, levelId: string, content: Content = 
 /** Opens a safe. An alarm ends the raid without loot; the last allowed safe ends it with all of it. */
 export function openSafe(state: GameState, position: number, content: Content = CONTENT): ActionResult {
   if (state.raid === null) return fail("noRaid");
-  const safe = raidLayout(state.raid, content)[position];
+  const safe = state.raid.safes[position];
   if (!safe) return fail("unknownId");
   if (state.raid.opened.includes(position)) return fail("safeOpen");
   const raid = { ...state.raid, opened: [...state.raid.opened, position] };
@@ -165,7 +166,7 @@ export function stopRaid(state: GameState, content: Content = CONTENT): ActionRe
 }
 
 function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finished" | "alarm", before: GameEvent[], content: Content): ActionResult {
-  const { units, energy } = outcome === "alarm" ? { units: 0, energy: 0 } : lootOf(raid, content);
+  const { units, energy } = outcome === "alarm" ? { units: 0, energy: 0 } : lootOf(raid);
   const coins = units * raid.unit;
   const { levelId, seed, opened } = raid;
   return {
@@ -175,15 +176,26 @@ function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finish
   };
 }
 
-/** The raid of a loaded save, or null if the game could never have saved it. Its unit is never above what a raid can pay. */
+/**
+ * The raid of a loaded save, or null if the game could never have saved it. Its unit is never above what a raid can pay. Its
+ * safes needn't match today's content (an update may have changed the level); they only have to be within saveLimits.
+ */
 export function normalizeRaid(state: GameState, content: Content): RaidState | null {
   const { raid } = state;
   if (raid === null || !eraReached(state, content.raids.era, content) || !findLevel(raid.levelId, content)) return null;
-  const seed = raid.seed >>> 0;
-  const layout = raidLayout({ levelId: raid.levelId, seed }, content);
-  const { opened } = raid;
-  const possible = opened.length < content.raids.picks && new Set(opened).size === opened.length && opened.every((p) => layout[p] !== undefined && layout[p].kind !== "alarm");
-  if (!possible) return null;
+  const { safes, opened } = raid;
+  const { picks } = content.raids;
+  const { maxRaidSafes, maxSafeUnits } = content.saveLimits;
+  // With fewer safes than picks the raid would never end by itself.
+  const safesPossible = safes.length >= picks && safes.length <= maxRaidSafes && safes.every((s) => safeWithin(s, maxSafeUnits, content.raids.energy.maxWithRewards));
+  const openedPossible = opened.length < picks && new Set(opened).size === opened.length && opened.every((p) => safes[p] !== undefined && safes[p].kind !== "alarm");
+  if (!safesPossible || !openedPossible) return null;
   const maxUnit = eraGoalCost(state, content) * content.raids.unitMaxGoalShare;
-  return { levelId: raid.levelId, unit: Math.min(maxUnit, Math.max(0, raid.unit)), seed, opened };
+  return { ...raid, unit: Math.min(maxUnit, Math.max(0, raid.unit)), seed: raid.seed >>> 0 };
+}
+
+function safeWithin(safe: SafeDef, maxUnits: number, maxEnergy: number): boolean {
+  if (safe.kind === "coins") return safe.units >= 0 && safe.units <= maxUnits;
+  if (safe.kind === "energy") return Number.isInteger(safe.energy) && safe.energy >= 0 && safe.energy <= maxEnergy;
+  return true;
 }

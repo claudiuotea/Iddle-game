@@ -179,39 +179,44 @@ a higher goal alone only adds visits with nothing to do. Simulated medians (`doc
 
 ## 7. Energy
 
-- **+1 energy every 20 minutes**, refilling up to **10**.
-- Rewards can take energy above 10 (overflow, up to 50). Automatic refill stops while you are above 10.
+- Opens with the raids in the **Workshop** and stays through every era change. The player starts with **5**.
+- **+1 energy every 20 minutes**, also while away, refilling up to **10**.
+- Rewards can take energy above 10 (overflow, up to 50). Automatic refill stops while you are at 10 or more.
 - Costs: raid or revenge at Safe = 1, Bold = 2, Reckless = 3.
-- Other sources: rewarded ad (+3, limited per day), Turbo cards, daily login, missions.
+- Other sources: an energy safe in Bold raids; later rewarded ad (+3, limited per day), Turbo cards, daily login, missions.
 - **Energy is never sold** (user decision, 2026-12-10): not alone, not in a bundle or the starter pack, and not through the ad-free pass.
   Raids have random rewards, so paid energy would be close to a paid loot box (`docs/legal/legal-research.md` §2.1).
 
 ## 8. Raids (attacking)
 
-Raids open in the **Workshop** (era 2). Loot is based on the raider's own income. The amounts below are too large for short eras and are retuned in M5 (`docs/STATUS.md`).
+Raids open in the **Workshop** (era 2). Loot is based on the raider's own income. Built in M5a (`docs/milestones/M5a.md`); M5b makes it a show.
 
 ### 8.1 Flow
 
-1. Tap **Raid**. The game finds a target (a bot base; real players later).
-2. Choose a risk level: **Safe / Bold / Reckless**. Each one's contents and odds are shown on screen.
-3. 9 safes are shown face-down. **Open 3.**
-4. Loot is added to your coins.
+1. Tap **Raid** and choose a risk level: **Safe / Bold / Reckless**. Each one's contents and number of alarms are shown before paying.
+2. Pay the energy. The game picks a target (a computer-controlled one; real players later) and fixes what is in the 9 safes.
+3. Open up to 3 safes. **After the first and the second the player chooses: stop and keep the loot, or open one more and risk all of it** (user decision,
+   2026-12-12). The chance that the next safe is an alarm is on screen.
+4. The loot is added to your coins and the other safes are shown.
+
+Closing the game never changes a raid: it waits at the same point, with the same safes. The era can't change while a raid is open.
 
 ### 8.2 Safe contents
 
-Loot is measured in **U = 1 minute of the raider's current income**, so raids stay worth doing in every era.
+Loot is measured in **U = 1 minute of the raider's normal income** (without temporary boosts) at the start of the raid, and at most **0.25% of the era goal**.
+That is about **5 minutes of income per energy** (user decision, 2026-12-12).
 
-| Risk level | Energy | The 9 safes | Expected coins | Per energy |
+| Risk level | Energy | The 9 safes | Alarm, if all 3 are opened | Average per energy |
 |---|---|---|---|---|
-| Safe | 1 | 6 × small (8U), 3 × empty | ≈16U | ≈16U |
-| Bold | 2 | 3 × medium (30U), 2 × small (8U), 1 × rare (shield 50% / +2 energy 50%), 3 × empty | ≈35U + rare | ≈18U |
-| Reckless | 3 | 2 × jackpot (120U), 1 × medium (30U), 1 × shield, 3 × empty, **2 × alarm** | ≈48U | ≈16U |
+| Safe | 1 | 6 × 2.5U, 3 empty | never | 5U |
+| Bold | 2 | 3 × 7U, 3 × 3U, 1 × +2 energy, 1 empty, 1 alarm | 33% | 5U |
+| Reckless | 3 | 2 × 25U, 3 × 8U, 2 × 3U, **2 alarms** | 58% | 5U |
 
 - **Alarm:** the raid ends right away and **all loot from this raid is lost**. You only lose the energy, as agreed.
-- Coins per energy are roughly equal on purpose. Higher risk means bigger swings and a shield chance, not a better average.
+- Coins per energy are equal on purpose. Higher risk means bigger swings, not a better average. Shields join the safes in M6.
 - The odds are always shown, so players know what they risk. Energy can't be bought (§7).
 
-### 8.3 Revenge
+### 8.3 Revenge (M6)
 
 - After you are raided, the raider is shown in your **Raid log** with a **Revenge** button for **24 hours**.
 - Revenge uses the same risk levels and safe-cracking minigame, but **gets past the raider's shields** and gives **+50% loot**.
@@ -253,7 +258,7 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
   - **Income ×2** for 3 minutes of play (pauses while away)
   - **Coin bag:** 3 minutes of income, at most 1% of the era goal
   - **Sale:** −10% on vehicles, mechanics and Shop items for 30 s from the first purchase that saves something; saves at most 3 minutes of income in total. Never on levels, deposit levels or the era goal
-- Later: +1 energy (M5) and a rare shield card (M6); from then on 3 cards are drawn, and the draw is saved. **"Watch ad: take all 3"** comes in M8.
+- Later: +1 energy (M5b) and a rare shield card (M6); from then on 3 cards are drawn, and the draw is saved. **"Watch ad: take all 3"** comes in M8.
 
 ### 10.1 Help for stuck players (M4b)
 - After 2 minutes of play without a meaningful purchase (3 from the Workshop on), the goal strip says how long to save: "Save 2 min for Motorbike!" (only up to 10 minutes).
@@ -307,7 +312,7 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
   - One return counts at most 30 days.
 - **Ads and purchases:** Capacitor plugins for AdMob and in-app purchases, behind an interface so a fake version can be used in development and in the simulator.
 - **Remote config (later):** economy constants can be changed after release without a new app version.
-- **Real players later:** raids already go through a "target provider" interface. Bots now, a Supabase/Firebase backend later.
+- **Real players later:** the target of a raid is chosen in one place (`rollRaid` in `src/core/raid.ts`). Bots now, a Supabase/Firebase backend later.
 
 ## 14. Balancing approach
 
@@ -452,8 +457,10 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | M3 | Simulator v1 | The Garage is tuned to about 20 minutes for the active player type |
 | M4a | Eras and prestige | All 6 eras as data, era change with Blueprints, repeated Galaxy runs, simulator for all eras without serious problems |
 | M4b | Help for stuck players, Turbo meter | Hint and rush order, Turbo meter in the Factory, short check that they don't break the pace |
-| M5 | Energy, raids, minigame, revenge | Full raid flow against bots |
-| M6 | Defending: incoming raids, shields, damage, repair, raid log | Return screen works, simulator checks raid losses |
+| M5a | Energy, raids with a plain screen | Full raid flow against bots, simulator without serious problems |
+| M5b | The raid as a show, Turbo card "+1 energy" | Targets with looks, animations, result screen |
+| M5c | Orbit capsule | Sent away for 2, 4 or 8 hours, fixed reward |
+| M6 | Defending: incoming raids, shields, damage, repair, raid log, revenge | Return screen works, simulator checks raid losses |
 | M7 | Daily login, missions | All daily systems |
 | M8 | Ads and purchases (test mode) | All rewards work through the fake provider, then the real plugins |
 | M9 | Long-run balancing (14.1) | 90-day simulation with all systems, best parameter set chosen, HTML report |
@@ -468,7 +475,7 @@ From the early marketing research (`docs/marketing/in-game-features.md`). The ar
 |---|---|
 | M2 | **Analytics interface** that does nothing yet (no provider). The simulator emits the same events, so real data can later be compared with the simulator's predictions. |
 | M5 | **Highlight log**: stores the seed and player inputs of big moments (era change, raid jackpot, revenge win) so they can be replayed exactly. |
-| M5 | **Director mode**, **development builds only** (never in release builds): loads a scene in 9:16, 1:1 or 16:9 framing without debug text, so a script can record gameplay clips and store screenshots. The exploit-hunter checks that it can't be reached in a release build. |
+| M10 (moved from M5, 2026-12-12) | **Director mode**, **development builds only** (never in release builds): loads a scene in 9:16, 1:1 or 16:9 framing without debug text, so a script can record gameplay clips and store screenshots. The exploit-hunter checks that it can't be reached in a release build. |
 | M7 | Rules for when to ask for a store review (after happy moments only, from about day 3, never after a loss), as plain core logic. |
 | M8 | Real analytics provider and remote config, sharing one consent screen with ads. |
 | M10 | Native review dialog, share image cards, install-source tracking, app links. |

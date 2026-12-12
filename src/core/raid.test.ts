@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONTENT, type SafeDef } from "../content";
+import { CONTENT, type Content, type SafeDef } from "../content";
 import { changeEra, previewEraChange } from "./eraChange";
 import { startState, typicalStart } from "./eraStart";
 import { creditAway } from "./offline";
@@ -188,5 +188,17 @@ describe("raids", () => {
     expect(edited.ok && edited.state.energy).toEqual({ amount: RAIDS.energy.maxWithRewards, refillSeconds: 0 });
     const garage = parseSave(serializeSave({ ...createInitialState(1), raid: s.raid }));
     expect(garage.ok && garage.state.raid).toBeNull();
+  });
+
+  it("keeps an open raid as it was when an update changes the levels, the targets or the odds", () => {
+    const s = ok(openSafe(started("reckless"), positionOf(started("reckless"), (x) => !isAlarm(x))));
+    const updated: Content = {
+      ...CONTENT,
+      raids: { ...RAIDS, targets: [...RAIDS.targets].reverse(), levels: RAIDS.levels.map((l) => ({ ...l, safes: [{ safe: { kind: "alarm" as const }, count: 9 }] })) },
+    };
+    const loaded = parseSave(serializeSave(s), updated);
+    expect(loaded).toEqual({ ok: true, state: s });
+    expect(getRaids(s, updated).raid).toEqual(getRaids(s).raid);
+    expect(stopRaid(s, updated)).toEqual(stopRaid(s));
   });
 });

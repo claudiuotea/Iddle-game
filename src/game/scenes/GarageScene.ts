@@ -217,7 +217,11 @@ export class GarageScene extends Phaser.Scene {
       hud: this.hud,
       inputGuarded: () => this.inputGuarded(),
       raid: () => this.state.raid,
-      run: (action) => this.session.run(action),
+      run: (action) => {
+        const result = this.session.runIfSaving(action);
+        if (!result.ok && result.reason === "otherTab") this.remindOfOtherTab();
+        return result;
+      },
     });
     this.shop = new ShopSheet(this, {
       onBuy: (id) => this.onBuyShopItem(id),
@@ -349,6 +353,7 @@ export class GarageScene extends Phaser.Scene {
     if (this.warnedExternalSave) return;
     this.warnedExternalSave = true;
     this.moveScreen.close();
+    this.raids.close();
     console.warn("The save was changed outside this page (another tab or dev tools); this page stops saving. Reload to use that save.");
     this.toast.show("This game is open in another tab. Progress here isn't saved.", EXTERNAL_SAVE_TOAST_MS);
     this.time.delayedCall(EXTERNAL_SAVE_TOAST_MS, () => {
@@ -356,6 +361,12 @@ export class GarageScene extends Phaser.Scene {
       this.tabBanner.show();
       playSfx("sfx.warning", this.time.now);
     });
+  }
+
+  /** Another tab took over and an action was refused: the next frame shows the message, again if it was already shown. */
+  private remindOfOtherTab(): void {
+    this.raids.close();
+    this.warnedExternalSave = this.tabBanner.isShown;
   }
 
   /** Feedback for what ticks and taps did. */
@@ -622,8 +633,7 @@ export class GarageScene extends Phaser.Scene {
   private openMoveScreen(): void {
     // Core refuses to change era during a raid, so the way there leads through the raid.
     if (this.state.raid !== null) {
-      this.raids.open();
-      this.toast.show("Finish your raid first");
+      this.raids.open("Finish your raid first");
       return;
     }
     const { capHours, capLevel } = this.view.deposit;
@@ -654,8 +664,7 @@ export class GarageScene extends Phaser.Scene {
     const result = this.session.changeEra();
     this.moveScreen.close();
     if (!result.ok) {
-      // Another tab took over: the next frame shows the message, again if it was already shown.
-      if (result.reason === "otherTab") this.warnedExternalSave = this.tabBanner.isShown;
+      if (result.reason === "otherTab") this.remindOfOtherTab();
       return;
     }
     this.moving = "leaving";

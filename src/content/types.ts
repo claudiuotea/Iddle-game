@@ -178,5 +178,8 @@ export interface Content {
     maxElapsedSeconds: number;
     /** Highest number of Blueprints. */
     maxBlueprints: number;
+    /** An open raid's safes: how many, and the units of loot in one. Well above any level's, so that a level can change. */
+    maxRaidSafes: number;
+    maxSafeUnits: number;
   };
 }

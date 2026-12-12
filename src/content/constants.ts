@@ -160,5 +160,7 @@ export const ECONOMY = {
     maxCoins: 1e300,
     maxElapsedSeconds: 1e12,
     maxBlueprints: 1e6,
+    maxRaidSafes: 9,
+    maxSafeUnits: 100,
   },
 } as const;

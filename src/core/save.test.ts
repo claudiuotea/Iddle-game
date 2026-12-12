@@ -272,7 +272,7 @@ describe("save", () => {
       turbo: { charge: 12.25, restSeconds: 700.5, boostSeconds: 61.25, sale: { savingLeft: 99.5, secondsLeft: 20.25, started: true } },
       energy: { amount: 7, refillSeconds: 900.5 },
       // No raids in the Garage: a raid there would be dropped.
-      raid: eraIndex === 0 ? null : { levelId: "safe", unit: 123.5, seed: 99, opened: [4, 0] },
+      raid: eraIndex === 0 ? null : { levelId: "safe", targetId: "rex", unit: 123.5, seed: 99, safes: [{ kind: "coins", units: 2 }, { kind: "empty" }, { kind: "alarm" }, { kind: "energy", energy: 2 }, { kind: "empty" }], opened: [4, 0] },
     };
     const start = createInitialState(0, LIVE);
     for (const key of Object.keys(start) as (keyof GameState)[]) {

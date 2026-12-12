@@ -26,7 +26,7 @@ export class Toast {
   }
 
   /** Shows a message (long ones wrap onto more lines) for `durationMs`. */
-  show(message: string, durationMs = SHOW_MS): void {
+  show(message: string, durationMs = SHOW_MS, centerY = CENTER_Y): void {
     this.message = message;
     this.text.setText(message);
     const w = Math.min(MAX_W, this.text.width + PAD_X * 2);
@@ -38,8 +38,8 @@ export class Toast {
     this.bg.strokeRoundedRect(-w / 2, -h / 2, w, h, MIN_H / 2);
     this.scene.tweens.killTweensOf(this.root);
     this.hideTimer?.remove(false);
-    this.root.setVisible(true).setAlpha(0).setY(CENTER_Y + 12);
-    this.scene.tweens.add({ targets: this.root, y: CENTER_Y, alpha: 1, duration: 150, ease: "Quad.out" });
+    this.root.setVisible(true).setAlpha(0).setY(centerY + 12);
+    this.scene.tweens.add({ targets: this.root, y: centerY, alpha: 1, duration: 150, ease: "Quad.out" });
     this.hideTimer = this.scene.time.delayedCall(durationMs, () => this.fadeOut());
   }
 

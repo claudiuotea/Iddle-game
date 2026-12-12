@@ -13,6 +13,9 @@ import { RaidSheet } from "./RaidSheet";
 import type { Toast } from "./Toast";
 
 const LOOT_COINS = 12;
+/** Messages over the sheet appear above its top edge, so they cover none of it. */
+const MESSAGE_Y = 350;
+const MESSAGE_MS = 1800;
 
 export class RaidFlow {
   private readonly chip: EnergyChip;
@@ -28,7 +31,7 @@ export class RaidFlow {
       hud: Hud;
       inputGuarded: () => boolean;
       raid: () => RaidState | null;
-      run: (action: (state: GameState) => ActionResult) => ActionResult;
+      run: (action: (state: GameState) => ActionResult) => ActionResult | { ok: false; reason: "otherTab" };
     },
   ) {
     this.chip = new EnergyChip(scene, () => {
@@ -47,9 +50,11 @@ export class RaidFlow {
     });
   }
 
-  open(): void {
+  /** `message`: why the sheet opens, if the player asked for something else. */
+  open(message?: string): void {
     if (this.sheet.isOpen) return;
     this.parts.toast().hide();
+    if (message !== undefined) this.parts.toast().show(message, MESSAGE_MS, MESSAGE_Y);
     playSfx("sfx.sheetOpen", this.scene.time.now);
     this.sheet.show();
     this.showPage();
@@ -74,14 +79,17 @@ export class RaidFlow {
 
   private onStart(index: number): void {
     const level = this.view.levels[index]!;
-    if (this.parts.run((s) => startRaid(s, level.id)).ok) {
+    const result = this.parts.run((s) => startRaid(s, level.id));
+    if (result.ok) {
       this.parts.toast().hide();
       playSfx("sfx.raidStart", this.scene.time.now);
       return;
     }
+    // Anything else is a tap that came too late: a raid runs already, or the sheet is closing.
+    if (result.reason !== "notEnoughEnergy") return;
     playSfx("sfx.nope", this.scene.time.now);
     this.sheet.nope(index);
-    this.parts.toast().show(notEnoughEnergy(level, this.view));
+    this.parts.toast().show(notEnoughEnergy(level, this.view), MESSAGE_MS, MESSAGE_Y);
   }
 
   private onSafe(position: number): void {

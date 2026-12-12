@@ -15,7 +15,7 @@ const GO = { x: 488, y: 56, w: 160, h: 104 };
 const SAFE = { x: 36, y: 112, w: 200, h: 148, gap: 24 };
 const COLUMNS = 3;
 const MAIN = { x: 72, y: 732, w: 576, h: 84 };
-/** The pages have their buttons in the same places: a quick second tap must not press on the next page. */
+/** The pages have their buttons in the same places: a quick second tap must not press on the next page. A player who taps on and on must pause this long. */
 const PAGE_GUARD_MS = 500;
 const NOT_TAKEN_ALPHA = 0.5;
 
@@ -151,7 +151,10 @@ export class RaidSheet {
   }
 
   private ignoresTaps(): boolean {
-    return !this.isOpen || this.scene.time.now < this.guardUntil;
+    const { now } = this.scene.time;
+    const early = now < this.guardUntil;
+    if (early) this.guardUntil = now + PAGE_GUARD_MS;
+    return !this.isOpen || early;
   }
 
   private turnTo(page: Page): void {

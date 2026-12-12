@@ -86,3 +86,34 @@ Calculated exactly, not simulated. On Reckless, stopping at the right moment is 
 11. Saving energy for the end of an era is at most 5% faster than using it.
 12. The chance of an alarm on screen is the real one.
 13. Nothing is cut off at 320×568, 360×640 and 390×844; no console errors.
+
+## 8. As built (2026-12-12)
+
+**Different from the plan**
+- `state.energy` is `{amount, refillSeconds}` (time since the last one, not until the next one). `state.raid` is `{levelId, targetId, unit, safes, seed, opened}`.
+- No `TargetProvider` interface: the target is rolled in one place, `rollRaid` in `raid.ts`, where real players can come in later.
+- An open raid can be closed and continued with the RAID button; the badge shows that one waits. Trying to change era opens it.
+- Energy has a battery icon, because the lightning bolt is the Turbo's.
+- One message when the Workshop's second line is unlocked: "New: raids! Tap RAID and open someone's safes." The moving screen says "New here: raids".
+
+**Numbers check** (seed 1, 100 players per type, until Galaxy and 90 days): no serious problem, 0 of 24 rules missed, 0 of 25 guidelines outside.
+Fast and exact simulation agree in all six eras.
+
+| Type | Raids' share of income | First Galaxy finished (before M5a) |
+|---|---|---|
+| Casual | 4.7% | day 8.3 (9.0) |
+| Active | 9.0% | 4.5 (4.9) |
+| Slow and steady | 3.0% | 11.1 |
+| Idle | 3.6% | 26.9 (28.3) |
+| Optimizer | 9.6% | 2.2 (2.5) |
+| Impulsive | 9.2% | 5.4 (6.2) |
+| Never saves | 7.0% | 6.8 (7.5) |
+
+Saving energy for the end of an era is 6% **slower** than using it. For M9: active players get 9% from raids, GDD §14 aims for 10-25%; refill time and limit were never compared with others.
+
+**Checks:** an independent `qa-tester` (all 13 criteria pass) and an `exploit-hunter`. Found and fixed:
+- **Two tabs:** a tab that no longer saves could be used to look into the safes. Such a tab now refuses raids, like an era change (`GameSession.runIfSaving`).
+- **An update of the game could change an open raid:** the save held only the seed. Now the nine safes and the target are saved too (user: freeze them).
+- Tapping on and on got past the pause between two pages of the sheet; messages covered part of the sheet; a wrong "You need 3 energy" after several taps at once.
+
+Not checked: real phones and several fingers. A crash of the whole browser right after an alarm can undo it (M10, native storage, `docs/STATUS.md`).

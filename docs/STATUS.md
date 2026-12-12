@@ -1,11 +1,12 @@
 # Status and next steps
 
-Last updated: 2026-12-12 (M4b merged). Updated at the end of every milestone.
+Last updated: 2026-12-12 (M5a merged). Updated at the end of every milestone.
 
 ## Resume here
-**M4b is done and merged into `main`** (2026-12-12). Next, in this order:
-1. **M5a (raids you can play): approved and being built,** `docs/milestones/M5a.md`, branch `m5a-raids`. M5 is split into M5a, M5b and M5c there.
-   The website https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) still shows the old `m4-eras` branch: its production branch must be `main` with the build command below, and a push starts the build.
+**M5a (raids you can play) is done and merged into `main`** on this computer (2026-12-12), **not pushed yet**. Next, in this order:
+1. **The next push, when the user approves it:** make `main` GitHub's default branch, and check the Cloudflare settings. The website https://iddle-game.claudiuoteaogc.workers.dev
+   (Cloudflare Workers) still shows the old `m4-eras` branch: its production branch must be `main` with the build command below, and a push starts the build.
+   **M5b (the raid as a show)** is next to plan: `docs/milestones/M5a.md` §1.
 2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
    `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
 
@@ -28,6 +29,7 @@ never in the release build, and the test build is never published as the real ga
 - **M4a, six eras, era change, Blueprints, simulator for six eras:** merged into `main` on 2026-12-12, before a playtest by the user (user decision: not much time on
   that now). Final review: `docs/milestones/M4a-review.md`.
 - **M4b, help for stuck players and the Turbo meter:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M4b.md`.
+- **M5a, energy and raids:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5a.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
@@ -49,6 +51,9 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   goal repetitive and gave every run other requirements
   ([devlog](https://meapps.itch.io/terminal-colony-deep-core/devlog/1111944/prestige-requirements-redesign)). **User decision:** keep the goal
   rising by 15% of the first one, and later give each Galaxy its own twist that is shown before the jump. Design the twists after M6.
+- **M9, energy and raids (user, 2026-12-12):** balance the energy numbers with every source of energy in the game. The 20 minutes and the limit of 10 were only set at the start
+  of the project and never compared with others: simulate refills of 10-60 minutes and limits of 5-20, **always together with the payout per energy** (twice the energy = about half the
+  payout). Raids' share of income is 3-10% today (active players 9%); the aim in GDD §14 is 10-25%. All numbers: `raids` in `src/content/constants.ts`. After launch, change them only in the players' favour.
 - **M9 (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
 - **M10:** full design pass over every screen, with the final art: all items in "Small UI follow-ups" below and in the UI reviews, and the simpler bicycle.
 - **M10, saving:** use native storage and wait for the write after an era change (later also after purchases). Today a crash of the whole browser can lose the
@@ -64,6 +69,7 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
+- **M5a playtest, whenever the user has time:** Settings → Test eras → Workshop. Is it clear what is at risk, and is "one more" tempting?
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)
@@ -97,9 +103,7 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **User decision: features arrive step by step,** one at a time, so players learn by doing and always have something new. Raids are not in
   the Garage; they unlock in the Workshop (era 2). The M4 and M5 plans include the full unlock order.
 - **User decision: loot is based on the raider's own income,** never on how rich the target is. Not on coins held (that would reward hoarding).
-- **Why it needs retuning in M5:** GDD §8.2 pays about 16 minutes of income for a Safe raid, close to a whole 20-minute Garage, and 10 energy
-  would give over 2 hours. Proposal to test in the simulator: different minutes per era, a highest payout per raid as a share of the era
-  goal, and temporary boosts don't count toward loot. The numbers go to the user with the M5 plan.
+- **Retuned in M5a:** about 5 minutes of income per energy instead of 16, at most 0.25% of the era goal per unit of loot, and boosts don't count (`docs/milestones/M5a.md` §3).
 
 ## Tapping (user decision, 2026-12-10)
 - The whole card above its buttons taps that vehicle, so it's easy on small phones. One tap never moves all vehicles: choosing what to
@@ -138,8 +142,8 @@ other recommendations are **not decided yet**; each is brought to the user befor
 |---|---|
 | M4a (**done**) | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
 | M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
-| M5 | Energy, raids, the safe-cracking minigame, revenge |
-| M6 | Defending: incoming raids, shields, damage and repair, raid log |
+| M5b, M5c | The raid as a show and the Turbo card "+1 energy"; the Orbit capsule |
+| M6 | Defending: incoming raids, shields, damage and repair, raid log, revenge |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
 | M8 | Ads and purchases (test mode first) |

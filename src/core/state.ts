@@ -5,7 +5,7 @@
  * Every core function takes the content as its last parameter (default CONTENT),
  * so the simulator can run the same rules with other numbers.
  */
-import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type ShopItemId } from "../content";
+import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type SafeDef, type ShopItemId } from "../content";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
 export const SAVE_VERSION = 6;
@@ -72,13 +72,17 @@ export interface EnergyState {
 }
 
 /**
- * A raid that has started and not ended (raid.ts). Its energy is paid and everything about it is fixed: what is in the
- * safes follows from the seed.
+ * A raid that has started and not ended (raid.ts). Its energy is paid and everything about it is fixed and saved, so neither
+ * a reload nor an update of the game can change it.
  */
 export interface RaidState {
   levelId: string;
+  targetId: string;
   /** Coins per unit of loot. */
   unit: number;
+  /** What is in the safes, by position. */
+  safes: SafeDef[];
+  /** What the safes were rolled from, for replays (highlight log). */
   seed: number;
   /** Positions of the opened safes, in order. */
   opened: number[];

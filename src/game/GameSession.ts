@@ -88,14 +88,18 @@ export class GameSession {
     return result;
   }
 
+  /** Like `run`, but refused when another tab has taken over the save: for what must not be played without being stored (era change, raids). */
+  runIfSaving(action: (state: GameState) => ActionResult): ActionResult | { ok: false; reason: "otherTab" } {
+    return this.slot.changedOutside() ? { ok: false, reason: "otherTab" } : this.run(action);
+  }
+
   /**
    * Moves to the next era and saves at once, before any animation, so a reload or closing the game in the middle loses nothing.
    * (A crash of the whole browser can still lose its last minute: localStorage reaches the disk later. M10 uses native storage.)
    * Refused when another tab has taken over the save: this tab's era change would never be stored.
    */
   changeEra(): { ok: true; change: EraChanged } | { ok: false; reason: ActionFailure | "otherTab" } {
-    if (this.slot.changedOutside()) return { ok: false, reason: "otherTab" };
-    const result = this.run(changeEra);
+    const result = this.runIfSaving(changeEra);
     if (!result.ok) return result;
     return { ok: true, change: result.events.find((e) => e.type === "eraChanged")! };
   }

@@ -152,5 +152,5 @@ export const CONTENT: Content = {
   },
   turbo: { era: "yard", tapsToFill: 50, chargePerSecond: 0.25, restSeconds: 1200, boostMultiplier: 2, boostSeconds: 180, bagIncomeSeconds: 180, bagMaxGoalShare: 0.01, saleShare: 0.1, saleSeconds: 30, saleMaxIncomeSeconds: 180 },
   offline: { minAwaySeconds: 60, returnScreenSeconds: 1800, maxAwaySeconds: 2_592_000, maxClockDebtSeconds: 86_400 },
-  saveLimits: { maxLineLevel: 100_000, maxCoins: 1e300, maxElapsedSeconds: 1e12, maxBlueprints: 1e6 },
+  saveLimits: { maxLineLevel: 100_000, maxCoins: 1e300, maxElapsedSeconds: 1e12, maxBlueprints: 1e6, maxRaidSafes: 9, maxSafeUnits: 100 },
 };

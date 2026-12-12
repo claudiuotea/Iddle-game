@@ -5,7 +5,7 @@
  * Loading: JSON.parse -> migrate step by step (v -> v+1) -> validate -> normalize.
  * parseSave never throws.
  */
-import { CONTENT, type Content, type LineId } from "../content";
+import { CONTENT, type Content, type LineId, type SafeDef } from "../content";
 import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
 import { normalizeEnergy } from "./energy";
@@ -231,8 +231,28 @@ function validate(raw: Raw, content: Content): GameState {
       sale: sale && { savingLeft: num(sale, "savingLeft"), secondsLeft: num(sale, "secondsLeft"), started: bool(sale, "started") },
     },
     energy: { amount: num(energy, "amount"), refillSeconds: num(energy, "refillSeconds") },
-    raid: raid && { levelId: str(raid, "levelId"), unit: num(raid, "unit"), seed: num(raid, "seed"), opened: numbers(raid, "opened") },
+    raid: raid && {
+      levelId: str(raid, "levelId"),
+      targetId: str(raid, "targetId"),
+      unit: num(raid, "unit"),
+      safes: raidSafes(raid),
+      seed: num(raid, "seed"),
+      opened: numbers(raid, "opened"),
+    },
   };
+}
+
+function raidSafes(raid: Raw): SafeDef[] {
+  const { safes } = raid;
+  if (!Array.isArray(safes)) throw new SaveError("raid.safes is not a list");
+  return safes.map((safe: unknown) => {
+    if (!isObject(safe)) throw new SaveError("a safe is not an object");
+    const kind = str(safe, "kind");
+    if (kind === "coins") return { kind, units: num(safe, "units") };
+    if (kind === "energy") return { kind, energy: num(safe, "energy") };
+    if (kind === "empty" || kind === "alarm") return { kind };
+    throw new SaveError(`unknown kind of safe "${kind}"`);
+  });
 }
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
