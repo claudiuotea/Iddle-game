@@ -48,7 +48,7 @@ describe("AC 1-4: new game, manual repairs, taps", () => {
   it("AC1 new game", () => {
     const s = createInitialState(42);
     expect(s.coins).toBe(0);
-    expect(s.saveVersion).toBe(5);
+    expect(s.saveVersion).toBe(6);
     expect(s.lines.bicycle).toMatchObject({ level: 1, hasMechanic: false, repairing: false });
     expect(s.lines.scooter!.level).toBe(0);
     expect(s.lines.motorbike!.level).toBe(0);
@@ -500,7 +500,7 @@ describe("AC 16-19: save", () => {
   it("AC16 round trip deep-equals and has the current saveVersion", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(5);
+    expect(JSON.parse(json).saveVersion).toBe(6);
     const r = parseSave(json);
     expect(r.ok).toBe(true);
     if (r.ok) {

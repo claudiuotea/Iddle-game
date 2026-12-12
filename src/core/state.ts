@@ -8,7 +8,7 @@
 import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type ShopItemId } from "../content";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export interface LineState {
   /** 0 = locked, >= 1 = unlocked. */
@@ -63,6 +63,27 @@ export interface TurboState {
   sale: { savingLeft: number; secondsLeft: number; started: boolean } | null;
 }
 
+/** Energy for raids (energy.ts). Before its era it stays as it is. */
+export interface EnergyState {
+  /** Whole number; rewards can lift it above the refill's maximum. */
+  amount: number;
+  /** Seconds towards the next one; 0 while nothing refills. */
+  refillSeconds: number;
+}
+
+/**
+ * A raid that has started and not ended (raid.ts). Its energy is paid and everything about it is fixed: what is in the
+ * safes follows from the seed.
+ */
+export interface RaidState {
+  levelId: string;
+  /** Coins per unit of loot. */
+  unit: number;
+  seed: number;
+  /** Positions of the opened safes, in order. */
+  opened: number[];
+}
+
 export interface GameState {
   saveVersion: number;
   rngState: number;
@@ -87,6 +108,8 @@ export interface GameState {
   wallClock: WallClockState;
   help: HelpState;
   turbo: TurboState;
+  energy: EnergyState;
+  raid: RaidState | null;
 }
 
 /**
@@ -105,6 +128,9 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   "wallClock.firstSeenMs": "kept",
   "turbo.charge": "kept",
   "turbo.restSeconds": "kept",
+  energy: "kept",
+  /** An era change isn't possible during a raid. */
+  raid: "reset",
   /** The era change sets these two to their new values. */
   blueprints: "kept",
   lastEraRuns: "kept",
@@ -153,6 +179,8 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
     wallClock: { lastSeenMs: null, firstSeenMs: null },
     help: { stuckSeconds: 0, pauseSeconds: 0, order: null },
     turbo: { charge: 0, restSeconds: 0, boostSeconds: 0, sale: null },
+    energy: { amount: content.raids.energy.start, refillSeconds: 0 },
+    raid: null,
   };
 }
 

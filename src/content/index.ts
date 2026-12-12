@@ -22,6 +22,7 @@ export const CONTENT: Content = {
   prestige: { ...ECONOMY.prestige },
   help: { ...ECONOMY.help },
   turbo: { ...ECONOMY.turbo },
+  raids: ECONOMY.raids,
   offline: { ...ECONOMY.offline },
   saveLimits: { ...ECONOMY.saveLimits },
 };

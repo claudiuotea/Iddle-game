@@ -1,4 +1,4 @@
-# M5a: Raids you can play (plan, waiting for approval)
+# M5a: Raids you can play (plan, approved by the user on 2026-12-12)
 
 Design: `docs/GDD.md` §7-8. Where this plan differs, it wins, and the GDD is updated at the end.
 

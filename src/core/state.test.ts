@@ -17,7 +17,7 @@ describe("game state", () => {
   it("starts a new game: 0 coins, Bicycle level 1 manual and idle, Scooter and Motorbike locked", () => {
     const s = createInitialState(42);
     expect(s.saveVersion).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(5);
+    expect(SAVE_VERSION).toBe(6);
     expect(s.rngState).toBe(42);
     expect(s.coins).toBe(0);
     expect(s.elapsedSeconds).toBe(0);
@@ -76,8 +76,8 @@ describe("game state", () => {
 
   it("a new unclassified field fails the prestige classification check", () => {
     const s = createInitialState(1);
-    const extended = { ...s, energy: 5, purchases: {}, raidLog: [], deposit: { ...s.deposit, shields: 2 } };
-    expect(statePaths(extended).filter((p) => !(p in PRESTIGE_RULES)).sort()).toEqual(["deposit.shields", "energy", "purchases", "raidLog"]);
+    const extended = { ...s, gems: 5, purchases: {}, raidLog: [], deposit: { ...s.deposit, shields: 2 } };
+    expect(statePaths(extended).filter((p) => !(p in PRESTIGE_RULES)).sort()).toEqual(["deposit.shields", "gems", "purchases", "raidLog"]);
   });
 
   it("rebaseGameTime moves exactly the game-time stamps (elapsedSeconds, recentTapTimes)", () => {

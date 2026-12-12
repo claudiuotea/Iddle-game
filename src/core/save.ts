@@ -8,6 +8,8 @@
 import { CONTENT, type Content, type LineId } from "../content";
 import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
+import { normalizeEnergy } from "./energy";
+import { normalizeRaid } from "./raid";
 import { SAVE_VERSION, freshLines, isLastEra, lockedLine, rebaseGameTime, type GameState, type LineState } from "./state";
 
 /** Thrown by serializeSave for a state that can't be saved faithfully. */
@@ -40,7 +42,7 @@ export type LoadResult =
 type Raw = Record<string, unknown>;
 
 /** MIGRATIONS[v] turns a raw save of version v into version v + 1. */
-const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
+const MIGRATIONS: Record<number, (raw: Raw, content: Content) => Raw> = {
   // v1 (M0): only rngState, coins and elapsedSeconds. Becomes a v2 new game that keeps them.
   1: (raw) => ({
     saveVersion: 2,
@@ -69,6 +71,8 @@ const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
     help: { stuckSeconds: 0, pauseSeconds: 0, order: null },
     turbo: { charge: 0, restSeconds: 0, boostSeconds: 0, sale: null },
   }),
+  // v5 (M4b) -> v6 (M5a): everybody gets the energy to start with.
+  5: (raw, content) => ({ ...raw, saveVersion: 6, energy: { amount: content.raids.energy.start, refillSeconds: 0 }, raid: null }),
 };
 
 class SaveError extends Error {
@@ -101,7 +105,7 @@ export function parseSave(json: string, content: Content = CONTENT): LoadResult 
     for (let v = version; v < SAVE_VERSION; v++) {
       const migrate = MIGRATIONS[v];
       if (!migrate) throw new SaveError(`no migration from version ${v}`);
-      current = migrate(current);
+      current = migrate(current, content);
     }
     const state = normalize(validate(current, content), content);
     return version < SAVE_VERSION ? { ok: true, state, migratedFrom: version } : { ok: true, state };
@@ -141,6 +145,12 @@ function objOrNull(raw: Raw, key: string): Raw | null {
   return raw[key] === null ? null : obj(raw, key);
 }
 
+function numbers(raw: Raw, key: string): number[] {
+  const v = raw[key];
+  if (!Array.isArray(v) || !v.every((x) => typeof x === "number" && Number.isFinite(x))) throw new SaveError(`${key} must be a list of numbers`);
+  return v as number[];
+}
+
 function str(raw: Raw, key: string): string {
   const v = raw[key];
   if (typeof v !== "string") throw new SaveError(`${key} must be a string`);
@@ -174,10 +184,7 @@ function validate(raw: Raw, content: Content): GameState {
   if (!Array.isArray(shopOwned) || !shopOwned.every((x) => typeof x === "string")) {
     throw new SaveError("shopOwned must be a list of ids");
   }
-  const taps = raw.recentTapTimes;
-  if (!Array.isArray(taps) || !taps.every((x) => typeof x === "number" && Number.isFinite(x))) {
-    throw new SaveError("recentTapTimes must be a list of numbers");
-  }
+  const taps = numbers(raw, "recentTapTimes");
   const stats = obj(raw, "stats");
   const deposit = obj(raw, "deposit");
   const wallClock = obj(raw, "wallClock");
@@ -185,6 +192,8 @@ function validate(raw: Raw, content: Content): GameState {
   const order = objOrNull(help, "order");
   const turbo = obj(raw, "turbo");
   const sale = objOrNull(turbo, "sale");
+  const energy = obj(raw, "energy");
+  const raid = objOrNull(raw, "raid");
 
   return {
     saveVersion: SAVE_VERSION,
@@ -196,7 +205,7 @@ function validate(raw: Raw, content: Content): GameState {
     lastEraRuns: num(raw, "lastEraRuns"),
     lines,
     shopOwned: shopOwned as string[],
-    recentTapTimes: taps as number[],
+    recentTapTimes: taps,
     stats: {
       coinsEarnedThisRun: num(stats, "coinsEarnedThisRun"),
       totalTaps: num(stats, "totalTaps"),
@@ -221,6 +230,8 @@ function validate(raw: Raw, content: Content): GameState {
       boostSeconds: num(turbo, "boostSeconds"),
       sale: sale && { savingLeft: num(sale, "savingLeft"), secondsLeft: num(sale, "secondsLeft"), started: bool(sale, "started") },
     },
+    energy: { amount: num(energy, "amount"), refillSeconds: num(energy, "refillSeconds") },
+    raid: raid && { levelId: str(raid, "levelId"), unit: num(raid, "unit"), seed: num(raid, "seed"), opened: numbers(raid, "opened") },
   };
 }
 
@@ -310,5 +321,5 @@ function normalize(raw: GameState, content: Content): GameState {
   const recentTapTimes = state.recentTapTimes
     .filter((t) => t > now - content.taps.windowSeconds && t <= now)
     .slice(-content.taps.maxPerSecond);
-  return { ...withLines, shopOwned, recentTapTimes, help, turbo };
+  return { ...withLines, shopOwned, recentTapTimes, help, turbo, energy: normalizeEnergy(state.energy, content), raid: normalizeRaid({ ...withLines, shopOwned }, content) };
 }

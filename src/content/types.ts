@@ -55,6 +55,17 @@ export interface Milestone {
   multiplier: number;
 }
 
+/** What is in a safe. An alarm ends the raid and takes its loot. */
+export type SafeDef = { kind: "coins"; units: number } | { kind: "energy"; energy: number } | { kind: "empty" } | { kind: "alarm" };
+
+export interface RaidLevelDef {
+  id: string;
+  name: string;
+  /** Energy it costs. */
+  energy: number;
+  safes: readonly { readonly safe: SafeDef; readonly count: number }[];
+}
+
 export interface Content {
   /** In order. The last one can be repeated forever. Line and Shop ids are unique over all eras. */
   eras: EraDef[];
@@ -107,6 +118,26 @@ export interface Content {
     orderTapSeconds: number;
     /** From accepting an order until the next offer. */
     orderPauseSeconds: number;
+  };
+  /** Energy and raids (docs/milestones/M5a.md §3). */
+  raids: {
+    /** Id of the era from which raids are open. */
+    era: string;
+    energy: {
+      start: number;
+      /** One more every so many seconds, in play and away, up to `max`. Rewards can go above it, up to `maxWithRewards`. */
+      refillSeconds: number;
+      max: number;
+      maxWithRewards: number;
+    };
+    /** The unit of loot: so many seconds of normal income, at most this share of the era goal. */
+    unitIncomeSeconds: number;
+    unitMaxGoalShare: number;
+    /** Safes a raid may open. */
+    picks: number;
+    levels: readonly RaidLevelDef[];
+    /** Computer-controlled targets. Loot never depends on them. */
+    targets: readonly { id: string; name: string }[];
   };
   /** The Turbo meter and its cards (docs/milestones/M4b.md §3.3). */
   turbo: {

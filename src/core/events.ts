@@ -5,6 +5,7 @@
 import { CONTENT, type Content, type LineId, type ShopItemId } from "../content";
 import type { EraRef } from "./eraChange";
 import type { AwayReport } from "./offline";
+import type { SafeDef } from "../content";
 import type { TurboCard } from "./turbo";
 
 export type GameEvent =
@@ -20,6 +21,21 @@ export type GameEvent =
   | { type: "rushOrderAccepted"; lineId: LineId; pays: number }
   | { type: "rushOrderDone"; lineId: LineId; pays: number }
   | { type: "turboFull" }
+  | { type: "raidStarted"; levelId: string; energy: number }
+  | { type: "safeOpened"; position: number; safe: SafeDef }
+  | {
+      type: "raidEnded";
+      levelId: string;
+      /** stopped: the player kept the loot early; finished: all safes allowed; alarm: the loot is lost. */
+      outcome: "stopped" | "finished" | "alarm";
+      /** What was paid. */
+      coins: number;
+      units: number;
+      energy: number;
+      /** With the level, enough to show the raid again (highlight log). */
+      seed: number;
+      opened: number[];
+    }
   /** `amount`: money in the coin bag, or the most the sale can save; 0 for the boost. */
   | { type: "turboCardPicked"; card: TurboCard; amount: number }
   | {
