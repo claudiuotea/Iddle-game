@@ -41,7 +41,12 @@ export type ActionFailure =
   | "noRaid"
   | "safeOpen"
   /** stopRaid: at least one safe has to be opened. */
-  | "nothingOpened";
+  | "nothingOpened"
+  /** sendCapsule: before its era, or while a flight isn't collected yet. */
+  | "capsuleLocked"
+  | "capsuleAway"
+  /** collectCapsule: none has landed. */
+  | "capsuleNotBack";
 
 export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 

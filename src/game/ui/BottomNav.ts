@@ -1,6 +1,6 @@
 /**
  * Bottom nav (docs/ui/garage-screen.md §7). Draws the bar and the Shop (slot 1). Slot 2 is the
- * Turbo (TurboButton.ts), slot 3 the raids (RaidButton.ts); the others are added by later milestones (slot 5 is the raid log in M6). The buy-amount toggle sits beside
+ * Turbo (TurboButton.ts), slot 3 the raids (RaidButton.ts), slot 4 the capsule (CapsuleButton.ts); slot 5 is the raid log in M6. The buy-amount toggle sits beside
  * the goal strip (BuyToggle.ts).
  */
 import * as Phaser from "phaser";

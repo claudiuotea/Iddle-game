@@ -5,6 +5,7 @@
  */
 import { CONTENT, type Content } from "../content";
 import { cannotPay, eraGoalCost, fail, type ActionResult } from "./actions";
+import { capsuleWorth } from "./capsule";
 import { withoutBoosts } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { roundPrice } from "./price";
@@ -38,7 +39,7 @@ export interface EraChangePreview {
   incomeFactor: number;
   /** Waiting time for one more Blueprint at the current income; null at the highest number or without income. */
   nextBlueprintSeconds: number | null;
-  /** Coins and deposit left after paying, the most that can move along, and what does. */
+  /** Coins, deposit and capsule left after paying, the most that can move along, and what does. */
   leftover: number;
   carryLimit: number;
   carried: number;
@@ -71,8 +72,8 @@ function earnedFor(blueprints: number, cost: number, content: Content): number {
 function calculate(state: GameState, content: Content) {
   const next = nextRun(state, content);
   const cost = eraGoalCost(state, content);
-  // Exactly as if the deposit had been collected first, so the order doesn't matter.
-  const collected = addEarnings(state, state.deposit.amount, content);
+  // Exactly as if the deposit and a landed capsule had been collected first, so the order doesn't matter.
+  const collected = addEarnings(state, state.deposit.amount + capsuleWorth(state), content);
   const earned = collected.stats.coinsEarnedThisRun;
 
   const perChange = isLastEra(state, content) ? null : content.prestige.maxPerChange;

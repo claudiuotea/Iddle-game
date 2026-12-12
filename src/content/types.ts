@@ -139,6 +139,13 @@ export interface Content {
     /** Computer-controlled targets and the era from which each can be raided. Loot never depends on them. */
     targets: readonly { id: string; name: string; era: string }[];
   };
+  /** The capsule (docs/milestones/M5c.md). */
+  capsule: {
+    /** Id of the era from which it is open. */
+    era: string;
+    /** Each pays so many seconds of normal income, at most this share of the era goal. */
+    flights: readonly { hours: number; incomeSeconds: number; maxGoalShare: number }[];
+  };
   /** The Turbo meter and its cards (docs/milestones/M4b.md §3.3). */
   turbo: {
     /** Id of the era from which it is open. */

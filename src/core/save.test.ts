@@ -5,7 +5,7 @@ import { changeEra } from "./eraChange";
 import { creditAway, noteWallClock, returnFromAway } from "./offline";
 import { lineStats, tick } from "./production";
 import { SaveWriteError, parseSave, serializeSave } from "./save";
-import { SAVE_VERSION, createInitialState, freshLines, type GameState } from "./state";
+import { SAVE_VERSION, createInitialState, eraReached, freshLines, type GameState } from "./state";
 import { ok } from "./testing";
 
 vi.mock("../content", () => import("../content/fixture"));
@@ -32,7 +32,7 @@ describe("save", () => {
   it("round-trips a played state exactly (AC 16)", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(7);
+    expect(JSON.parse(json).saveVersion).toBe(8);
     const loaded = parseSave(json);
     expect(loaded).toEqual({ ok: true, state: s });
   });
@@ -200,7 +200,7 @@ describe("save", () => {
     const { deposit: _d, wallClock: _w, help: _h, turbo: _t, ...v2 } = s;
     const loaded = parseSave(JSON.stringify({ ...v2, saveVersion: 2 }));
     expect(loaded).toEqual({ ok: true, state: { ...s, ...EMPTY_M4B }, migratedFrom: 2 });
-    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(7);
+    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(8);
     expect(s.deposit).toEqual({ amount: 0, filledSeconds: 0, capLevel: 0 });
     expect(s.wallClock).toEqual({ lastSeenMs: null, firstSeenMs: null });
   });
@@ -254,6 +254,7 @@ describe("save", () => {
   it.each(LIVE.eras.map((e, i) => [e.name, i] as const))("round-trips a state with every field set, in the %s (M4a AC 13)", (_name, eraIndex) => {
     const era = LIVE.eras[eraIndex]!;
     const last = eraIndex === LIVE.eras.length - 1;
+    const capsuleOpen = eraReached({ eraIndex }, LIVE.capsule.era, LIVE);
     const s: GameState = {
       saveVersion: SAVE_VERSION,
       rngState: 77,
@@ -273,11 +274,12 @@ describe("save", () => {
       energy: { amount: 7, refillSeconds: 900.5 },
       // No raids in the Garage: a raid there would be dropped.
       raid: eraIndex === 0 ? null : { levelId: "safe", targetId: "rex", unit: 123.5, seed: 99, safes: [{ kind: "coins", units: 2 }, { kind: "empty" }, { kind: "alarm" }, { kind: "energy", energy: 2 }, { kind: "empty" }], opened: [4, 0] },
+      capsule: capsuleOpen ? { flightSeconds: 7200, secondsLeft: 1800.5, pays: 4321.5 } : null,
     };
     const start = createInitialState(0, LIVE);
     for (const key of Object.keys(start) as (keyof GameState)[]) {
       // Nothing is left at its start value, so a field that isn't read back would show.
-      const same = key === "saveVersion" || (key === "eraIndex" && eraIndex === 0) || (key === "lastEraRuns" && !last) || (key === "raid" && eraIndex === 0);
+      const same = key === "saveVersion" || (key === "eraIndex" && eraIndex === 0) || (key === "lastEraRuns" && !last) || (key === "raid" && eraIndex === 0) || (key === "capsule" && !capsuleOpen);
       if (!same) expect(s[key], key).not.toEqual(start[key]);
     }
     expect(parseSave(serializeSave(s), LIVE)).toEqual({ ok: true, state: s });

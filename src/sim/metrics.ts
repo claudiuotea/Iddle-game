@@ -90,6 +90,7 @@ export interface EraMetrics {
   ordersEarned: number;
   cardsWorth: number;
   raidsEarned: number;
+  capsuleEarned: number;
   /** Returns from time away; lostSeconds = away time after the deposit was full, on countLost of them. */
   returns: { count: number; countLost: number; lostSeconds: number };
   capHours: number;

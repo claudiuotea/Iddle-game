@@ -36,6 +36,19 @@ describe("oneTimeMessages", () => {
     expect(oneTimeMessages(inEra(2), inEra(3))).toEqual([]);
   });
 
+  it("points to the capsule when the second line of its era is unlocked, and says when it lands", () => {
+    const eraIndex = CONTENT.eras.findIndex((e) => e.id === CONTENT.capsule.era);
+    const inEra = (count: number): GameState =>
+      CONTENT.eras[eraIndex]!.lines.slice(0, count).reduce((s, l) => withLineFields(s, l.id, { level: 1 }), { ...start, eraIndex, lines: createInitialState(1).lines });
+    expect(oneTimeMessages(inEra(1), inEra(2))).toEqual(["New: the capsule! Tap CAPSULE to send it away for money."]);
+    const flying = (secondsLeft: number): GameState => ({ ...inEra(2), capsule: { flightSeconds: 7200, secondsLeft, pays: 5 } });
+    expect(oneTimeMessages(flying(2), flying(1))).toEqual([]);
+    expect(oneTimeMessages(flying(1), flying(0))).toEqual(["Your capsule is back! Tap it to collect."]);
+    expect(oneTimeMessages(flying(1), flying(0), true)).toEqual([]);
+    expect(oneTimeMessages(flying(0), flying(0))).toEqual([]);
+    expect(oneTimeMessages(flying(0), inEra(2))).toEqual([]);
+  });
+
   it("says nothing about the era change itself", () => {
     expect(oneTimeMessages(unlocked(CONTENT.eras[0]!.lines.map((l) => l.id)), { ...start, eraIndex: 1, lines: {} })).toEqual([]);
   });

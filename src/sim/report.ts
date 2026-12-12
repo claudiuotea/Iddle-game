@@ -197,8 +197,8 @@ export function repeatTable(rows: RepeatRow[], eraName: string): string {
 
 export function runTable(rows: RunRow[], lastEraName: string): string {
   return `WHOLE RUN (p10 / median / p90)\n${table([
-    ["Player type", "players", `first ${lastEraName} finished`, "Blueprints at the end", "highest money of any player", "rush orders", "share of income", "Turbo cards", "share of income", "raids", "alarms", "share of income"],
-    ...rows.map((r) => [r.who, String(r.players), spread(r.allErasDone, days), spread(r.blueprints, count), money(r.highestCoins), spread(r.orders, count), percent(r.ordersShare), spread(r.cards, count), percent(r.cardsShare), spread(r.raids, count), percent(r.alarmShare), percent(r.raidsShare)]),
+    ["Player type", "players", `first ${lastEraName} finished`, "Blueprints at the end", "highest money of any player", "rush orders", "share of income", "Turbo cards", "share of income", "raids", "alarms", "share of income", "capsule: share of income"],
+    ...rows.map((r) => [r.who, String(r.players), spread(r.allErasDone, days), spread(r.blueprints, count), money(r.highestCoins), spread(r.orders, count), percent(r.ordersShare), spread(r.cards, count), percent(r.cardsShare), spread(r.raids, count), percent(r.alarmShare), percent(r.raidsShare), percent(r.capsuleShare)]),
   ])}`;
 }
 
