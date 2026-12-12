@@ -1,10 +1,10 @@
 # Status and next steps
 
-Last updated: 2026-12-12 (M4a merged). Updated at the end of every milestone.
+Last updated: 2026-12-12 (M4b merged). Updated at the end of every milestone.
 
 ## Resume here
-**M4a is done and merged into `main`** (2026-12-12). Next, in this order:
-1. **M4b (help for stuck players, Turbo meter): approved and being built** on branch `m4b-help-turbo`. Plan: `docs/milestones/M4b.md`, decisions in §10.
+**M4b is done and merged into `main`** (2026-12-12). Next, in this order:
+1. **Plan M5 (raids)**, with the user's decisions before any code.
 2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
    `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
 
@@ -26,6 +26,7 @@ never in the release build, and the test build is never published as the real ga
   Final review: `docs/milestones/M3-review.md`.
 - **M4a, six eras, era change, Blueprints, simulator for six eras:** merged into `main` on 2026-12-12, before a playtest by the user (user decision: not much time on
   that now). Final review: `docs/milestones/M4a-review.md`.
+- **M4b, help for stuck players and the Turbo meter:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M4b.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
@@ -47,7 +48,7 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   goal repetitive and gave every run other requirements
   ([devlog](https://meapps.itch.io/terminal-colony-deep-core/devlog/1111944/prestige-requirements-redesign)). **User decision:** keep the goal
   rising by 15% of the first one, and later give each Galaxy its own twist that is shown before the jump. Design the twists after M6.
-- **M4b (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
+- **M9 (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
 - **M10:** full design pass over every screen, with the final art: all items in "Small UI follow-ups" below and in the UI reviews, and the simpler bicycle.
 - **M10, saving:** use native storage and wait for the write after an era change (later also after purchases). Today a crash of the whole browser can lose the
   last minute, including an era change; nothing is doubled. **Must be fixed before real purchases exist.** Also tell the player when the
@@ -59,7 +60,9 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   two fingers on two vehicles count as one tap.
 - **M4a playtest, whenever the user has time:** the list in `docs/milestones/M4a-review.md`, "Before the merge" and "Not verified here". A "Get goal money" button for test games
   would make era changes quick to try (proposal, put off by the user).
-- **M4b, first step:** the two small findings 2 and 4 of the M4a review (income factor of a jump from core; a test for "no era change while Welcome back is open").
+- **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
+  (idea: show the amount left); on very expensive things the sale saves little or nothing.
+- **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)

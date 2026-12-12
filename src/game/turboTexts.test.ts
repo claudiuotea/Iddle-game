@@ -12,6 +12,7 @@ const factory = (turbo: Partial<GameState["turbo"]> = {}): GameState => {
   const s = startState(1, typicalStart("factory", CONTENT), CONTENT);
   return { ...s, turbo: { ...s.turbo, ...turbo } };
 };
+const locked = (s: GameState) => getGarageView(s).lines.find((l) => l.isNextUnlock)!;
 const FULL = CONTENT.turbo.tapsToFill;
 
 describe("Turbo texts", () => {
@@ -46,7 +47,6 @@ describe("Turbo texts", () => {
 
   it("marks a price with what the sale really takes off", () => {
     expect([0, 0.004, 0.0996, 0.1].map(saleMark)).toEqual([null, null, "−10%", "−10%"]);
-    const locked = (s: GameState) => getGarageView(s).lines.find((l) => l.isNextUnlock)!;
     const before = factory({ charge: FULL });
     expect(locked(before).unlockSaleOff).toBe(0);
     const full = locked(before).unlockCost;
@@ -58,6 +58,13 @@ describe("Turbo texts", () => {
     expect(saleMark(view.unlockSaleOff)).toBe("−10%");
     const rich = { ...onSale, coins: full };
     expect(ok(unlockLine(rich, view.id)).coins).toBeCloseTo(full - view.unlockCost, 6);
+  });
+
+  it("a purchase that saves nothing neither starts the sale's clock nor uses it up (QA finding 1)", () => {
+    const price = locked(factory()).unlockCost;
+    const tiny = { ...factory({ sale: { savingLeft: price * 0.0001, secondsLeft: 30, started: false } }), coins: price };
+    expect(locked(tiny).unlockCost).toBe(price);
+    expect(ok(unlockLine(tiny, locked(tiny).id)).turbo.sale).toEqual(tiny.turbo.sale);
   });
 
   it("the bag's number is what it pays", () => {

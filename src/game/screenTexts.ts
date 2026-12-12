@@ -6,6 +6,7 @@ import { CONTENT } from "../content";
 import type { HelpView } from "../core/help";
 import type { GarageView, LineView } from "../core/view";
 import { formatCount, formatMoney, formatRate, formatTime } from "./format";
+import { saleMark } from "./turboTexts";
 
 /** "Galaxy", and in its repeated runs "Galaxy 2", "Galaxy 3", … */
 export function eraTitle(name: string, run: number): string {
@@ -76,7 +77,7 @@ export interface GoalStripData {
   /** Tapping the strip opens something: "›" shows it while affordable. */
   opensSheet: boolean;
   icon: "goal" | "house" | "rocket" | "piggy" | "rush";
-  /** The Turbo sale lowers the price. */
+  /** The Turbo sale lowers the price noticeably: the same rule as the mark on the buttons. */
   onSale: boolean;
   /** A rush order on offer: what it pays, with an ACCEPT button instead of the bar and the price. */
   offer: string | null;
@@ -113,7 +114,7 @@ export function goalStripData(view: Pick<GarageView, "goal" | "coins">, help: He
     call: g.kind === "eraGoal" ? "Tap to see what you get" : null,
     opensSheet: g.kind !== "unlockLine",
     icon: look,
-    onSale: g.saleOff > 0,
+    onSale: saleMark(g.saleOff) !== null,
     offer: null,
   };
   if (g.canBuy || help.kind === "none") return goal;

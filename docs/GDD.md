@@ -248,15 +248,17 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 
 - Tapping a vehicle moves its current repair forward (tap power can be upgraded in the shop).
 - Taps are limited to **10 per second**, so auto-clickers gain nothing.
-- Every tap also fills the **Turbo meter**, which needs **50 taps**.
-- When it's full, **pick 1 of 3 random cards**:
-  - 2× income for 60 s
-  - +1 energy
-  - a coin bag (5 minutes of income)
-  - rare: 1 shield
-- **"Watch ad: take all 3."**
-- The meter can be filled at most **3 times per hour**.
-- Opens in the **Factory** (era 3) and is built in M4b, with a **discount** card added (user idea, 2026-12-10). Cards and numbers above are old starting values; they are settled in the M4b plan.
+- **Turbo meter** (built in M4b, `docs/milestones/M4b.md`): opens in the **Factory** (era 3) and stays. **50 taps** fill it; it also fills slowly by itself (1 every 4 s of play).
+- When it's full, **pick 1 of 3 cards**, face up. A full meter waits; after a pick it rests for 20 minutes, also while the player is away.
+  - **Income ×2** for 3 minutes of play (pauses while away)
+  - **Coin bag:** 3 minutes of income, at most 1% of the era goal
+  - **Sale:** −10% on vehicles, mechanics and Shop items for 30 s from the first purchase that saves something; saves at most 3 minutes of income in total. Never on levels, deposit levels or the era goal
+- Later: +1 energy (M5) and a rare shield card (M6); from then on 3 cards are drawn, and the draw is saved. **"Watch ad: take all 3"** comes in M8.
+
+### 10.1 Help for stuck players (M4b)
+- After 2 minutes of play without a meaningful purchase (3 from the Workshop on), the goal strip says how long to save: "Save 2 min for Motorbike!" (only up to 10 minutes).
+- After 3 minutes it offers a **rush order**: 20 s, faster with taps on that vehicle, pays 60 s of income (at most 2% of the era goal), then a 10-minute pause.
+- Always visible and the same for everyone; nothing changes prices or income secretly. Waiting for rush orders is slower than playing (checked by the simulator).
 
 ## 11. Daily systems
 
@@ -344,7 +346,7 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
    | *Payer* | Casual, plus starter pack, ×2 boost and occasional bundles |
    | *Lapsing* | Starts active and visits less and less each week, to test whether coming back after a break still feels good |
 
-   **Three extra types for checks,** played only when named and not part of the mix: *Never saves* (Active, but always buys the cheapest thing: can such a player get stuck?),
+   **Extra types for checks** (since M4b also *Active who waits for orders*), played only when named and not part of the mix: *Never saves* (Active, but always buys the cheapest thing: can such a player get stuck?),
    *Active who waits* and *Active who waits once* (an absence before every era change, or only before leaving the Garage: does waiting pay?).
 
    **Mixed population:** we also run a mix of presets (e.g. 40% Casual, 20% Idle, 15% Impulsive, 10% Slow and steady, 10% Ad watcher, 5% Payer). Raid targets and raiders are drawn from that mix, so for example an Impulsive player's raids land on Slow and steady players. This is how raid fairness between player types is checked.

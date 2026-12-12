@@ -159,3 +159,11 @@ These override anything above that disagrees.
 2. **Turbo (D2):** tapping fills it, and it also moves slowly by itself (option A).
 3. **Help (D3):** hint and rush order only (option A).
 4. **Checks (D4):** enough to catch big problems that would cost time or players later; everything is reviewed in detail at the end (M9, M10). The main session builds, one `qa-tester` checks (option A).
+
+## 11. Checks and final review (2026-12-12)
+
+- Independent `qa-tester`: all 13 criteria pass, no serious bug. Tests: `src/core/m4b.qa.test.ts`, `src/game/m4b.qa.test.ts`. Played in headless Chrome at 320×568, 360×640 and 390×844 without console errors.
+- **Fixed:** a purchase so expensive that the sale's limit saves nothing started the sale's clock. Now it leaves the sale as it is. The pink goal price now follows the same rule as the marks on the buttons.
+- **Put off to M10:** see `docs/STATUS.md`.
+- **Not checked:** real phones, hiding and showing the tab in a real browser with effects running (only in tests), two tabs with effects, a playtest by a person.
+- The plan's M4a findings are done: finding 2 (income factor from core) and finding 4 (`src/game/returnFlow.test.ts`).
