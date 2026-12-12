@@ -6,6 +6,7 @@
  */
 import * as Phaser from "phaser";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine, type ActionResult } from "../../core/actions";
+import { getCapsule } from "../../core/capsule";
 import { buyDepositCap, collectDeposit } from "../../core/deposit";
 import { previewEraChange } from "../../core/eraChange";
 import type { GameEvent } from "../../core/events";
@@ -21,6 +22,7 @@ import { playSfx } from "../sound";
 import { BottomNav } from "../ui/BottomNav";
 import { BuyToggle } from "../ui/BuyToggle";
 import { CardFeedback } from "../ui/CardFeedback";
+import { CapsuleFlow } from "../ui/CapsuleFlow";
 import { CoinFx } from "../ui/CoinFx";
 import { DepositChip } from "../ui/DepositChip";
 import { DepositSheet } from "../ui/DepositSheet";
@@ -77,6 +79,7 @@ export class GarageScene extends Phaser.Scene {
   private help!: HelpView;
   private turbo!: TurboFlow;
   private raids!: RaidFlow;
+  private capsule!: CapsuleFlow;
   private buyAmount: BuyAmount = 1;
   private cards: LineCard[] = [];
   private hud!: Hud;
@@ -224,6 +227,14 @@ export class GarageScene extends Phaser.Scene {
         return result;
       },
     });
+    this.capsule = new CapsuleFlow(this, getCapsule(this.state), {
+      toast: () => this.toast,
+      coinFx: this.coinFx,
+      hud: this.hud,
+      inputGuarded: () => this.inputGuarded(),
+      view: () => getCapsule(this.state),
+      run: (action) => this.session.run(action),
+    });
     this.shop = new ShopSheet(this, {
       onBuy: (id) => this.onBuyShopItem(id),
       onLockedTap: (lineName) => {
@@ -316,6 +327,7 @@ export class GarageScene extends Phaser.Scene {
     this.depositSheet.close();
     this.turbo.close();
     this.raids.close();
+    this.capsule.close();
     this.journey.close();
     this.moveScreen.close();
   }
@@ -398,6 +410,7 @@ export class GarageScene extends Phaser.Scene {
     if (!this.tabBanner.isShown && !opens) this.goal.update(goalStripData(view, this.help), timeMs);
     this.turbo.update(turbo, timeMs);
     this.raids.update(getRaids(this.state), timeMs);
+    this.capsule.update(getCapsule(this.state));
     view.lines.forEach((line, i) => {
       this.cards[i]!.update(
         line,
