@@ -9,7 +9,7 @@ import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type Saf
 import type { TurboCard } from "./turboDraw";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export interface LineState {
   /** 0 = locked, >= 1 = unlocked. */
@@ -91,6 +91,14 @@ export interface RaidState {
   opened: number[];
 }
 
+/** The capsule on a flight or landed (capsule.ts). The reward is fixed when it starts. */
+export interface CapsuleState {
+  flightSeconds: number;
+  /** 0: landed, waits to be collected. */
+  secondsLeft: number;
+  pays: number;
+}
+
 export interface GameState {
   saveVersion: number;
   rngState: number;
@@ -117,6 +125,7 @@ export interface GameState {
   turbo: TurboState;
   energy: EnergyState;
   raid: RaidState | null;
+  capsule: CapsuleState | null;
 }
 
 /**
@@ -139,6 +148,8 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   energy: "kept",
   /** An era change isn't possible during a raid. */
   raid: "reset",
+  /** Its flown part counts like the deposit (eraChange.ts). */
+  capsule: "reset",
   /** The era change sets these two to their new values. */
   blueprints: "kept",
   lastEraRuns: "kept",
@@ -189,6 +200,7 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
     turbo: { charge: 0, cards: [], restSeconds: 0, boostSeconds: 0, sale: null },
     energy: { amount: content.raids.energy.start, refillSeconds: 0 },
     raid: null,
+    capsule: null,
   };
 }
 

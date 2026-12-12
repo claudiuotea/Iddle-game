@@ -17,6 +17,7 @@ import { withoutBoosts } from "../core/modifiers";
 import { noteWallClock, returnFromAway } from "../core/offline";
 import { lineStats, tapProgress, tickWithEvents, tickWithPlay } from "../core/production";
 import { applyPurchase, type PurchaseOption } from "../core/purchases";
+import { capsuleWorth, collectCapsule, sendCapsule } from "../core/capsule";
 import { getRaids, openSafe, startRaid, stopRaid } from "../core/raid";
 import type { Rng } from "../core/rng";
 import { createInitialState, currentEra, eraReached, type GameState } from "../core/state";
@@ -56,13 +57,15 @@ export type RecordedAction =
   | { atSeconds: number; kind: "buy"; option: PurchaseOption }
   | { atSeconds: number; kind: "order" }
   | { atSeconds: number; kind: "card"; card: TurboCard }
-  | { atSeconds: number; kind: "raid"; step: { start: string } | { open: number } | "stop" };
+  | { atSeconds: number; kind: "raid"; step: { start: string } | { open: number } | "stop" }
+  | { atSeconds: number; kind: "capsule"; step: { send: number } | "collect" };
 
 /** Fake wall clock at the start (ms since the epoch); the simulator never reads the real clock. */
 const WALL_START_MS = 1_700_000_000_000;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
-const SECONDS_PER_DAY = 24 * 3600;
+const HOURS_PER_DAY = 24;
+const SECONDS_PER_DAY = HOURS_PER_DAY * 3600;
 /** A run until an era's goal gives up in the Garage after this; a first visit "until the goal" also ends after the active limit. */
 const MAX_ACTIVE_SECONDS = 3 * 3600;
 const MAX_ELAPSED_SECONDS = 7 * SECONDS_PER_DAY;
@@ -103,6 +106,7 @@ const newEraTally = (active: number, state: GameState) => ({
   ordersEarned: 0,
   cardsWorth: 0,
   raidsEarned: 0,
+  capsuleEarned: 0,
   returns: { count: 0, countLost: 0, lostSeconds: 0 },
   analytics: {} as Record<string, number>,
   earned: 0,
@@ -257,6 +261,7 @@ class PlayerRun {
       look = this.nextLook(look, end);
       this.playUntil(Math.min(look * lookSeconds, end));
     }
+    this.sendCapsuleAway();
     // A visit counts as a whole when it ends; the visit that reaches the goal is already counted in its era.
     if (this.visitHadPurchase) this.era.visitsWithPurchase++;
     this.era.emptyRun = this.visitHadPurchase ? 0 : this.era.emptyRun + 1;
@@ -292,6 +297,7 @@ class PlayerRun {
   private lookAtScreen(): void {
     if (this.decidedOnSale !== (this.state.turbo.sale !== null)) this.decide();
     this.takeHelpAndCards();
+    this.collectLandedCapsule();
     while (this.wantsRaid(this.state)) this.playRaid();
     if (this.brokeSince !== null && canPay(this.state, this.cheapest)) this.endBroke();
     for (let i = 0; i < this.traits.buysPerLook; i++) {
@@ -349,6 +355,26 @@ class PlayerRun {
     if (spends === "lateInEra") return state.coins >= eraGoalCost(state, this.content) / 2;
     // A player who waits for full energy then spends all of it in this visit.
     return spends === "atOnce" || state.energy.amount >= energy.max || this.spendingEnergy;
+  }
+
+  private collectLandedCapsule(): void {
+    if (this.state.capsule?.secondsLeft !== 0) return;
+    const collected = collectCapsule(this.state, this.content);
+    if (!collected.ok) throw new Error(`capsule failed: ${collected.reason}`);
+    this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "capsule", step: "collect" });
+    this.accept(collected.state, collected.events);
+  }
+
+  /** Before leaving: the longest flight that is back by the usual next visit, otherwise the shortest. */
+  private sendCapsuleAway(): void {
+    if (this.state.capsule !== null || !eraReached(this.state, this.content.capsule.era, this.content)) return;
+    const gapHours = HOURS_PER_DAY / this.preset.visits.perDay;
+    const hours = this.content.capsule.flights.map((f) => f.hours).sort((a, b) => a - b);
+    const flight = hours.filter((h) => h <= gapHours).at(-1) ?? hours[0]!;
+    const sent = sendCapsule(this.state, flight, this.content);
+    if (!sent.ok) throw new Error(`capsule failed: ${sent.reason}`);
+    this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "capsule", step: { send: flight } });
+    this.accept(sent.state, sent.events);
   }
 
   /** A whole raid at one look; its few seconds are left out. Safes are opened from the first position on: the order is random anyway. */
@@ -416,6 +442,8 @@ class PlayerRun {
 
   private enterNextEra(): void {
     const promised = previewEraChange(this.state, this.content);
+    // Like the deposit, the era change brings the capsule in: money earned, then spent or left behind.
+    this.earned += capsuleWorth(this.state);
     const changed = changeEra(this.state, this.content);
     if (!changed.ok) throw new Error(`era change failed: ${changed.reason}`);
     const { blueprints, coins } = changed.state;
@@ -454,11 +482,13 @@ class PlayerRun {
     if (this.brokeSince !== null) cost = Math.min(cost, this.cheapest);
     const { lookSeconds } = this.traits;
     const last = Math.ceil(visitLength / lookSeconds);
-    // Also stop where a rush order can be accepted, the meter is full, or a sale ends.
+    // Also stop where a rush order can be accepted, the meter is full, a sale ends, or the capsule lands.
     const { turbo } = this.state;
     const waitsForOffer = this.secondsToOffer(this.state) > 0;
     const fills = turbo.charge < this.content.turbo.tapsToFill;
     const raids = this.wantsRaid(this.state);
+    const { capsule } = this.state;
+    const flying = capsule !== null && capsule.secondsLeft > 0;
     const enoughAt = (n: number) => {
       const { state } = this.jump(Math.min(n * lookSeconds, visitLength));
       return (
@@ -466,7 +496,8 @@ class PlayerRun {
         (waitsForOffer && this.secondsToOffer(state) <= 0) ||
         (fills && state.turbo.charge >= this.content.turbo.tapsToFill) ||
         (turbo.sale !== null && state.turbo.sale === null) ||
-        (!raids && this.wantsRaid(state))
+        (!raids && this.wantsRaid(state)) ||
+        (flying && state.capsule?.secondsLeft === 0)
       );
     };
 
@@ -478,6 +509,7 @@ class PlayerRun {
       const perSecond = this.content.turbo.chargePerSecond + this.traits.tapsPerSecond * this.traits.tapShare;
       wait = Math.min(wait, turbo.restSeconds + (this.content.turbo.tapsToFill - turbo.charge) / perSecond);
     }
+    if (flying) wait = Math.min(wait, capsule.secondsLeft);
     const { refillSeconds } = this.content.raids.energy;
     if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
       wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
@@ -568,6 +600,9 @@ class PlayerRun {
         this.addEarned(e.coins);
         this.era.raidsEarned += e.coins;
         if (e.outcome === "alarm") this.alarms++;
+      } else if (e.type === "capsuleCollected") {
+        this.addEarned(e.pays);
+        this.era.capsuleEarned += e.pays;
       } else if (e.type === "turboCardPicked") {
         if (e.card === "bag") {
           this.addEarned(e.amount);
@@ -687,6 +722,7 @@ class PlayerRun {
       ordersEarned: era.ordersEarned,
       cardsWorth: era.cardsWorth,
       raidsEarned: era.raidsEarned,
+      capsuleEarned: era.capsuleEarned,
       returns: era.returns,
       capHours: this.content.deposit.capLevels[state.deposit.capLevel]!.hours,
       analytics: era.analytics,

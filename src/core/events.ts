@@ -36,6 +36,8 @@ export type GameEvent =
       seed: number;
       opened: number[];
     }
+  | { type: "capsuleSent"; hours: number; pays: number }
+  | { type: "capsuleCollected"; hours: number; pays: number }
   /** `amount`: money in the coin bag, or the most the sale can save; 0 for the boost. */
   | { type: "turboCardPicked"; card: TurboCard; amount: number }
   | {

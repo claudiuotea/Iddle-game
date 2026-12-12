@@ -58,7 +58,7 @@ describe("what the simulator reports, measured again (seed 3, live content)", ()
           s = accepted.state;
           continue;
         }
-        if (action.kind === "card" || action.kind === "raid") throw new Error("no Turbo and no raids in the first era");
+        if (action.kind === "card" || action.kind === "raid" || action.kind === "capsule") throw new Error("no Turbo, raids or capsule in the first era");
         const { option } = action;
         const levelBefore = option.kind === "levels" ? s.lines[option.lineId]!.level : 0;
         const bought = applyPurchase(s, option);

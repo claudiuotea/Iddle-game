@@ -136,6 +136,15 @@ export const ECONOMY = {
       { id: "quasar", name: "Queen Quasar", era: "galaxy" },
     ],
   },
+  /** The capsule (docs/milestones/M5c.md §1). Longer flights pay less per hour. First guesses until M9. */
+  capsule: {
+    era: "orbit",
+    flights: [
+      { hours: 2, incomeSeconds: 600, maxGoalShare: 0.025 },
+      { hours: 4, incomeSeconds: 1080, maxGoalShare: 0.045 },
+      { hours: 8, incomeSeconds: 1800, maxGoalShare: 0.075 },
+    ],
+  },
   /** Turbo meter (GDD §10, docs/milestones/M4b.md §3.3). First guesses until M9. */
   turbo: {
     era: "factory",

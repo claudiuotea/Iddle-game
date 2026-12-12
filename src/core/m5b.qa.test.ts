@@ -177,7 +177,7 @@ describe("AC 9: version 6 saves", () => {
     const old = JSON.parse(V6) as GameState;
     const s = load(V6);
     // The sale runs, so it isn't drawn and the offer is certain.
-    expect(s).toEqual({ ...old, saveVersion: 7, turbo: { ...old.turbo, cards: ["boost", "bag", "energy"] } });
+    expect(s).toEqual({ ...old, saveVersion: 8, capsule: null, turbo: { ...old.turbo, cards: ["boost", "bag", "energy"] } });
     expect(load(V6)).toEqual(s);
     expect(reload(s)).toEqual(s);
     const end = ok(openSafe(ok(openSafe(s, 1)), 2));

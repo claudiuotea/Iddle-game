@@ -62,6 +62,7 @@ export interface RunRow {
   alarmShare: number;
   /** Loot as a share of all income of an era, from the era of raids on. */
   raidsShare: number;
+  capsuleShare: number;
 }
 
 export interface Crowd {
@@ -160,6 +161,7 @@ export function runRows(crowds: Crowd[], content: Content): RunRow[] {
     raids: quantiles(runs.map((r) => r.total.raids)),
     alarmShare: sum(runs.map((r) => r.total.alarms)) / Math.max(1, sum(runs.map((r) => r.total.raids))),
     raidsShare: averageShare(runs, (e) => e.raidsEarned, content.raids.era),
+    capsuleShare: averageShare(runs, (e) => e.capsuleEarned, content.capsule.era),
   }));
 }
 

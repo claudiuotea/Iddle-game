@@ -4,6 +4,8 @@ import { tapLine } from "../core/actions";
 import { acceptRushOrder } from "../core/help";
 import { tick } from "../core/production";
 import { applyPurchase } from "../core/purchases";
+import { collectCapsule, sendCapsule } from "../core/capsule";
+import { typicalStart } from "../core/eraStart";
 import { openSafe, startRaid, stopRaid, type RunningRaidView } from "../core/raid";
 import { createInitialState, type GameState } from "../core/state";
 import { ok } from "../core/testing";
@@ -42,6 +44,8 @@ function replay(s: GameState, action: RecordedAction) {
       return acceptRushOrder(s, SLOW);
     case "card":
       return pickTurboCard(s, action.card, SLOW);
+    case "capsule":
+      return action.step === "collect" ? collectCapsule(s, SLOW) : sendCapsule(s, action.step.send, SLOW);
     case "raid":
       if (action.step === "stop") return stopRaid(s, SLOW);
       return "start" in action.step ? startRaid(s, action.step.start, SLOW) : openSafe(s, action.step.open, SLOW);
@@ -213,6 +217,20 @@ describe("help and Turbo (M4b)", () => {
     expect(sum(holds.map((r) => r.total.orders))).toBeGreaterThan(0);
     expect(sum(holds.map((r) => r.ordersEarned))).toBeGreaterThan(0);
     expect(sum(holds.map((r) => r.goalActive!))).toBeGreaterThan(sum(plays.map((r) => r.goalActive!)));
+  });
+});
+
+describe("capsule (M5c)", () => {
+  it("every type uses it from its era on, in both modes, and the money adds up", () => {
+    for (const { id } of PRESETS) {
+      for (const mode of MODES) {
+        if (mode === "exact" && id === "optimizer") continue; // slow, adds nothing
+        const { eras, total, brokenRules } = simulatePlayer(findPreset(id), { content: ERAS, seed: 5, mode, start: typicalStart("moon", ERAS), until: { kind: "days", days: 3 } });
+        expect(eras.reduce((n, e) => n + (e.analytics.capsule_sent ?? 0), 0), id).toBeGreaterThan(0);
+        expect(brokenRules, id).toEqual([]);
+        expect(total.earned, id).toBeGreaterThan(0);
+      }
+    }
   });
 });
 

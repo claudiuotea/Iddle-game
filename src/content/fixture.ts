@@ -101,6 +101,14 @@ export const CONTENT: Content = {
   },
   prestige: { incomePerBlueprint: 0.05, blueprintsAtGoal: 5, blueprintPower: 0.5, maxPerChange: 10, carryShare: 0.01, repeatGoalGrowth: 0.15 },
   help: { firstEraHintSeconds: 120, hintSeconds: 180, hintMaxWaitSeconds: 600, orderAfterSeconds: 180, orderPaySeconds: 60, orderMaxGoalShare: 0.02, orderRunSeconds: 20, orderTapSeconds: 0.5, orderPauseSeconds: 600 },
+  capsule: {
+    era: "moon",
+    flights: [
+      { hours: 2, incomeSeconds: 600, maxGoalShare: 0.025 },
+      { hours: 4, incomeSeconds: 1080, maxGoalShare: 0.045 },
+      { hours: 8, incomeSeconds: 1800, maxGoalShare: 0.075 },
+    ],
+  },
   raids: {
     era: "yard",
     energy: { start: 5, refillSeconds: 1200, max: 10, maxWithRewards: 50 },

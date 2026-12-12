@@ -8,6 +8,7 @@
 import { CONTENT, type Content, type LineId, type SafeDef } from "../content";
 import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
+import { normalizeCapsule } from "./capsule";
 import { normalizeEnergy } from "./energy";
 import { normalizeRaid } from "./raid";
 import { TURBO_CARDS, drawCards, type TurboCard } from "./turboDraw";
@@ -76,6 +77,8 @@ const MIGRATIONS: Record<number, (raw: Raw, content: Content) => Raw> = {
   5: (raw, content) => ({ ...raw, saveVersion: 6, energy: { amount: content.raids.energy.start, refillSeconds: 0 }, raid: null }),
   // v6 (M5a) -> v7 (M5b): the Turbo offers drawn cards. A meter that is already full gets its draw in normalize.
   6: (raw) => ({ ...raw, saveVersion: 7, turbo: isObject(raw.turbo) ? { ...raw.turbo, cards: [] } : raw.turbo }),
+  // v7 (M5b) -> v8 (M5c): the capsule is at home.
+  7: (raw) => ({ ...raw, saveVersion: 8, capsule: null }),
 };
 
 class SaveError extends Error {
@@ -197,6 +200,7 @@ function validate(raw: Raw, content: Content): GameState {
   const sale = objOrNull(turbo, "sale");
   const energy = obj(raw, "energy");
   const raid = objOrNull(raw, "raid");
+  const capsule = objOrNull(raw, "capsule");
 
   return {
     saveVersion: SAVE_VERSION,
@@ -243,6 +247,7 @@ function validate(raw: Raw, content: Content): GameState {
       seed: num(raid, "seed"),
       opened: numbers(raid, "opened"),
     },
+    capsule: capsule && { flightSeconds: num(capsule, "flightSeconds"), secondsLeft: num(capsule, "secondsLeft"), pays: num(capsule, "pays") },
   };
 }
 
@@ -356,7 +361,7 @@ function normalize(raw: GameState, content: Content): GameState {
   const recentTapTimes = state.recentTapTimes
     .filter((t) => t > now - content.taps.windowSeconds && t <= now)
     .slice(-content.taps.maxPerSecond);
-  const fitted: GameState = { ...withLines, shopOwned, recentTapTimes, help, turbo, energy: normalizeEnergy(state.energy, content), raid: normalizeRaid({ ...withLines, shopOwned }, content) };
+  const fitted: GameState = { ...withLines, shopOwned, recentTapTimes, help, turbo, energy: normalizeEnergy(state.energy, content), raid: normalizeRaid({ ...withLines, shopOwned }, content), capsule: normalizeCapsule(state, content) };
   return turbo.charge >= content.turbo.tapsToFill ? withCards(fitted, state.turbo.cards, content) : fitted;
 }
 

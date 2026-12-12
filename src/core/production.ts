@@ -7,7 +7,7 @@ import { payMultiplier, speedMultiplier, tapPower } from "./modifiers";
 import { refillEnergy } from "./energy";
 import type { GameEvent } from "./events";
 import { advancePlayTime } from "./playTime";
-import { currentEra, findLineDef, type GameState, type LineState } from "./state";
+import { currentEra, findLineDef, type CapsuleState, type GameState, type LineState } from "./state";
 
 /**
  * Progress this close to a whole repair counts as complete. Float sums fall just short
@@ -264,7 +264,16 @@ export function advanceGameTime(state: GameState, seconds: number, content: Cont
   const windowStart = elapsedSeconds - content.taps.windowSeconds;
   const stale = state.recentTapTimes.some((t) => t <= windowStart);
   const recentTapTimes = stale ? state.recentTapTimes.filter((t) => t > windowStart) : state.recentTapTimes;
-  return { ...state, elapsedSeconds, recentTapTimes, energy: refillEnergy(state, seconds, content) };
+  return { ...state, elapsedSeconds, recentTapTimes, energy: refillEnergy(state, seconds, content), capsule: flyOn(state.capsule, seconds) };
+}
+
+/** A rest this small counts as landed (float noise of many small steps). */
+const LANDED_SECONDS = 1e-6;
+
+function flyOn(capsule: CapsuleState | null, seconds: number): CapsuleState | null {
+  if (capsule === null || capsule.secondsLeft === 0) return capsule;
+  const secondsLeft = capsule.secondsLeft - seconds;
+  return { ...capsule, secondsLeft: secondsLeft > LANDED_SECONDS ? secondsLeft : 0 };
 }
 
 /** tickWithEvents without the events. */
