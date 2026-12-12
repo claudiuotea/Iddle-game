@@ -1,6 +1,6 @@
 # M4a: Six eras, the era change, Blueprints and the goal button
 
-Status: **approved by the user on 2026-12-10** (decisions in §12), being built. Branch `m4-eras`.
+Status: **done, merged into `main` on 2026-12-12.** Approved by the user on 2026-12-10 (decisions in §12). Final review: [M4a-review.md](M4a-review.md).
 Inputs: [M4-numbers.md](M4-numbers.md) (numbers), [era-change.md](../ui/era-change.md) (screens, Part A), [M3-review.md](M3-review.md) §M4.
 **Where those two documents disagree with each other or with this plan, this plan wins** (§3). The user approved the plan; the recommendations
 marked [D1]-[D6] are settled in §12. **Rough numbers until M9** (user decision, `CLAUDE.md` "How deep to check"): the numbers are used as proposed, and only serious problems are fixed (§7). **[D1]-[D6]** marks everything that changes if the user decides otherwise.

@@ -1,17 +1,15 @@
 # Status and next steps
 
-Last updated: 2026-12-12 (M4a reviewed, before its playtest). Updated at the end of every milestone.
+Last updated: 2026-12-12 (M4a merged). Updated at the end of every milestone.
 
 ## Resume here
-**M4a (six eras, the era change, Blueprints, 6-era simulator) is built, checked and fixed** on branch `m4-eras` (plan and decisions:
-`docs/milestones/M4a.md`). Left, in this order:
-1. The architect's final review is done (2026-12-12): **nothing blocks the merge.** Findings and document updates: `docs/milestones/M4a-review.md`.
-   Finding 1 (an era change could wipe a future saved field that starts empty) is fixed. Finding 3 waits for M10 (user decision). Findings 2 and 4 (small) are open.
-2. **The user's playtest** at http://localhost:5173 (`npm run dev`); what to look at is in the review, "Before the merge". **Settings → Test eras** starts any era, each with its
-   own save (user decision, 2026-12-12). It is in the development version and in the test build (`npm run build:test`, `dist-test/`), never in the release build.
-   The full, realistic run comes when most of the game is done (M9 simulation, and the playtest from a new game before launch).
-3. Merge into `main`, then put the **test build** (`dist-test/`) on Cloudflare with the user, so other people can test too (see "Next milestones"). Never publish it as the real game.
-4. Plan M4b (help for stuck players, Turbo meter); the user approves the plan before any code.
+**M4a is done and merged into `main`** (2026-12-12). Next, in this order:
+1. Plan M4b (help for stuck players, Turbo meter); the user approves the plan before any code. Start with the notes for M4b in `docs/milestones/M4a-review.md`.
+2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
+   `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
+
+**Trying any era:** Settings → Test eras, each with its own save (user decision, 2026-12-12). It is in `npm run dev` and in the test build (`npm run build:test`, `dist-test/`),
+never in the release build, and the test build is never published as the real game.
 
 ## Dependencies (checked 2026-12-10, start of M4)
 0 known vulnerabilities. Phaser 4.3.0 came out today: wait about two weeks, then look at it (and at the flicker). TypeScript 7: wait. `@types/node`: tiny, no need.
@@ -26,6 +24,8 @@ Last updated: 2026-12-12 (M4a reviewed, before its playtest). Updated at the end
 - **M3, simulator v1 and the tuned Garage:** merged into `main` on 2026-12-10. The user played
   a little and found it not too slow, and chose to merge before a full 20-minute playtest; the stretch after the Motorbike is untested by a person.
   Final review: `docs/milestones/M3-review.md`.
+- **M4a, six eras, era change, Blueprints, simulator for six eras:** merged into `main` on 2026-12-12, before a playtest by the user (user decision: not much time on
+  that now). Final review: `docs/milestones/M4a-review.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
@@ -57,25 +57,20 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   locked deposit level covers its button; "New letters!" comes after letters are already visible in prices; waiting times like "51d 11h" early in an era
   are discouraging; empty space on the moving screen; the ✓ marks on the deposit ladder are faint; "van" is also said for rockets and Galaxy jumps;
   two fingers on two vehicles count as one tap.
+- **M4a playtest, whenever the user has time:** the list in `docs/milestones/M4a-review.md`, "Before the merge" and "Not verified here". A "Get goal money" button for test games
+  would make era changes quick to try (proposal, put off by the user).
+- **M4b, first step:** the two small findings 2 and 4 of the M4a review (income factor of a jump from core; a test for "no era change while Welcome back is open").
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)
 - **Flicker (fixed in M3):** whole layers vanished for single frames on NVIDIA with OpenGL; `antialiasGL: false` in `src/main.ts` stops it.
   Check it on a real phone (Android test) and again when Phaser is updated.
-- **M4:** income on screen doesn't move when a line without a mechanic gets better (after unlocking Scooter), so the goal's waiting time
-  is too long as well. Needs a value from core.
-- **M4:** with all upgrades bought nothing pulls the player on until the goal button exists, and the deposit's green "+" invites buying the
-  next era's cap.
-- **M4 or M9:** level buttons can't be compared between lines; "+$X/s" on automated lines would help players who buy the cheapest thing.
 - **M10:** buying in the Shop after a return could feel bigger, if the playtest shows it matters.
 - **"Please update the game" screen (M10):** add an "Update" button once there is a store build.
 - Coin pops of automated lines float into the empty row above the cards, and the "SPEED ×2!" banner covers the milestone label (M7, with the Turbo meter row).
 
 ## Large numbers (user decisions, 2026-12-10)
-- **M4:** after trillions, use letters: K, M, B, T, aa, ab, ac, … (replaces Qa, Qi, … Dc in `src/game/format.ts`).
-- **M4:** the game is mostly endless, and normal numbers stop at about 1e308 (then "infinity"). Measure in the 90-day simulation how
-  high money gets, also for the fastest players and repeated Galaxy runs. If it can get close, the `architect` brings the
-  options (a big-number format, or a design that slows the growth) to the user before the later eras are tuned.
+- **Done in M4a:** letters after trillions (K, M, B, T, aa, ab, …). Highest money in the 90-day simulation: 4.3e43, far below the limit of normal numbers (about 1e308).
 - **M10:** a setting "Scientific numbers" (1.4e15), off by default, used on every screen.
 
 ## Art and sound (user decisions, 2026-12-10)
@@ -137,7 +132,7 @@ other recommendations are **not decided yet**; each is brought to the user befor
 ## Next milestones
 | # | Milestone |
 |---|---|
-| M4a | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
+| M4a (**done**) | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
 | M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
 | M5 | Energy, raids, the safe-cracking minigame, revenge |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log |
@@ -146,9 +141,8 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | M8 | Ads and purchases (test mode first) |
 | M9 | **The careful balancing of the whole game** (90-day simulation, all systems in), starting from the "Put off" list |
 | M10 | **The careful design pass,** final art, sound, polish, Android build, starting from the "Put off" list |
-After M4a (user decision, 2026-12-10; the test build since 2026-12-12): put the test build (`dist-test/`) on a free web host so the user can play on the phone without the PC. Recommended:
-Cloudflare Pages with a login in front (the user has an account and uploads `dist-test/` by drag and drop; not before M4a is done). The login
-(Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
+After M4a, when the user wants it: the test build on Cloudflare Pages through the GitHub repository (see "Resume here"), so the user and others can play on a phone without the PC.
+A login in front (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
 
 Full list and "done when" criteria: `docs/GDD.md` §15.
 

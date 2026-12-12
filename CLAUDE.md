@@ -91,6 +91,6 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   Security fixes and Google Play deadlines don't wait.
 
 ## Git
-- Commit locally at the end of each milestone and after meaningful fixes. No remote yet (GitHub comes later).
+- Commit locally at the end of each milestone and after meaningful fixes. The remote is GitHub (`origin`).
 - One branch per milestone (`m1-garage-economy`, …), merged into `main` after the final review.
 - Never commit secrets (`.env`, keys).
