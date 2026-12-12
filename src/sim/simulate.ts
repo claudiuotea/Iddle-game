@@ -19,7 +19,7 @@ import type { Rng } from "../core/rng";
 import { createInitialState, currentEra, type GameState } from "../core/state";
 import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RepeatRun, type RunMetrics, type RunTotals } from "./metrics";
 import { VARIATION, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
-import { eraIndexOf, startState, type EraStart } from "./start";
+import { eraIndexOf, startState, type EraStart } from "../core/eraStart";
 import {
   cheapestCost,
   chooseNext,

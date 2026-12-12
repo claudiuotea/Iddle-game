@@ -8,7 +8,7 @@ import { CONTENT, type Content } from "../content";
 import { presetJobs, runJob } from "./crowd";
 import { findProblems, type Crowd } from "./eras";
 import { patchContent } from "./patch";
-import { typicalStart } from "./start";
+import { typicalStart } from "../core/eraStart";
 
 const PLAYERS = 25;
 /** The most common type, the one with the fewest visits, the one closest to the limits, and the one who could get stuck. */

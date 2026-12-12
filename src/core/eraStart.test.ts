@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
-import { noteWallClock, returnFromAway, returnScreenDue } from "../core/offline";
-import { parseSave, serializeSave } from "../core/save";
-import { createInitialState } from "../core/state";
-import { startState, typicalStart } from "./start";
+import { noteWallClock, returnFromAway, returnScreenDue } from "./offline";
+import { parseSave, serializeSave } from "./save";
+import { createInitialState } from "./state";
+import { startState, typicalStart } from "./eraStart";
 
 describe("starting in an era (M4a §5.2)", () => {
   it("brings the Blueprints of the eras before, all the money that can move along, and the deposit levels sold so far", () => {

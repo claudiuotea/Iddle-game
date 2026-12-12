@@ -29,12 +29,14 @@ import { MoveScreen } from "../ui/MoveScreen";
 import { ReturnFlow } from "../ui/ReturnFlow";
 import { ReturnModal } from "../ui/ReturnModal";
 import { SettingsPanel } from "../ui/SettingsPanel";
+import { TestMenu } from "../ui/TestMenu";
+import { TEST_MENU, chooseTestEra } from "../testSaves";
 import { ShopSheet } from "../ui/ShopSheet";
 import { TabBanner } from "../ui/TabBanner";
 import { Toast } from "../ui/Toast";
 import { drawBackdrop } from "../ui/backdrop";
 import { cssColor, eraLook } from "../ui/eraLook";
-import { DEPTH, T, getLook, getRenderScale, setLook } from "../ui/theme";
+import { CSS, DEPTH, FONT, T, addText, getLook, getRenderScale, setLook } from "../ui/theme";
 import { showUpdateMessage } from "../ui/updateMessage";
 
 /** Longest frame step (a stalled frame); time while hidden or closed is credited by returnFromAway. */
@@ -72,6 +74,8 @@ export class GarageScene extends Phaser.Scene {
   private toggle!: BuyToggle;
   private shop!: ShopSheet;
   private settings!: SettingsPanel;
+  /** Only in test versions of the game. */
+  private testMenu: TestMenu | null = null;
   private toast!: Toast;
   /** The last "Unlock X first" message shown from inside the Shop. */
   private shopToast: string | null = null;
@@ -97,7 +101,11 @@ export class GarageScene extends Phaser.Scene {
   /** The state at the last one-time message check. */
   private messagesUpTo!: GameState;
 
-  constructor(private readonly session: GameSession) {
+  /** `testEra`: the test game being played (testSaves.ts), null for the player's own game. */
+  constructor(
+    private readonly session: GameSession,
+    private readonly testEra: string | null = null,
+  ) {
     super("garage");
   }
 
@@ -211,7 +219,12 @@ export class GarageScene extends Phaser.Scene {
       onClose: () => playSfx("sfx.sheetClose", this.time.now),
     });
     this.tabBanner = new TabBanner(this, () => window.location.reload());
-    this.settings = new SettingsPanel(this, () => this.resetSave());
+    if (TEST_MENU) {
+      this.testMenu = new TestMenu(this, this.testEra, (era) => this.switchTestGame(era));
+      if (this.testEra !== null) addText(this, 128, 56, "TEST", FONT.small, CSS.goal, true).setOrigin(0.5).setDepth(DEPTH.hud);
+    }
+    const test = TEST_MENU ? { playing: this.testEra !== null, onOpen: () => this.testMenu?.show() } : null;
+    this.settings = new SettingsPanel(this, () => this.resetSave(), test);
     // Every exit of the return modal collects (decision 3), so these two cover every way it closes.
     this.returnModal = new ReturnModal(this, {
       onCollect: (from) => {
@@ -268,6 +281,7 @@ export class GarageScene extends Phaser.Scene {
   private closeEverything(): void {
     if (this.shop.isOpen) this.shop.close();
     if (this.settings.isOpen) this.settings.hide();
+    this.testMenu?.hide();
     this.depositSheet.close();
     this.journey.close();
     this.moveScreen.close();
@@ -591,6 +605,14 @@ export class GarageScene extends Phaser.Scene {
       this.moving = null;
       this.guardInput();
     });
+  }
+
+  /** Saves this game and loads the other one; the page reload makes sure nothing of this game is left. */
+  private switchTestGame(era: string | null): void {
+    if (!TEST_MENU) return;
+    this.session.save();
+    if (chooseTestEra(era)) window.location.reload();
+    else this.toast.show("This device couldn't switch games.");
   }
 
   private resetSave(): void {

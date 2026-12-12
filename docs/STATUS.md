@@ -1,14 +1,16 @@
 # Status and next steps
 
-Last updated: 2026-12-10 (end of M3). Updated at the end of every milestone.
+Last updated: 2026-12-12 (M4a reviewed, before its playtest). Updated at the end of every milestone.
 
 ## Resume here
 **M4a (six eras, the era change, Blueprints, 6-era simulator) is built, checked and fixed** on branch `m4-eras` (plan and decisions:
 `docs/milestones/M4a.md`). Left, in this order:
-1. The architect's final review, `docs/milestones/M4a-review.md` (if the file is missing, run it), and any fixes from it.
-2. The user's playtest at http://localhost:5173 (`npm run dev`). To start in any era: `npm run sim -- --save-eras <folder>` and README.md. An easy way to jump to an
-   era for the user is still to be made.
-3. Merge into `main`, then put the built game (`dist/`) on Cloudflare with the user (see "Next milestones").
+1. The architect's final review is done (2026-12-12): **nothing blocks the merge.** Findings and document updates: `docs/milestones/M4a-review.md`.
+   Finding 1 (an era change could wipe a future saved field that starts empty) is fixed. Finding 3 waits for M10 (user decision). Findings 2 and 4 (small) are open.
+2. **The user's playtest** at http://localhost:5173 (`npm run dev`); what to look at is in the review, "Before the merge". **Settings → Test eras** starts any era, each with its
+   own save (user decision, 2026-12-12). It is in the development version and in the test build (`npm run build:test`, `dist-test/`), never in the release build.
+   The full, realistic run comes when most of the game is done (M9 simulation, and the playtest from a new game before launch).
+3. Merge into `main`, then put the **test build** (`dist-test/`) on Cloudflare with the user, so other people can test too (see "Next milestones"). Never publish it as the real game.
 4. Plan M4b (help for stuck players, Turbo meter); the user approves the plan before any code.
 
 ## Dependencies (checked 2026-12-10, start of M4)
@@ -50,6 +52,7 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, saving:** use native storage and wait for the write after an era change (later also after purchases). Today a crash of the whole browser can lose the
   last minute, including an era change; nothing is doubled. **Must be fixed before real purchases exist.** Also tell the player when the
   device can't store the save.
+- **M10, from the M4a final review:** "Next stop" in "Your journey" lies under the button that confirms the era change, so a slow second tap can change era. Watch for it in the playtest.
 - **M10, from the M4a screen check:** the flying "+25%" starts on top of the coins; the message "Next: the Workshop!" covers a Level up button; the message for a
   locked deposit level covers its button; "New letters!" comes after letters are already visible in prices; waiting times like "51d 11h" early in an era
   are discouraging; empty space on the moving screen; the ✓ marks on the deposit ladder are faint; "van" is also said for rockets and Galaxy jumps;
@@ -143,8 +146,8 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | M8 | Ads and purchases (test mode first) |
 | M9 | **The careful balancing of the whole game** (90-day simulation, all systems in), starting from the "Put off" list |
 | M10 | **The careful design pass,** final art, sound, polish, Android build, starting from the "Put off" list |
-After M4a (user decision, 2026-12-10): put the built game (`dist/`) on a free web host so the user can play on the phone without the PC. Recommended:
-Cloudflare Pages with a login in front (the user has an account and uploads `dist/` by drag and drop; not before M4a is done). The login
+After M4a (user decision, 2026-12-10; the test build since 2026-12-12): put the test build (`dist-test/`) on a free web host so the user can play on the phone without the PC. Recommended:
+Cloudflare Pages with a login in front (the user has an account and uploads `dist-test/` by drag and drop; not before M4a is done). The login
 (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
 
 Full list and "done when" criteria: `docs/GDD.md` §15.

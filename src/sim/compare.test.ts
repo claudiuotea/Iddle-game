@@ -6,7 +6,7 @@ import { presetJobs, runJob } from "./crowd";
 import { playedEras, type PlayedEra } from "./metrics";
 import { PRESETS } from "./players";
 import type { SimOptions } from "./simulate";
-import { typicalStart } from "./start";
+import { typicalStart } from "../core/eraStart";
 import { slowed } from "./testing";
 
 const PLAYERS = 100;

@@ -26,7 +26,7 @@ import {
   toJson,
 } from "./report";
 import type { SimOptions } from "./simulate";
-import { eraIndexOf, startState, typicalStart } from "./start";
+import { eraIndexOf, startState, typicalStart } from "../core/eraStart";
 import { bandOf, judge } from "./targets";
 
 const HELP = `Usage: npm run sim -- [options]

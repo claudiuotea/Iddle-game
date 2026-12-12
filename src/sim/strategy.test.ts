@@ -9,7 +9,7 @@ import { createInitialState, type GameState } from "../core/state";
 import { ok, withLineFields } from "../core/testing";
 import { patchContent } from "./patch";
 import { PRESETS, findPreset, type PlayerTraits } from "./players";
-import { startState } from "./start";
+import { startState } from "../core/eraStart";
 import { cheapestCost, chooseNext, estimateIncome, idleManualLines, steadyPlay, tapTarget, tapTime, tapsBefore, type DecisionContext } from "./strategy";
 
 const C = CONTENT;

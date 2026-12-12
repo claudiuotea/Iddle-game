@@ -9,7 +9,7 @@ import { changeEra } from "../core/eraChange";
 import type { GameEvent } from "../core/events";
 import { noteWallClock, returnFromAway, type AwayReport } from "../core/offline";
 import { tickWithEvents } from "../core/production";
-import { createInitialState, type GameState } from "../core/state";
+import type { GameState } from "../core/state";
 import type { WallClock } from "./clock";
 import type { LoadOutcome, SaveSlot } from "./storage";
 
@@ -110,7 +110,7 @@ export class GameSession {
 
   /** "Reset save": replaces the save with a new game, whoever wrote it. Call start() afterwards. */
   reset(): void {
-    this.current = createInitialState(this.clock.now()); // random seed only
+    this.current = this.slot.newGame(this.clock.now()); // random seed only
     this.slot.overwrite(this.current);
   }
 

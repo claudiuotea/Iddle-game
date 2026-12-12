@@ -10,7 +10,8 @@ Mobile idle tycoon game with raids. Design: [docs/GDD.md](docs/GDD.md). **Status
 | `npm test` | Runs the tests |
 | `npm run typecheck` | Checks TypeScript types |
 | `npm run sim` | Runs the balance simulator in Node (see below) |
-| `npm run build` | Type-checks and builds the game into `dist/` |
+| `npm run build` | Type-checks and builds the game into `dist/` (the release, without the test menu) |
+| `npm run build:test` | Builds the test version into `dist-test/`: the same game plus Settings → Test eras. Never publish it as the real game |
 
 ### Simulator
 
@@ -37,6 +38,9 @@ they take, where they stall and which pacing targets hold. For several or later 
 | `npm run sim -- --workers 4 --json sim-reports/x.json` | Number of worker threads; also writes JSON (git-ignored folder) |
 
 `npm run sim -- --help` lists all options.
+
+**Playing in any era:** in `npm run dev` and the test version, Settings → Test eras. Each era has its own save (`g2g.test.<era>`), and "My game" goes back to
+the normal one (`g2g.save`). "Reset save" starts only the current one over.
 
 **Playing from a save file of `--save-eras`:** open the game, then in the browser's developer tools run
 `localStorage.setItem("g2g.save", '<contents of the file>')` and reload the page. It replaces the saved game at that address.

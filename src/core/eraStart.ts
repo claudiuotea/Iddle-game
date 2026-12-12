@@ -1,11 +1,11 @@
 /**
- * Starting a simulated player (or a save file for testers) at the beginning of a later era
+ * Starting a simulated player, a test game (game/testSaves.ts) or a save file for testers at the beginning of a later era
  * (docs/milestones/M4a.md §5.2, §5.3). The state is made by the game's own startEra.
  */
 import type { Content } from "../content";
-import { depositCapOpen } from "../core/deposit";
-import { previewEraChange } from "../core/eraChange";
-import { createInitialState, startEra, type GameState } from "../core/state";
+import { depositCapOpen } from "./deposit";
+import { previewEraChange } from "./eraChange";
+import { createInitialState, startEra, type GameState } from "./state";
 
 export interface EraStart {
   /** Id of the era. */
