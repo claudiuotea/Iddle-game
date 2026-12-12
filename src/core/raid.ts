@@ -63,6 +63,11 @@ export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: C
   return rollRaid(findLevel(raid.levelId, content)!, raid.seed, content).safes;
 }
 
+/** What was in the safes of a raid that is over, with their coins, by position. */
+export function raidContents(raid: RaidState, content: Content = CONTENT): { safe: SafeDef; coins: number }[] {
+  return raidLayout(raid, content).map((safe) => ({ safe, coins: unitsOf(safe) * raid.unit }));
+}
+
 /** Coins per unit of loot for a raid that starts now. */
 function lootUnit(state: GameState, content: Content): number {
   const { unitIncomeSeconds, unitMaxGoalShare } = content.raids;

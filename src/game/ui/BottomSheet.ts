@@ -8,6 +8,7 @@ import { COLOR, CSS, DEPTH, FONT, H, T, W, addText } from "./theme";
 
 export class BottomSheet {
   readonly content: Phaser.GameObjects.Container;
+  readonly title: Phaser.GameObjects.Text;
   readonly subtitle: Phaser.GameObjects.Text;
   private readonly dim: Phaser.GameObjects.Rectangle;
   private readonly closeZone: Phaser.GameObjects.Zone;
@@ -32,11 +33,12 @@ export class BottomSheet {
     body.strokeRoundedRect(0, 0, W, H - top + 40, { tl: 32, tr: 32, bl: 0, br: 0 });
     // The sheet swallows taps so nothing under it reacts.
     const blocker = scene.add.zone(0, 0, W, H - top).setOrigin(0).setInteractive();
+    this.title = addText(scene, 40, 20, title, FONT.title, CSS.textDark);
     this.subtitle = addText(scene, 40, 68, "", FONT.small, CSS.textMuted);
     this.content.add([
       body,
       blocker,
-      addText(scene, 40, 20, title, FONT.title, CSS.textDark),
+      this.title,
       this.subtitle,
       closeButton(scene, 616, 12, 80, () => this.close()),
     ]);

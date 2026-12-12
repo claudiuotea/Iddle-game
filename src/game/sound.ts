@@ -27,7 +27,11 @@ export type SfxHook =
   | "sfx.hint"
   | "sfx.rushOrder"
   | "sfx.turboReady"
-  | "sfx.turboCard";
+  | "sfx.turboCard"
+  | "sfx.raidStart"
+  | "sfx.safeOpen"
+  | "sfx.alarm"
+  | "sfx.raidLoot";
 
 const MIN_GAP_MS = 50;
 const lastPlayed = new Map<SfxHook, number>();

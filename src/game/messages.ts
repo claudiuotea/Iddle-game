@@ -1,5 +1,5 @@
 /**
- * Two messages every player sees once (docs/milestones/M4a.md §5.5). They hang on a moment that happens only once, so
+ * Messages every player sees once (docs/milestones/M4a.md §5.5). They hang on a moment that happens only once, so
  * nothing about them is saved. Pure.
  */
 import { CONTENT } from "../content";
@@ -16,6 +16,10 @@ export function oneTimeMessages(before: GameState, after: GameState): string[] {
   const next = CONTENT.eras[1];
   if (after.eraIndex === 0 && next && nextLockedLineId(before) !== null && nextLockedLineId(after) === null) {
     messages.push(`Next: ${next.phrase.the}! Tap ${currentEra(after).name.toUpperCase()} to see it.`);
+  }
+  const second = currentEra(after).lines[1];
+  if (currentEra(after).id === CONTENT.raids.era && second && nextLockedLineId(before) === second.id && nextLockedLineId(after) !== second.id) {
+    messages.push("New: raids! Tap RAID and open someone's safes.");
   }
   const lettersEra = CONTENT.eras.findIndex((e) => e.goal.cost >= FIRST_LETTERS);
   const passed = before.stats.coinsEarnedThisRun < FIRST_LETTERS && after.stats.coinsEarnedThisRun >= FIRST_LETTERS;

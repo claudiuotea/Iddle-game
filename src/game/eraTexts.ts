@@ -68,11 +68,12 @@ export function moveTexts(p: EraChangePreview, capHours = 0): MoveTexts {
   };
 }
 
-/** The deposit level that opens there; the last era has none. */
+/** The raids and the deposit level that open there; the last era has nothing new. */
 function newsText(to: EraRef, capHours: number): string | null {
   const level = CONTENT.deposit.capLevels.find((l) => l.era === to.id);
   if (!level) return "The last stop. Or is it?";
-  return level.hours > capHours ? `New here: deposit up to ${level.hours}h` : null;
+  const news = [to.id === CONTENT.raids.era ? "raids" : null, level.hours > capHours ? `deposit up to ${level.hours}h` : null].filter((n) => n !== null);
+  return news.length > 0 ? `New here: ${news.join(", ")}` : null;
 }
 
 function waitText(p: EraChangePreview, atMost: boolean): string {

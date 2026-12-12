@@ -11,6 +11,7 @@ import { previewEraChange } from "../../core/eraChange";
 import type { GameEvent } from "../../core/events";
 import { acceptRushOrder, getHelp, type HelpView } from "../../core/help";
 import { currentEra, eraRun, type GameState } from "../../core/state";
+import { getRaids } from "../../core/raid";
 import { getTurbo, pickTurboCard, type TurboCard } from "../../core/turbo";
 import { eraGoalName, getDepositView, getGarageView, type BuyAmount, type GarageView, type LineView } from "../../core/view";
 import type { EraChanged, GameSession } from "../GameSession";
@@ -29,6 +30,7 @@ import { GoalStrip } from "../ui/GoalStrip";
 import { Hud } from "../ui/Hud";
 import { JourneySheet } from "../ui/JourneySheet";
 import { MoveScreen } from "../ui/MoveScreen";
+import { RaidFlow } from "../ui/RaidFlow";
 import { ReturnFlow } from "../ui/ReturnFlow";
 import { ReturnModal } from "../ui/ReturnModal";
 import { SettingsPanel } from "../ui/SettingsPanel";
@@ -74,6 +76,7 @@ export class GarageScene extends Phaser.Scene {
   /** The help on the goal strip. */
   private help!: HelpView;
   private turbo!: TurboFlow;
+  private raids!: RaidFlow;
   private buyAmount: BuyAmount = 1;
   private cards: LineCard[] = [];
   private hud!: Hud;
@@ -208,6 +211,14 @@ export class GarageScene extends Phaser.Scene {
       inputGuarded: () => this.inputGuarded(),
       pick: (card) => this.onPickCard(card),
     });
+    this.raids = new RaidFlow(this, getRaids(this.state), {
+      toast: () => this.toast,
+      coinFx: this.coinFx,
+      hud: this.hud,
+      inputGuarded: () => this.inputGuarded(),
+      raid: () => this.state.raid,
+      run: (action) => this.session.run(action),
+    });
     this.shop = new ShopSheet(this, {
       onBuy: (id) => this.onBuyShopItem(id),
       onLockedTap: (lineName) => {
@@ -299,6 +310,7 @@ export class GarageScene extends Phaser.Scene {
     this.testMenu?.hide();
     this.depositSheet.close();
     this.turbo.close();
+    this.raids.close();
     this.journey.close();
     this.moveScreen.close();
   }
@@ -372,6 +384,7 @@ export class GarageScene extends Phaser.Scene {
     this.depositSheet.update(view.deposit, view.coins);
     if (!this.tabBanner.isShown) this.goal.update(goalStripData(view, this.help), timeMs);
     this.turbo.update(turbo, timeMs);
+    this.raids.update(getRaids(this.state));
     view.lines.forEach((line, i) => {
       this.cards[i]!.update(
         line,
@@ -607,6 +620,12 @@ export class GarageScene extends Phaser.Scene {
   // ---------- Era change ----------
 
   private openMoveScreen(): void {
+    // Core refuses to change era during a raid, so the way there leads through the raid.
+    if (this.state.raid !== null) {
+      this.raids.open();
+      this.toast.show("Finish your raid first");
+      return;
+    }
     const { capHours, capLevel } = this.view.deposit;
     // A message would cover the buttons (and is often the one that sent the player here).
     this.toast.hide();
@@ -614,8 +633,8 @@ export class GarageScene extends Phaser.Scene {
   }
 
   private journeyGoal() {
-    const { cost, canChange } = previewEraChange(this.state);
-    return { name: eraGoalName(this.state), cost, canPay: canChange, progress: Math.min(1, this.state.coins / cost) };
+    const { cost } = previewEraChange(this.state);
+    return { name: eraGoalName(this.state), cost, canPay: this.state.coins >= cost, progress: Math.min(1, this.state.coins / cost) };
   }
 
   private openJourney(): void {
