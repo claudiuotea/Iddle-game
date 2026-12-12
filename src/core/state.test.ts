@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CONTENT } from "../content";
 import { tick } from "./production";
-import { PRESTIGE_RULES, SAVE_VERSION, createInitialState, currentEra, eraRun, findLineDef, freshLines, nextRun, rebaseGameTime, startEra } from "./state";
+import { PRESTIGE_RULES, SAVE_VERSION, byPrestigeRules, createInitialState, currentEra, eraRun, findLineDef, freshLines, nextRun, rebaseGameTime, startEra } from "./state";
 import { deepFreeze } from "./testing";
 
 vi.mock("../content", () => import("../content/fixture"));
@@ -9,7 +9,7 @@ vi.mock("../content", () => import("../content/fixture"));
 /** Dotted paths of a state, descending into objects until a path classified in PRESTIGE_RULES. */
 function statePaths(value: unknown, prefix = ""): string[] {
   if (prefix !== "" && prefix in PRESTIGE_RULES) return [prefix];
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return [prefix];
+  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).length === 0) return [prefix];
   return Object.entries(value).flatMap(([k, v]) => statePaths(v, prefix === "" ? k : `${prefix}.${k}`));
 }
 
@@ -76,8 +76,8 @@ describe("game state", () => {
 
   it("a new unclassified field fails the prestige classification check", () => {
     const s = createInitialState(1);
-    const extended = { ...s, energy: 5, deposit: { ...s.deposit, shields: 2 } };
-    expect(statePaths(extended).filter((p) => !(p in PRESTIGE_RULES)).sort()).toEqual(["deposit.shields", "energy"]);
+    const extended = { ...s, energy: 5, purchases: {}, raidLog: [], deposit: { ...s.deposit, shields: 2 } };
+    expect(statePaths(extended).filter((p) => !(p in PRESTIGE_RULES)).sort()).toEqual(["deposit.shields", "energy", "purchases", "raidLog"]);
   });
 
   it("rebaseGameTime moves exactly the game-time stamps (elapsedSeconds, recentTapTimes)", () => {
@@ -137,6 +137,13 @@ describe("game state", () => {
     } finally {
       PRESTIGE_RULES.coins = rule;
     }
+  });
+
+  it("an era change refuses an unclassified field that starts empty, instead of wiping it", () => {
+    const s = createInitialState(1);
+    expect(() => byPrestigeRules("", { ...s, purchases: { noAds: true } }, { ...s, purchases: {} })).toThrow(/purchases/);
+    expect(() => byPrestigeRules("", { ...s, raidLog: [1] }, { ...s, raidLog: [] })).toThrow(/raidLog/);
+    expect(() => byPrestigeRules("", { ...s, raidLog: [1] }, { ...s, raidLog: [0] })).toThrow(/raidLog/);
   });
 
   it("nextRun goes through the eras once, then repeats the last one", () => {

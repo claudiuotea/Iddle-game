@@ -127,11 +127,14 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
   };
 }
 
-/** `kept` where PRESTIGE_RULES says "kept", otherwise `fresh`, for the part of the state at `path` ("" = all of it). */
-function byPrestigeRules(path: string, kept: unknown, fresh: unknown): unknown {
+/**
+ * `kept` where PRESTIGE_RULES says "kept", otherwise `fresh`, for the part of the state at `path` ("" = all of it).
+ * Lists and empty objects count as fields: without a rule they would silently start over, so they throw like any other field.
+ */
+export function byPrestigeRules(path: string, kept: unknown, fresh: unknown): unknown {
   const rule = PRESTIGE_RULES[path];
   if (rule !== undefined) return rule === "kept" ? kept : fresh;
-  if (typeof fresh !== "object" || fresh === null) throw new Error(`"${path}" is missing in PRESTIGE_RULES`);
+  if (typeof fresh !== "object" || fresh === null || Array.isArray(fresh) || Object.keys(fresh).length === 0) throw new Error(`"${path}" is missing in PRESTIGE_RULES`);
   const old = kept as Record<string, unknown>;
   return Object.fromEntries(
     Object.entries(fresh).map(([key, value]) => [key, byPrestigeRules(path === "" ? key : `${path}.${key}`, old[key], value)]),
