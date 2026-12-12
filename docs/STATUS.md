@@ -4,7 +4,8 @@ Last updated: 2026-12-12 (M4b merged). Updated at the end of every milestone.
 
 ## Resume here
 **M4b is done and merged into `main`** (2026-12-12). Next, in this order:
-1. **Plan M5 (raids)**, with the user's decisions before any code.
+1. **M5a (raids you can play): the plan waits for the user's approval,** `docs/milestones/M5a.md`, branch `m5a-raids`. M5 is split into M5a, M5b and M5c there.
+   The website https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) still shows the old `m4-eras` branch: its production branch must be `main` with the build command below, and a push starts the build.
 2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
    `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
 
