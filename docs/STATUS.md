@@ -165,10 +165,11 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
 | M6 | One raid at a time with an optional 2× or 3× stake (moved from M5); defending: incoming raids, shields, damage and repair, raid log, revenge |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
-| Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
-| M8 | Ads and purchases (test mode first) |
+| Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad (Google's public test ids, no account). The real consent form and several ad networks need accounts, so they move to "Connect the accounts" (user decision 2026-12-12). One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
+| M8 | Ads and purchases **without any account** (user decision 2026-12-12): simulated ads, purchases, consent and analytics behind the same interfaces the real ones will use, including failures (no ad, cancelled, pending, refunded, restored, offline) |
 | M9 | **The careful balancing of the whole game** (90-day simulation, all systems in), starting from the "Put off" list |
 | M10 | **The careful design pass,** final art, sound, polish, Android build, starting from the "Put off" list |
+| Connect the accounts (after M10, before launch) | Google Play developer, AdMob and analytics accounts; real ids in place of the simulated parts; real consent form, ad networks, test purchases on a phone. A release build must refuse simulated purchases and test ad ids. Then Google Play's closed test |
 The test build is online (see "Resume here"), so the user and others can play on a phone without the PC. A login in front (Cloudflare Access) is free under 50 users, but its setup asks for payment details; the user decides whether to use it. Saves stay per device.
 
 Full list and "done when" criteria: `docs/GDD.md` §15.
@@ -190,8 +191,8 @@ Testing tips: in the game, **Settings → Reset save** starts over (from M1). In
 
 ## Things for you (none block the work now)
 - Answer the open questions in `docs/GDD.md` §16 when you like.
-- Before M8: a Google Play developer account (one-time fee) and an AdMob account.
-- Around M8: find at least 12 testers (friends, family) for Google Play's 14-day closed test.
+- **After M10, not earlier (user decision, 2026-12-12):** a Google Play developer account (one-time fee), an AdMob account and an analytics account. Until then everything that needs them is simulated.
+- Around M10: find at least 12 testers (friends, family) for Google Play's 14-day closed test.
 - Before M10: art (cartoon 2D assets or an artist).
 - **When the game is close to done: run the full `marketing-launch` agent again.** The early run in
   `docs/marketing/` (2026-12-10) only covers features the game needs for marketing and automation ideas;

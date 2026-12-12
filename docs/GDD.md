@@ -475,9 +475,10 @@ Goal: simulate about 90 days of play for thousands of simulated players and find
 | M5c | Orbit capsule | Sent away for 2, 4 or 8 hours, fixed reward |
 | M6 | One raid at a time with an optional 2× or 3× stake; defending: incoming raids, shields, damage, repair, raid log, revenge | Return screen works, simulator checks raid losses |
 | M7 | Daily login, missions | All daily systems |
-| M8 | Ads and purchases (test mode) | All rewards work through the fake provider, then the real plugins |
+| M8 | Ads and purchases, simulated (no accounts) | All rewards work through the fake provider, failures included |
 | M9 | Long-run balancing (14.1) | 90-day simulation with all systems, best parameter set chosen, HTML report |
 | M10 | Art, sound, polish, Android build | Installs and plays on a phone |
+| Connect the accounts | Real ads, purchases, consent form and analytics (accounts made after M10, user decision 2026-12-12) | Test purchases and test ads work on a phone; a release build refuses the simulated ones |
 | Later | Real players backend (with **server time**, which closes the clock-rollback trick, see docs/STATUS.md), events, VIP pass, iOS | — |
 
 ### 15.1 Marketing-related additions to milestone plans (approved 2026-12-10)
@@ -490,7 +491,7 @@ From the early marketing research (`docs/marketing/in-game-features.md`). The ar
 | M5 | **Highlight log**: stores the seed and player inputs of big moments (era change, raid jackpot, revenge win) so they can be replayed exactly. |
 | M10 (moved from M5, 2026-12-12) | **Director mode**, **development builds only** (never in release builds): loads a scene in 9:16, 1:1 or 16:9 framing without debug text, so a script can record gameplay clips and store screenshots. The exploit-hunter checks that it can't be reached in a release build. |
 | M7 | Rules for when to ask for a store review (after happy moments only, from about day 3, never after a loss), as plain core logic. |
-| M8 | Real analytics provider and remote config, sharing one consent screen with ads. |
+| M8, then "Connect the accounts" | Analytics and remote config, sharing one consent screen with ads: simulated in M8, the real provider when the accounts exist. |
 | M10 | Native review dialog, share image cards, install-source tracking, app links. |
 
 ## 16. Open questions
