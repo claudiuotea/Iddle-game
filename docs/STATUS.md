@@ -4,7 +4,7 @@ Last updated: 2026-12-12 (M4a merged). Updated at the end of every milestone.
 
 ## Resume here
 **M4a is done and merged into `main`** (2026-12-12). Next, in this order:
-1. **M4b (help for stuck players, Turbo meter): the plan is written and waits for the user's decisions D1-D4,** `docs/milestones/M4b.md` §8, on branch `m4b-help-turbo`. No code before that.
+1. **M4b (help for stuck players, Turbo meter): approved and being built** on branch `m4b-help-turbo`. Plan: `docs/milestones/M4b.md`, decisions in §10.
 2. Later, when the user wants it (2026-12-12): put the **test build** on Cloudflare Pages, connected to the GitHub repository, so every push to `main` updates it. Build command
    `npm test && npm run build:test`, output `dist-test`, `NODE_VERSION` as on the development machine. Never start with an upload: such a project can't be connected to Git later.
 

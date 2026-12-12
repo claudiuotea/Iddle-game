@@ -1,6 +1,6 @@
 # M4b: Help for stuck players and the Turbo meter
 
-Status: **proposal, waits for the user's approval** (2026-12-12). Branch `m4b-help-turbo`.
+Status: **approved by the user on 2026-12-12** (decisions in §10), being built. Branch `m4b-help-turbo`.
 Inputs: [M4-numbers.md](M4-numbers.md) §8 (first numbers), [era-change.md](../ui/era-change.md) §10-11 (screens), [M3-review.md](M3-review.md) notes 19-27,
 [M4a-review.md](M4a-review.md) "Notes for M4b". Where they disagree with this plan, this plan wins. **[D1]-[D4]** marks what depends on a decision in §8.
 
@@ -44,13 +44,14 @@ earns boosted income and never counts as being stuck. Only the Turbo's rest also
 | Rest after picking a card | 20 min, also while away |
 | Card "Income ×2" | 3 min of play; picked again while running: the time is added |
 | Card "Coin bag" | 3 min of normal income, at most 1% of the era goal |
-| Card "Coupon" **[D1]** | −20% on the next vehicle, mechanic or Shop item, saves at most 3 min of normal income |
+| Card "Sale" **[D1]** | −10% on vehicles, mechanics and Shop items for 30 s of play. The clock starts with the first such purchase. Saves at most 3 min of normal income in total |
 
 - M4b has exactly three cards, so all three are always offered and nothing is random. Drawing cards, and storing the draw so that closing the game can't reroll it, comes with the fourth card in M5.
 - A full meter waits forever. Taps while it is full or resting don't fill it.
-- The coupon never applies to the era goal, deposit levels or ordinary levels. The most it can save is fixed when it is picked. Only one at a time: while one is unused, or when nothing is left to buy with it, its card is grey.
+- The sale never applies to the era goal, deposit levels or ordinary levels. The most it can save is fixed when it is picked; it ends when that is used up or the time is over. Only one at a time: while one is active or waiting, or when
+  nothing is left to buy with it, its card is grey. Without the limit, keeping the card for a full deposit would take 10% off hours of income in every visit.
 - Money from the bag and from boosted income counts for Blueprints like all other income. The limits above keep it small, also in Galaxy.
-- An era change ends a running boost, the coupon and any help. Meter, full state and rest are kept.
+- An era change ends a running boost, the sale and any help. Meter, full state and rest are kept.
 
 ## 4. Core and content
 
@@ -58,7 +59,7 @@ earns boosted income and never counts as being stuck. Only the Turbo's rest also
 interface GameState {
   …
   help: { stuckSeconds: number; pauseSeconds: number; order: { lineId: LineId; pays: number; secondsLeft: number; accepted: boolean } | null };
-  turbo: { charge: number; restSeconds: number; boostSeconds: number; coupon: { maxSaving: number } | null };
+  turbo: { charge: number; restSeconds: number; boostSeconds: number; sale: { savingLeft: number; secondsLeft: number; started: boolean } | null };
 }
 interface Content { …; help: {…}; turbo: { era: string; … } }        // every number of §3.2 and §3.3
 ```
@@ -67,16 +68,16 @@ interface Content { …; help: {…}; turbo: { era: string; … } }        // ev
 - **The end of a boost splits the time step inside `tickWithEvents` and `tickWithPlay`,** through one helper, so one long step and many short steps pay the same.
 - `activeModifiers` adds the boost as "all lines pay ×2". `withoutBoosts(state)` gives the normal income. It is used for deposit income, the goal's waiting time, `previewEraChange`, the bag, the rush order and the simulator's
   purchase decisions. Time away uses it as well.
-- The coupon sits in one function before `roundPrice`, used by `unlockCost`, `mechanicCost` and `shopItemCost`. So the price shown is the price charged, in the game and in the simulator.
+- The sale sits in one function before `roundPrice`, used by `unlockCost`, `mechanicCost` and `shopItemCost`. So the price shown is the price charged, in the game and in the simulator.
 - `SAVE_VERSION` 5 with a migration (both parts empty). `PRESTIGE_RULES`, `validate`, `normalize` (clamped) and the round-trip test get every new field.
 - Events and analytics: `hint_shown`, `rush_order_offered`, `rush_order_accepted`, `turbo_full`, `turbo_card_picked`.
 
 ## 5. Screens
 
-As `era-change.md` §10-11, with these changes: the numbers above, the coupon instead of a discount with a clock **[D1]**, and no ad row yet.
+As `era-change.md` §10-11, with these changes: the numbers above, the sale of §3.3 **[D1]**, and no ad row yet.
 - **Help** is on the goal strip only. No popup, no countdown for the offer, nothing covers a button.
-- **Turbo** is a ring in the second place of the bottom bar, under the thumb. The free row above the cards shows what is active: "×2 INCOME 1:42", "COUPON −20%".
-- A coupon marks every price it would lower with a pink "−20%".
+- **Turbo** is a ring in the second place of the bottom bar, under the thumb. The free row above the cards shows what is active: "×2 INCOME 1:42", "SALE −10%" (waiting) or "SALE −10% 0:24" (running).
+- A sale marks every price it lowers with a pink "−10%".
 - New files `TurboButton.ts`, `TurboSheet.ts`, `EffectRow.ts`. `GarageScene.ts` (624 lines) only gets the wiring.
 
 ## 6. Steps
@@ -95,7 +96,7 @@ As `era-change.md` §10-11, with these changes: the numbers above, the coupon in
 4. Nothing of the Turbo exists before the Factory. 50 accepted taps fill it; taps beyond 10 per second don't count.
 5. One step of 10 minutes and 2,400 steps of 0.25 s give the same money with a boost that ends in between.
 6. With a boost running, the deposit, waiting times, bag and rush order show the same numbers as without it. Closing the game pauses the boost, and an absence pays normal income.
-7. With a coupon, the price shown is the price charged for every vehicle, mechanic and Shop item, and it is used up by the first one. Levels, deposit levels and the era goal keep their price.
+7. With a sale, the price shown is the price charged for every vehicle, mechanic and Shop item. Its clock starts with the first one, and all purchases together never save more than the limit. Levels, deposit levels and the era goal keep their price.
 8. An era change follows §3.3, and the moving screen's preview still equals the result to the last digit.
 9. v1-v4 saves load unchanged with both parts empty. Edited saves (huge or negative timers, unknown line) load clamped, and money stays finite.
 10. The Garage still passes all M3 targets. No serious problem S1-S4 until Galaxy or over 90 days. Fast and exact mode agree within the M4a limits.
@@ -142,3 +143,11 @@ All numbers in §3 are first guesses. M9 tunes them.
 1. **Boosts touch the income code everywhere.** `withoutBoosts` and criteria 5 and 6 are the protection.
 2. **In later eras a 3-minute wait is normal,** so most players get a rush order in about every second visit. It is worth about 0.3% of income, so this is a question of feel: if it annoys in the playtest, the time goes up.
 3. **Cards may feel small.** That is on purpose until raids and ads exist; M9 looks at it again.
+
+## 10. Decisions (approved by the user, 2026-12-12)
+
+These override anything above that disagrees.
+1. **Discount card (D1):** a combination, the user's idea: 10% for 30 seconds. It waits until the first purchase starts the clock (§3.3).
+2. **Turbo (D2):** tapping fills it, and it also moves slowly by itself (option A).
+3. **Help (D3):** hint and rush order only (option A).
+4. **Checks (D4):** enough to catch big problems that would cost time or players later; everything is reviewed in detail at the end (M9, M10). The main session builds, one `qa-tester` checks (option A).
