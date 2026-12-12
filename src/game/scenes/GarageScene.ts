@@ -431,7 +431,7 @@ export class GarageScene extends Phaser.Scene {
     if (this.journey.isOpen) this.journey.update(this.journeyGoal());
     // Messages wait until the moving screen is closed and an opening safe has shown its content.
     if (this.moveScreen.isOpen || opens) return;
-    for (const message of oneTimeMessages(this.messagesUpTo, this.state)) this.toast.show(message, MESSAGE_TOAST_MS);
+    for (const message of oneTimeMessages(this.messagesUpTo, this.state, this.capsule.isOpen)) this.toast.show(message, MESSAGE_TOAST_MS);
     this.messagesUpTo = this.state;
   }
 

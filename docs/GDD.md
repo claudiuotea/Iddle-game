@@ -56,7 +56,7 @@ Six eras. Each has 3 vehicle lines (decided 2026-12-10; they are data, so later 
 | Workshop | Raids (section 8) | M5 | Three partners: all lines open within minutes and are close in strength |
 | Factory | Turbo meter (section 10) | M4b | One big machine: save for the Excavator |
 | Launch Pad | Being raided, shields, revenge (sections 8.3, 9) | M6 | Few, big steps: every level is a decision |
-| Orbit | Capsule: sent away for 2, 4 or 8 hours, returns with a fixed reward that is shown before | M5 or M6 | The long climb: many cheap levels |
+| Orbit | Capsule: sent away for 2, 4 or 8 hours, returns with a fixed reward that is shown before (section 6.1) | M5c | The long climb: many cheap levels |
 | Galaxy | Endless runs | M4a; a twist per Galaxy after M6 | All of it, made to repeat |
 
 Eras 2-5 also each open one deposit level (section 6). Login rewards and missions belong to no era.
@@ -176,6 +176,13 @@ a higher goal alone only adds visits with nothing to do. Simulated medians (`doc
 - On an era change the deposit is collected automatically and counts like coins: for Blueprints, and for the money that moves along up to its limit (section 5).
 - **Raids steal from the deposit only.** Coins you have already collected are never at risk.
 - Open question: a paid "Vault" upgrade for +2 h (cap 10 h).
+
+### 6.1 The capsule (Orbit, M5c)
+From Orbit on, the player can send a capsule away before leaving. It is back after the time they chose, with a reward that was shown and fixed at the start:
+2 hours bring 10 minutes of income, 4 hours 18, 8 hours 30 (at most 2.5%, 4.5% and 7.5% of the era goal). Numbers until M9: `capsule` in `src/content/constants.ts`.
+- One capsule, one flight at a time. It flies in play and away, under the same clock rules as the deposit, and waits without limit after landing.
+- No luck, no speeding up, not for sale.
+- An era change brings it in like the deposit: the part of the flight it has done counts for Blueprints and for the money that moves along.
 
 ## 7. Energy
 

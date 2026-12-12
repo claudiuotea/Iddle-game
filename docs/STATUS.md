@@ -1,12 +1,18 @@
 # Status and next steps
 
-Last updated: 2026-12-12 (M5b merged). Updated at the end of every milestone.
+Last updated: 2026-12-12 (M5c merged). Updated at the end of every milestone.
 
 ## Resume here
-**M5b (the raid as a show, drawn Turbo cards) is done, merged into `main` and pushed** (2026-12-12). `main` is GitHub's default branch. Next:
-1. **M5c (the Orbit capsule): being built,** `docs/milestones/M5c.md`, branch `m5c-capsule`. The last step of M5.
-2. **Open question for the user: fewer, more important raids?** Three small raids in a row aren't exciting (user, 2026-12-12). Options: A keep; B fewer, bigger
-   raids for everyone; **C "go all in": 2× or 3× energy for 2× or 3× loot in one raid (recommended)**; D one big daily raid, with M7. Nothing is built before the answer.
+**M5c (the Orbit capsule) is done and merged into the local `main`** (2026-12-12). **Not pushed yet:** the user hasn't said yes to putting it online. GitHub and the
+website have M5b. Next:
+1. **Ask the user about pushing `main`.**
+2. **Decided by the user (2026-12-12): one raid at a time, with an optional stake of 2× or 3×.** Three raids in a row are too much. Safe, Bold and Reckless stay;
+   an alarm loses everything; there is a minimum energy. Without a stake it is a plain raid. Not built yet: first a short plan, approved by the user.
+   - Proposed, **not decided:** every level costs the same, 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot. After a raid a rest of about 1 hour, because
+     left-over energy would otherwise pay for a second one. Energy goes on refilling during it. First guesses, for the simulator.
+   - To solve in the plan: revenge (M6) shouldn't wait for the rest; what energy from ads (M8) and the Turbo card is worth during it; missions (M7) can't ask for
+     several raids at once; long visits get less to do.
+   - After it is built: the `qa-tester` on the change and one short `architect` review of M5 as a whole.
 
 **The website** https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) shows the **test build** of `main` (checked 2026-12-12: Turbo, raids, Test eras). Every push to `main`
 updates it, about 4 minutes later. Anybody with the link can play; saves stay on each device.
@@ -32,6 +38,7 @@ never in the release build, and the test build is never published as the real ga
 - **M4b, help for stuck players and the Turbo meter:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M4b.md`.
 - **M5a, energy and raids:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5a.md`.
 - **M5b, the raid as a show and drawn Turbo cards:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5b.md`.
+- **M5c, the Orbit capsule:** merged into the local `main` on 2026-12-12. Plan, results and checks: `docs/milestones/M5c.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
@@ -71,6 +78,10 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
+- **M7 and M10, the bottom bar is full:** Shop, Turbo, Raid, Capsule, and the raid log from M6. The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
+  (2026-12-12); until then M7 only needs a place that works.
+- **M10, the capsule:** Orbit also has a vehicle called "Space capsule", so one of the two could get another name or a clearly different look.
+  Its landing message can be gone before "Welcome back" is closed, and the moving screen doesn't say that the rest of a flight's reward is given up.
 - **M10, from the user's test of M5a (2026-12-12):** the buttons seem too small; the settings, the deposit and the goal bar ("unlock") are too
   tight one to the other; energy should have a small lightning or something like it (today a battery, because the lightning is the
   Turbo's: the two must still look different); the pictures in the bottom bar could be bigger, without the text under them; the raid popup should open right away
@@ -148,7 +159,7 @@ other recommendations are **not decided yet**; each is brought to the user befor
 |---|---|
 | M4a (**done**) | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
 | M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
-| M5c | The Orbit capsule |
+| M5d | One raid at a time with an optional 2× or 3× stake (see "Resume here"), then a short review of M5 as a whole |
 | M6 | Defending: incoming raids, shields, damage and repair, raid log, revenge |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad, the consent form and several ad networks. One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |

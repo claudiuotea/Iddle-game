@@ -19,7 +19,7 @@ sends a capsule away and it comes back with a reward that was shown before.
 3. The reward is fixed and saved at the start. It is exactly what the button showed, and later purchases don't change it.
 4. The flight takes game time, so it goes on while the player is away, under the same clock rules as the deposit. After landing it waits forever.
 5. The money goes into the coins when the player collects it, and counts as earned in this run.
-6. **Era change (our choice, so nothing is lost by surprise):** like the deposit, the capsule is brought in first. A landed one counts in full, one that is
+6. **Era change (confirmed by the user, 2026-12-12):** like the deposit, the capsule is brought in first. A landed one counts in full, one that is
    still flying counts for the part of the flight it has done. It counts for Blueprints and for the money that moves along. The new run starts with the capsule at home.
 7. No random numbers, no speeding up, nothing for sale. A possible ad ("+50% cargo") is a question for M8.
 
@@ -29,7 +29,7 @@ sends a capsule away and it comes back with a reward that was shown before.
 - A low sheet: three buttons (hours, reward); while flying the time left, a bar and the reward; after landing the collect button. After collecting, the next
   flight can be chosen right there.
 - A change of the sheet's content ignores taps for half a second, so that a double tap never chooses a flight by accident.
-- **Open for M7 and M10:** with the raid log (M6, fifth place) the bar is full, and the daily missions (M7) were meant for the fourth place.
+- With the raid log (M6, fifth place) the bar is full, and the daily missions (M7) were meant for the fourth place. The places are arranged in M10 (user decision).
 
 ## 3. Acceptance criteria
 
@@ -48,3 +48,16 @@ sends a capsule away and it comes back with a reward that was shown before.
 1. Core, content, save 8, simulator, tests, numbers check → commit
 2. Button and sheet, headless check at three sizes → commit
 3. One independent `qa-tester`, fixes, documents, merge
+
+## 5. As built and checked (2026-12-12)
+
+**Numbers check:** no serious problem until Galaxy or over 90 days; `--compare` holds for Orbit and Galaxy. The capsule is 1.1% to 2.7% of the income from Orbit on.
+
+**Independent check (`qa-tester`):** no money or save bugs; all criteria it checked passed except one point on the screen (criterion 8 is the numbers check above).
+
+| Finding | Result |
+|---|---|
+| The message "Your capsule is back!" covered the collect button when the sheet was open | Fixed: no message while the sheet is open |
+| The same message can appear under "Welcome back" and be gone before the player can tap | M10; the button still shows "BACK!" and a "!" |
+| Capsule data of the wrong type rejects the whole save (a backup is kept) | Kept: the same rule as for raids, energy and Turbo; normal play can't cause it |
+| The moving screen doesn't say that the rest of a flight's reward is given up | M10, wording |

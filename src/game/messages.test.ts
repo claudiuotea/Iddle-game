@@ -44,6 +44,7 @@ describe("oneTimeMessages", () => {
     const flying = (secondsLeft: number): GameState => ({ ...inEra(2), capsule: { flightSeconds: 7200, secondsLeft, pays: 5 } });
     expect(oneTimeMessages(flying(2), flying(1))).toEqual([]);
     expect(oneTimeMessages(flying(1), flying(0))).toEqual(["Your capsule is back! Tap it to collect."]);
+    expect(oneTimeMessages(flying(1), flying(0), true)).toEqual([]);
     expect(oneTimeMessages(flying(0), flying(0))).toEqual([]);
     expect(oneTimeMessages(flying(0), inEra(2))).toEqual([]);
   });

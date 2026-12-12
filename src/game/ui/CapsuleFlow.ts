@@ -42,6 +42,10 @@ export class CapsuleFlow {
     });
   }
 
+  get isOpen(): boolean {
+    return this.sheet.isOpen;
+  }
+
   close(): void {
     this.sheet.close();
   }
