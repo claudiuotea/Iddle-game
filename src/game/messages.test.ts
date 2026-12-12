@@ -27,6 +27,15 @@ describe("oneTimeMessages", () => {
     expect(oneTimeMessages(earned(era + 1, 0), earned(era + 1, 1e20))).toEqual([]);
   });
 
+  it("points to the raids when the second line of their era is unlocked", () => {
+    const eraIndex = CONTENT.eras.findIndex((e) => e.id === CONTENT.raids.era);
+    const inEra = (count: number): GameState =>
+      CONTENT.eras[eraIndex]!.lines.slice(0, count).reduce((s, l) => withLineFields(s, l.id, { level: 1 }), { ...start, eraIndex, lines: createInitialState(1).lines });
+    expect(oneTimeMessages(inEra(1), inEra(1))).toEqual([]);
+    expect(oneTimeMessages(inEra(1), inEra(2))).toEqual(["New: raids! Tap RAID and open someone's safes."]);
+    expect(oneTimeMessages(inEra(2), inEra(3))).toEqual([]);
+  });
+
   it("says nothing about the era change itself", () => {
     expect(oneTimeMessages(unlocked(CONTENT.eras[0]!.lines.map((l) => l.id)), { ...start, eraIndex: 1, lines: {} })).toEqual([]);
   });

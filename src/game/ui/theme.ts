@@ -56,6 +56,8 @@ export const MEANING = {
   danger: { fill: 0xe5484d, edge: 0xa3262b },
   era: { fill: 0x8e5cf7, edge: 0x5b32b8 },
   turbo: { fill: 0xff4fa3, edge: 0xb8246b },
+  energy: { fill: 0x2fd6e0, edge: 0x16919a },
+  safe: { fill: 0x7486b8, edge: 0x47557f },
 } as const satisfies Record<string, ColorPair>;
 
 /** CSS color strings for text. */
@@ -73,6 +75,9 @@ export const CSS = {
   eraDark: "#5B32B8",
   /** Pink text on dark panels. */
   turboLight: "#FF8CC4",
+  /** Red and green text on cream. */
+  danger: "#A3262B",
+  safe: "#2E7D38",
 } as const;
 
 export const FONT_FAMILY = "Fredoka, system-ui, sans-serif";

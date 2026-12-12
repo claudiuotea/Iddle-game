@@ -40,7 +40,7 @@ function numbersIn(value: unknown): number[] {
 /** Balance numbers of the live content and of the test fixture. */
 const BALANCE_NUMBERS = new Set(
   [LIVE, FIXTURE]
-    .flatMap((c) => numbersIn([c.eras, c.lines, c.deposit, c.offline, c.taps, c.prestige, c.help, c.turbo]))
+    .flatMap((c) => numbersIn([c.eras, c.lines, c.deposit, c.offline, c.taps, c.prestige, c.help, c.turbo, c.raids]))
     .filter((n) => !(Number.isInteger(n) && n <= SMALL_WHOLE_NUMBER) && !UNIT_CONSTANTS.has(n)),
 );
 

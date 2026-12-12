@@ -101,7 +101,56 @@ export const CONTENT: Content = {
   },
   prestige: { incomePerBlueprint: 0.05, blueprintsAtGoal: 5, blueprintPower: 0.5, maxPerChange: 10, carryShare: 0.01, repeatGoalGrowth: 0.15 },
   help: { firstEraHintSeconds: 120, hintSeconds: 180, hintMaxWaitSeconds: 600, orderAfterSeconds: 180, orderPaySeconds: 60, orderMaxGoalShare: 0.02, orderRunSeconds: 20, orderTapSeconds: 0.5, orderPauseSeconds: 600 },
+  raids: {
+    era: "yard",
+    energy: { start: 5, refillSeconds: 1200, max: 10, maxWithRewards: 50 },
+    unitIncomeSeconds: 60,
+    unitMaxGoalShare: 0.0025,
+    picks: 3,
+    levels: [
+      {
+        id: "safe",
+        name: "Safe",
+        energy: 1,
+        safes: [
+          { safe: { kind: "coins", units: 2.5 }, count: 6 },
+          { safe: { kind: "empty" }, count: 3 },
+        ],
+      },
+      {
+        id: "bold",
+        name: "Bold",
+        energy: 2,
+        safes: [
+          { safe: { kind: "coins", units: 7 }, count: 3 },
+          { safe: { kind: "coins", units: 3 }, count: 3 },
+          { safe: { kind: "energy", energy: 2 }, count: 1 },
+          { safe: { kind: "empty" }, count: 1 },
+          { safe: { kind: "alarm" }, count: 1 },
+        ],
+      },
+      {
+        id: "reckless",
+        name: "Reckless",
+        energy: 3,
+        safes: [
+          { safe: { kind: "coins", units: 25 }, count: 2 },
+          { safe: { kind: "coins", units: 8 }, count: 3 },
+          { safe: { kind: "coins", units: 3 }, count: 2 },
+          { safe: { kind: "alarm" }, count: 2 },
+        ],
+      },
+    ],
+    targets: [
+      { id: "rex", name: "Rusty Rex" },
+      { id: "bolt", name: "Betty Bolt" },
+      { id: "diesel", name: "Baron Diesel" },
+      { id: "wrench", name: "Wanda Wrench" },
+      { id: "piston", name: "Pete Piston" },
+      { id: "chrome", name: "Countess Chrome" },
+    ],
+  },
   turbo: { era: "yard", tapsToFill: 50, chargePerSecond: 0.25, restSeconds: 1200, boostMultiplier: 2, boostSeconds: 180, bagIncomeSeconds: 180, bagMaxGoalShare: 0.01, saleShare: 0.1, saleSeconds: 30, saleMaxIncomeSeconds: 180 },
   offline: { minAwaySeconds: 60, returnScreenSeconds: 1800, maxAwaySeconds: 2_592_000, maxClockDebtSeconds: 86_400 },
-  saveLimits: { maxLineLevel: 100_000, maxCoins: 1e300, maxElapsedSeconds: 1e12, maxBlueprints: 1e6 },
+  saveLimits: { maxLineLevel: 100_000, maxCoins: 1e300, maxElapsedSeconds: 1e12, maxBlueprints: 1e6, maxRaidSafes: 9, maxSafeUnits: 100 },
 };

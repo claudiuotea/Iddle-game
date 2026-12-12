@@ -31,7 +31,17 @@ export type ActionFailure =
   /** pickTurboCard: the meter isn't full (or not open yet). */
   | "turboNotFull"
   /** pickTurboCard: this card would do nothing now. */
-  | "cardUnavailable";
+  | "cardUnavailable"
+  /** startRaid: before the era of raids. */
+  | "raidsLocked"
+  | "notEnoughEnergy"
+  /** startRaid and changeEra: a raid has to be ended first. */
+  | "raidRunning"
+  /** openSafe and stopRaid: no raid has started. */
+  | "noRaid"
+  | "safeOpen"
+  /** stopRaid: at least one safe has to be opened. */
+  | "nothingOpened";
 
 export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 

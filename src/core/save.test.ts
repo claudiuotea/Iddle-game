@@ -32,7 +32,7 @@ describe("save", () => {
   it("round-trips a played state exactly (AC 16)", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(5);
+    expect(JSON.parse(json).saveVersion).toBe(6);
     const loaded = parseSave(json);
     expect(loaded).toEqual({ ok: true, state: s });
   });
@@ -200,7 +200,7 @@ describe("save", () => {
     const { deposit: _d, wallClock: _w, help: _h, turbo: _t, ...v2 } = s;
     const loaded = parseSave(JSON.stringify({ ...v2, saveVersion: 2 }));
     expect(loaded).toEqual({ ok: true, state: { ...s, ...EMPTY_M4B }, migratedFrom: 2 });
-    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(5);
+    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(6);
     expect(s.deposit).toEqual({ amount: 0, filledSeconds: 0, capLevel: 0 });
     expect(s.wallClock).toEqual({ lastSeenMs: null, firstSeenMs: null });
   });
@@ -270,11 +270,14 @@ describe("save", () => {
       wallClock: { lastSeenMs: 1.7e12, firstSeenMs: 1.6e12 },
       help: { stuckSeconds: 201.5, pauseSeconds: 595.5, order: { lineId: era.lines[1]!.id, pays: 1234.5, secondsLeft: 15.5 } },
       turbo: { charge: 12.25, restSeconds: 700.5, boostSeconds: 61.25, sale: { savingLeft: 99.5, secondsLeft: 20.25, started: true } },
+      energy: { amount: 7, refillSeconds: 900.5 },
+      // No raids in the Garage: a raid there would be dropped.
+      raid: eraIndex === 0 ? null : { levelId: "safe", targetId: "rex", unit: 123.5, seed: 99, safes: [{ kind: "coins", units: 2 }, { kind: "empty" }, { kind: "alarm" }, { kind: "energy", energy: 2 }, { kind: "empty" }], opened: [4, 0] },
     };
     const start = createInitialState(0, LIVE);
     for (const key of Object.keys(start) as (keyof GameState)[]) {
       // Nothing is left at its start value, so a field that isn't read back would show.
-      const same = key === "saveVersion" || (key === "eraIndex" && eraIndex === 0) || (key === "lastEraRuns" && !last);
+      const same = key === "saveVersion" || (key === "eraIndex" && eraIndex === 0) || (key === "lastEraRuns" && !last) || (key === "raid" && eraIndex === 0);
       if (!same) expect(s[key], key).not.toEqual(start[key]);
     }
     expect(parseSave(serializeSave(s), LIVE)).toEqual({ ok: true, state: s });

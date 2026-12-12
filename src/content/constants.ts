@@ -80,6 +80,56 @@ export const ECONOMY = {
     orderTapSeconds: 0.5,
     orderPauseSeconds: 600,
   },
+  /** Energy and raids (docs/milestones/M5a.md §3). With good play every level pays about 5 units per energy. */
+  raids: {
+    era: "workshop",
+    energy: { start: 5, refillSeconds: 1200, max: 10, maxWithRewards: 50 },
+    unitIncomeSeconds: 60,
+    unitMaxGoalShare: 0.0025,
+    picks: 3,
+    levels: [
+      {
+        id: "safe",
+        name: "Safe",
+        energy: 1,
+        safes: [
+          { safe: { kind: "coins", units: 2.5 }, count: 6 },
+          { safe: { kind: "empty" }, count: 3 },
+        ],
+      },
+      {
+        id: "bold",
+        name: "Bold",
+        energy: 2,
+        safes: [
+          { safe: { kind: "coins", units: 7 }, count: 3 },
+          { safe: { kind: "coins", units: 3 }, count: 3 },
+          { safe: { kind: "energy", energy: 2 }, count: 1 },
+          { safe: { kind: "empty" }, count: 1 },
+          { safe: { kind: "alarm" }, count: 1 },
+        ],
+      },
+      {
+        id: "reckless",
+        name: "Reckless",
+        energy: 3,
+        safes: [
+          { safe: { kind: "coins", units: 25 }, count: 2 },
+          { safe: { kind: "coins", units: 8 }, count: 3 },
+          { safe: { kind: "coins", units: 3 }, count: 2 },
+          { safe: { kind: "alarm" }, count: 2 },
+        ],
+      },
+    ],
+    targets: [
+      { id: "rex", name: "Rusty Rex" },
+      { id: "bolt", name: "Betty Bolt" },
+      { id: "diesel", name: "Baron Diesel" },
+      { id: "wrench", name: "Wanda Wrench" },
+      { id: "piston", name: "Pete Piston" },
+      { id: "chrome", name: "Countess Chrome" },
+    ],
+  },
   /** Turbo meter (GDD §10, docs/milestones/M4b.md §3.3). First guesses until M9. */
   turbo: {
     era: "factory",
@@ -110,5 +160,7 @@ export const ECONOMY = {
     maxCoins: 1e300,
     maxElapsedSeconds: 1e12,
     maxBlueprints: 1e6,
+    maxRaidSafes: 9,
+    maxSafeUnits: 100,
   },
 } as const;

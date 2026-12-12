@@ -18,7 +18,7 @@ export interface EraRef {
 }
 
 export interface EraChangePreview {
-  /** The coins pay the goal. Nothing else is needed. */
+  /** The coins pay the goal, and no raid is running. */
   canChange: boolean;
   cost: number;
   missingCoins: number;
@@ -110,7 +110,7 @@ export function previewEraChange(state: GameState, content: Content = CONTENT): 
   const wait = (missing: number): number | null => (missing <= 0 ? 0 : income > 0 ? missing / income : null);
   const missingCoins = Math.max(0, cost - state.coins);
   return {
-    canChange: cannotPay(state, cost) === null,
+    canChange: state.raid === null && cannotPay(state, cost) === null,
     cost,
     missingCoins,
     etaSeconds: wait(missingCoins),
@@ -135,6 +135,7 @@ export function previewEraChange(state: GameState, content: Content = CONTENT): 
  * pay, but counts for Blueprints and for the money that moves along).
  */
 export function changeEra(state: GameState, content: Content = CONTENT): ActionResult {
+  if (state.raid !== null) return fail("raidRunning");
   const { next, from, to, cost, earned, blueprints, blueprintsAfter, leftover, carried } = calculate(state, content);
   const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);

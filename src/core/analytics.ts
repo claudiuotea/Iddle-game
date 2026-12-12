@@ -98,6 +98,13 @@ export function toAnalytics(events: GameEvent[], state: GameState, _content: Con
       case "turboCardPicked":
         add("turbo_card_picked", { card: e.card });
         break;
+      case "raidStarted":
+        add("raid_started", { level: e.levelId });
+        break;
+      case "raidEnded":
+        add("raid_ended", { level: e.levelId, outcome: e.outcome, opened: e.opened.length, loot_units: e.units, loot_energy: e.energy, seed: e.seed, picks: e.opened.join(",") });
+        break;
+      case "safeOpened":
       case "rushOrderDone":
       case "repairsCompleted":
       case "levelsBought":

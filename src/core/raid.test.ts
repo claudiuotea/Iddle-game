@@ -1,0 +1,204 @@
+import { describe, expect, it } from "vitest";
+import { CONTENT, type Content, type SafeDef } from "../content";
+import { changeEra, previewEraChange } from "./eraChange";
+import { startState, typicalStart } from "./eraStart";
+import { creditAway } from "./offline";
+import { tick } from "./production";
+import { getRaids, openSafe, raidLayout, startRaid, stopRaid } from "./raid";
+import { parseSave, serializeSave } from "./save";
+import { createInitialState, type GameState } from "./state";
+import { ok } from "./testing";
+
+const RAIDS = CONTENT.raids;
+const REFILL = RAIDS.energy.refillSeconds;
+const inEra = (era: string, fields: Partial<GameState> = {}, seed = 1): GameState => ({ ...startState(seed, typicalStart(era, CONTENT), CONTENT), ...fields });
+const workshop = (fields: Partial<GameState> = {}, seed = 1) => inEra("workshop", fields, seed);
+const energy = (amount: number, refillSeconds = 0) => ({ energy: { amount, refillSeconds } });
+const reload = (s: GameState): GameState => {
+  const loaded = parseSave(serializeSave(s));
+  if (!loaded.ok) throw new Error(loaded.error);
+  return loaded.state;
+};
+const positionOf = (s: GameState, test: (safe: SafeDef) => boolean) => raidLayout(s.raid!).findIndex((safe, i) => test(safe) && !s.raid!.opened.includes(i));
+const isAlarm = (safe: SafeDef) => safe.kind === "alarm";
+/** A started raid of a level, the first seed that fits. */
+const started = (levelId: string, fields: Partial<GameState> = {}) => ok(startRaid(workshop({ ...energy(10), ...fields }), levelId));
+
+describe("energy", () => {
+  it("doesn't exist before the Workshop, and is there to start with (AC 1)", () => {
+    const garage = createInitialState(1);
+    expect(getRaids(garage)).toMatchObject({ open: false, energy: { secondsToNext: null } });
+    expect(tick(garage, 10 * REFILL).energy).toEqual({ amount: RAIDS.energy.start, refillSeconds: 0 });
+    expect(startRaid(garage, "safe")).toEqual({ ok: false, reason: "raidsLocked" });
+    expect(workshop().energy.amount).toBe(RAIDS.energy.start);
+    const { energy: _e, raid: _r, ...old } = inEra("orbit");
+    const loaded = parseSave(JSON.stringify({ ...old, saveVersion: 5 }));
+    expect(loaded).toMatchObject({ ok: true, migratedFrom: 5, state: { energy: { amount: RAIDS.energy.start, refillSeconds: 0 }, raid: null } });
+  });
+
+  it("refills the same in one step, many steps and while away, and stops at the maximum (AC 2)", () => {
+    const s = workshop(energy(2, 100));
+    const seconds = 3 * REFILL + 50;
+    let small = s;
+    for (let i = 0; i < seconds * 4; i++) small = tick(small, 0.25);
+    const big = tick(s, seconds);
+    expect(big.energy).toEqual({ amount: 5, refillSeconds: 150 });
+    expect(small.energy.amount).toBe(5);
+    expect(small.energy.refillSeconds).toBeCloseTo(150, 6);
+    expect(creditAway(s, seconds).state.energy).toEqual(big.energy);
+    expect(tick(s, 100 * REFILL).energy).toEqual({ amount: RAIDS.energy.max, refillSeconds: 0 });
+    // Energy from rewards stays, and nothing refills on top.
+    expect(tick(workshop(energy(14)), 5 * REFILL).energy).toEqual({ amount: 14, refillSeconds: 0 });
+  });
+});
+
+describe("raids", () => {
+  it("cost their energy once and pay what was shown, once, whatever is reloaded in between (AC 3, 4)", () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const level of RAIDS.levels) {
+        const before = workshop(energy(10), seed);
+        const shown = getRaids(before).levels.find((l) => l.id === level.id)!;
+        let s = reload(ok(startRaid(before, level.id)));
+        expect(s.energy.amount).toBe(10 - level.energy);
+        const layout = raidLayout(s.raid!);
+        let coins = 0;
+        let last: GameState = s;
+        for (const position of [8, 0, 4]) {
+          if (s.raid === null) break;
+          const safe = layout[position]!;
+          if (safe.kind === "coins") coins += shown.safes.find((x) => x.safe.kind === "coins" && x.safe.units === safe.units)!.coins;
+          if (safe.kind === "alarm") coins = 0;
+          last = s;
+          s = reload(ok(openSafe(s, position)));
+          if (s.raid) expect(raidLayout(s.raid)).toEqual(layout);
+          if (s.raid) expect(getRaids(s).raid!.coins).toBeCloseTo(coins, 6);
+        }
+        expect(s.raid).toBeNull();
+        expect(s.coins - last.coins).toBeCloseTo(coins, 4);
+        expect(stopRaid(s)).toEqual({ ok: false, reason: "noRaid" });
+        expect(openSafe(s, 1)).toEqual({ ok: false, reason: "noRaid" });
+      }
+    }
+  });
+
+  it("stopping keeps the loot; at least one safe has to be opened", () => {
+    const s = started("reckless");
+    expect(stopRaid(s)).toEqual({ ok: false, reason: "nothingOpened" });
+    const jackpot = positionOf(s, (x) => x.kind === "coins" && x.units === 25);
+    const one = ok(openSafe(s, jackpot));
+    expect(openSafe(one, jackpot)).toEqual({ ok: false, reason: "safeOpen" });
+    expect(openSafe(one, 9)).toEqual({ ok: false, reason: "unknownId" });
+    const stopped = stopRaid(one);
+    expect(stopped).toMatchObject({ ok: true, events: [{ type: "raidEnded", outcome: "stopped", units: 25, opened: [jackpot] }] });
+    expect(ok(stopped).coins - s.coins).toBeCloseTo(25 * s.raid!.unit, 6);
+    expect(ok(stopped).stats.coinsEarnedThisRun - s.stats.coinsEarnedThisRun).toBeCloseTo(25 * s.raid!.unit, 6);
+  });
+
+  it("an alarm takes this raid's loot, energy included, and nothing else (AC 6)", () => {
+    const s = started("bold", { coins: 5000 });
+    const withEnergy = ok(openSafe(ok(openSafe(s, positionOf(s, (x) => x.kind === "energy"))), positionOf(s, (x) => x.kind === "coins")));
+    expect(getRaids(withEnergy).raid).toMatchObject({ energy: 2, picksLeft: 1 });
+    const alarm = openSafe(withEnergy, positionOf(withEnergy, isAlarm));
+    expect(alarm).toMatchObject({ ok: true, events: [{ type: "safeOpened" }, { type: "raidEnded", outcome: "alarm", coins: 0, units: 0, energy: 0 }] });
+    expect(ok(alarm)).toEqual({ ...withEnergy, raid: null });
+  });
+
+  it("energy from a safe can go above the maximum of the refill", () => {
+    const s = started("bold", energy(12));
+    const paid = ok(stopRaid(ok(openSafe(s, positionOf(s, (x) => x.kind === "energy")))));
+    expect(paid.energy).toEqual({ amount: 12, refillSeconds: 0 });
+  });
+
+  it("pays on average what the plan says, and alarms come as often as shown (AC 5, 12)", () => {
+    const RAIDS_PLAYED = 12_000;
+    const expected = { safe: { units: 5, alarm: 0 }, bold: { units: 10, alarm: 1 / 3 }, reckless: { units: 14.3, alarm: 7 / 12 } };
+    for (const level of RAIDS.levels) {
+      let s = workshop(energy(10), 7);
+      let units = 0;
+      let alarms = 0;
+      let shownRisk = 0;
+      for (let i = 0; i < RAIDS_PLAYED; i++) {
+        s = ok(startRaid({ ...s, ...energy(10) }, level.id));
+        for (let position = 0; s.raid !== null; position++) {
+          const { alarmsLeft, closedLeft } = getRaids(s).raid!;
+          shownRisk += alarmsLeft / closedLeft;
+          const result = openSafe(s, position);
+          s = ok(result);
+          if (!result.ok) continue;
+          for (const e of result.events) {
+            if (e.type !== "raidEnded") continue;
+            // 1 energy is worth 5 units here.
+            units += e.units + 5 * e.energy;
+            if (e.outcome === "alarm") alarms++;
+          }
+        }
+      }
+      const target = expected[level.id as keyof typeof expected];
+      expect(Math.abs(units / RAIDS_PLAYED - target.units), level.id).toBeLessThan(0.04 * target.units);
+      expect(Math.abs(alarms / RAIDS_PLAYED - target.alarm), level.id).toBeLessThan(0.015);
+      expect(Math.abs(alarms - shownRisk) / RAIDS_PLAYED, level.id).toBeLessThan(0.015);
+    }
+  });
+
+  it("the unit ignores a boost, is fixed at the start and never above its limit (AC 7)", () => {
+    const s = workshop(energy(10));
+    const boosted = { ...s, turbo: { ...s.turbo, boostSeconds: 100 } };
+    expect(ok(startRaid(boosted, "safe")).raid).toEqual(ok(startRaid(s, "safe")).raid);
+    const line = Object.keys(s.lines)[0]!;
+    const strong = { ...s, lines: { ...s.lines, [line]: { ...s.lines[line]!, level: 3000, hasMechanic: true, repairing: true } } };
+    const limit = CONTENT.eras[1]!.goal.cost * RAIDS.unitMaxGoalShare;
+    expect(ok(startRaid(s, "safe")).raid!.unit).toBeLessThan(limit);
+    expect(ok(startRaid(strong, "safe")).raid!.unit).toBeCloseTo(limit, 6);
+    const running = ok(startRaid(s, "safe"));
+    expect(tick({ ...running, lines: strong.lines }, 60).raid).toEqual(running.raid);
+  });
+
+  it("no era change during a raid; energy moves along (AC 8)", () => {
+    const rich = workshop({ ...energy(8, 300), coins: CONTENT.eras[1]!.goal.cost });
+    const raiding = ok(startRaid(rich, "safe"));
+    expect(previewEraChange(raiding).canChange).toBe(false);
+    expect(changeEra(raiding)).toEqual({ ok: false, reason: "raidRunning" });
+    expect(ok(changeEra(rich)).energy).toEqual({ amount: 8, refillSeconds: 300 });
+  });
+
+  it("never shows what is in a closed safe", () => {
+    const view = getRaids(started("reckless")).raid!;
+    expect(view.safes).toEqual(Array.from({ length: 9 }, () => null));
+    expect(view).toMatchObject({ coins: 0, energy: 0, alarmsLeft: 2, closedLeft: 9, canStop: false });
+    expect(JSON.stringify(view)).not.toContain("seed");
+  });
+
+  it("drops or clamps edited raids and energy, and refuses broken ones (AC 9)", () => {
+    const s = started("reckless");
+    const load = (raw: object) => parseSave(JSON.stringify({ ...JSON.parse(serializeSave(s)), ...raw }));
+    const raidAfter = (change: object) => {
+      const loaded = load({ raid: { ...s.raid, ...change } });
+      return loaded.ok ? loaded.state.raid : "broken";
+    };
+    const alarm = positionOf(s, isAlarm);
+    const good = positionOf(s, (x) => !isAlarm(x));
+    for (const change of [{ levelId: "easy" }, { opened: [0, 1, 2] }, { opened: [good, good] }, { opened: [alarm] }, { opened: [-1] }, { opened: [0.5] }, { opened: [0, 1, 2, 3, 4, 5, 6, 7, 8, 0] }]) {
+      expect(raidAfter(change), JSON.stringify(change)).toBeNull();
+    }
+    expect(raidAfter({ unit: 1e300 })).toMatchObject({ unit: CONTENT.eras[1]!.goal.cost * RAIDS.unitMaxGoalShare });
+    expect(raidAfter({ unit: -5 })).toMatchObject({ unit: 0 });
+    expect(raidAfter({ opened: "0" })).toBe("broken");
+    expect(load({ energy: undefined }).ok).toBe(false);
+    const edited = load({ energy: { amount: 1e9, refillSeconds: -1e300 } });
+    expect(edited.ok && edited.state.energy).toEqual({ amount: RAIDS.energy.maxWithRewards, refillSeconds: 0 });
+    const garage = parseSave(serializeSave({ ...createInitialState(1), raid: s.raid }));
+    expect(garage.ok && garage.state.raid).toBeNull();
+  });
+
+  it("keeps an open raid as it was when an update changes the levels, the targets or the odds", () => {
+    const s = ok(openSafe(started("reckless"), positionOf(started("reckless"), (x) => !isAlarm(x))));
+    const updated: Content = {
+      ...CONTENT,
+      raids: { ...RAIDS, targets: [...RAIDS.targets].reverse(), levels: RAIDS.levels.map((l) => ({ ...l, safes: [{ safe: { kind: "alarm" as const }, count: 9 }] })) },
+    };
+    const loaded = parseSave(serializeSave(s), updated);
+    expect(loaded).toEqual({ ok: true, state: s });
+    expect(getRaids(s, updated).raid).toEqual(getRaids(s).raid);
+    expect(stopRaid(s, updated)).toEqual(stopRaid(s));
+  });
+});

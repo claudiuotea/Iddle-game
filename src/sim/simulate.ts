@@ -7,7 +7,7 @@
  * and the same random numbers. Purchases, starts at looks, collecting, absences and era changes are always real core calls.
  */
 import type { Content, LineId } from "../content";
-import { cannotPay, eraGoalCost, tapLine } from "../core/actions";
+import { cannotPay, eraGoalCost, tapLine, type ActionResult } from "../core/actions";
 import { toAnalytics } from "../core/analytics";
 import { collectDeposit } from "../core/deposit";
 import { changeEra, previewEraChange } from "../core/eraChange";
@@ -17,6 +17,7 @@ import { withoutBoosts } from "../core/modifiers";
 import { noteWallClock, returnFromAway } from "../core/offline";
 import { lineStats, tapProgress, tickWithEvents, tickWithPlay } from "../core/production";
 import { applyPurchase, type PurchaseOption } from "../core/purchases";
+import { getRaids, openSafe, startRaid, stopRaid } from "../core/raid";
 import type { Rng } from "../core/rng";
 import { createInitialState, currentEra, eraReached, type GameState } from "../core/state";
 import { getTurbo, pickTurboCard, type TurboCard } from "../core/turbo";
@@ -28,6 +29,7 @@ import {
   cheapestCost,
   chooseCard,
   chooseNext,
+  stopsRaid,
   estimateIncome,
   idleManualLines,
   steadyPlay,
@@ -53,7 +55,8 @@ export type RecordedAction =
   | { atSeconds: number; kind: "tap"; lineId: LineId }
   | { atSeconds: number; kind: "buy"; option: PurchaseOption }
   | { atSeconds: number; kind: "order" }
-  | { atSeconds: number; kind: "card"; card: TurboCard };
+  | { atSeconds: number; kind: "card"; card: TurboCard }
+  | { atSeconds: number; kind: "raid"; step: { start: string } | { open: number } | "stop" };
 
 /** Fake wall clock at the start (ms since the epoch); the simulator never reads the real clock. */
 const WALL_START_MS = 1_700_000_000_000;
@@ -99,6 +102,7 @@ const newEraTally = (active: number, state: GameState) => ({
   depositEarned: 0,
   ordersEarned: 0,
   cardsWorth: 0,
+  raidsEarned: 0,
   returns: { count: 0, countLost: 0, lostSeconds: 0 },
   analytics: {} as Record<string, number>,
   earned: 0,
@@ -131,6 +135,8 @@ class PlayerRun {
   /** A sale was active when the player decided: its end changes the prices. */
   private decidedOnSale = false;
   private visitEnd = 0;
+  /** This visit's energy is being spent (players who wait until it is full). */
+  private spendingEnergy = false;
 
   private lostToCap = false;
   /** Active time since when nothing is affordable, or null. */
@@ -155,6 +161,8 @@ class PlayerRun {
   private decisionCount = 0;
   private orders = 0;
   private cards = 0;
+  private raids = 0;
+  private alarms = 0;
   private visits = 0;
 
   constructor(
@@ -230,6 +238,7 @@ class PlayerRun {
     this.visits++;
     this.era.visits++;
     this.visitHadPurchase = false;
+    this.spendingEnergy = false;
     this.savesThisVisit = this.savingRng.next() < this.traits.savesBetweenVisits;
     this.decide();
     const { lookSeconds } = this.traits;
@@ -283,6 +292,7 @@ class PlayerRun {
   private lookAtScreen(): void {
     if (this.decidedOnSale !== (this.state.turbo.sale !== null)) this.decide();
     this.takeHelpAndCards();
+    while (this.wantsRaid(this.state)) this.playRaid();
     if (this.brokeSince !== null && canPay(this.state, this.cheapest)) this.endBroke();
     for (let i = 0; i < this.traits.buysPerLook; i++) {
       const { option, cost } = this.choice;
@@ -329,6 +339,33 @@ class PlayerRun {
     if (card === "boost") this.era.cardsWorth += (turbo.boost.multiplier - 1) * turbo.boost.seconds * estimateIncome(this.state, this.traits, this.content);
     this.accept(picked.state, picked.events);
     if (card === "sale") this.decide();
+  }
+
+  private wantsRaid(state: GameState): boolean {
+    const { level, spends } = this.traits.raids;
+    const { era, energy, levels } = this.content.raids;
+    if (!eraReached(state, era, this.content)) return false;
+    if (state.energy.amount < levels.find((l) => l.id === level)!.energy) return false;
+    if (spends === "lateInEra") return state.coins >= eraGoalCost(state, this.content) / 2;
+    // A player who waits for full energy then spends all of it in this visit.
+    return spends === "atOnce" || state.energy.amount >= energy.max || this.spendingEnergy;
+  }
+
+  /** A whole raid at one look; its few seconds are left out. Safes are opened from the first position on: the order is random anyway. */
+  private playRaid(): void {
+    this.spendingEnergy = true;
+    const act = (result: ActionResult, step: Extract<RecordedAction, { kind: "raid" }>["step"]) => {
+      if (!result.ok) throw new Error(`raid failed: ${result.reason}`);
+      this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "raid", step });
+      this.accept(result.state, result.events);
+    };
+    const { level, nerves } = this.traits.raids;
+    this.raids++;
+    act(startRaid(this.state, level, this.content), { start: level });
+    for (let position = 0; this.state.raid !== null; position++) {
+      if (nerves === "stopsWell" && stopsRaid(getRaids(this.state, this.content).raid!, this.content)) act(stopRaid(this.state, this.content), "stop");
+      else act(openSafe(this.state, position, this.content), { open: position });
+    }
   }
 
   private endBroke(): void {
@@ -421,13 +458,15 @@ class PlayerRun {
     const { turbo } = this.state;
     const waitsForOffer = this.secondsToOffer(this.state) > 0;
     const fills = turbo.charge < this.content.turbo.tapsToFill;
+    const raids = this.wantsRaid(this.state);
     const enoughAt = (n: number) => {
       const { state } = this.jump(Math.min(n * lookSeconds, visitLength));
       return (
         canPay(state, cost) ||
         (waitsForOffer && this.secondsToOffer(state) <= 0) ||
         (fills && state.turbo.charge >= this.content.turbo.tapsToFill) ||
-        (turbo.sale !== null && state.turbo.sale === null)
+        (turbo.sale !== null && state.turbo.sale === null) ||
+        (!raids && this.wantsRaid(state))
       );
     };
 
@@ -438,6 +477,10 @@ class PlayerRun {
     if (fills && eraReached(this.state, this.content.turbo.era, this.content)) {
       const perSecond = this.content.turbo.chargePerSecond + this.traits.tapsPerSecond * this.traits.tapShare;
       wait = Math.min(wait, turbo.restSeconds + (this.content.turbo.tapsToFill - turbo.charge) / perSecond);
+    }
+    const { refillSeconds } = this.content.raids.energy;
+    if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
+      wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
     }
     const guess = look + Math.ceil(wait / lookSeconds);
     let next = Math.min(last, Math.max(look + 1, guess));
@@ -521,6 +564,10 @@ class PlayerRun {
       } else if (e.type === "rushOrderDone") {
         this.addEarned(e.pays);
         this.era.ordersEarned += e.pays;
+      } else if (e.type === "raidEnded") {
+        this.addEarned(e.coins);
+        this.era.raidsEarned += e.coins;
+        if (e.outcome === "alarm") this.alarms++;
       } else if (e.type === "turboCardPicked") {
         if (e.card === "bag") {
           this.addEarned(e.amount);
@@ -581,6 +628,8 @@ class PlayerRun {
       decisions: this.decisionCount,
       orders: this.orders,
       cards: this.cards,
+      raids: this.raids,
+      alarms: this.alarms,
       taps: this.state.stats.totalTaps,
       coins: this.state.coins,
       earned: this.earned,
@@ -637,6 +686,7 @@ class PlayerRun {
       depositEarned: era.depositEarned,
       ordersEarned: era.ordersEarned,
       cardsWorth: era.cardsWorth,
+      raidsEarned: era.raidsEarned,
       returns: era.returns,
       capHours: this.content.deposit.capLevels[state.deposit.capLevel]!.hours,
       analytics: era.analytics,

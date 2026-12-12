@@ -305,8 +305,8 @@ describe("M2 QA: core acceptance criteria re-derived", () => {
     expect(r.state.lines.bicycle).toEqual(v3.lines.bicycle);
     expect(r.state.deposit).toEqual({ amount: 0, filledSeconds: 0, capLevel: 0 });
     expect(r.state.wallClock).toEqual({ lastSeenMs: null, firstSeenMs: null });
-    expect(JSON.parse(serializeSave(r.state)).saveVersion).toBe(5);
-    expect(SAVE_VERSION).toBe(5);
+    expect(JSON.parse(serializeSave(r.state)).saveVersion).toBe(6);
+    expect(SAVE_VERSION).toBe(6);
     // First boot after the update credits nothing (no stamp yet), as the UI doc §2 says.
     expect(ret(r.state, T).report.mode).toBe("none");
   });

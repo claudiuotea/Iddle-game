@@ -30,6 +30,7 @@ function run(player: number, minutes: number | null, changes: Partial<PlayedEra>
     depositEarned: 0,
     ordersEarned: 0,
     cardsWorth: 0,
+    raidsEarned: 0,
     returns: { count: 0, countLost: 0, lostSeconds: 0 },
     capHours: 2,
     analytics: {},

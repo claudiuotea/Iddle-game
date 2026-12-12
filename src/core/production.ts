@@ -4,6 +4,7 @@
  */
 import { CONTENT, type Content, type LineId } from "../content";
 import { payMultiplier, speedMultiplier, tapPower } from "./modifiers";
+import { refillEnergy } from "./energy";
 import type { GameEvent } from "./events";
 import { advancePlayTime } from "./playTime";
 import { currentEra, findLineDef, type GameState, type LineState } from "./state";
@@ -247,7 +248,7 @@ export function tickWithPlay(
 }
 
 /**
- * Moves game time forward by seconds (>= 0) without production, and drops tap stamps that fell out
+ * Moves game time forward by seconds (>= 0) without production, refills energy, and drops tap stamps that fell out
  * of the tap window (they can no longer limit a tap).
  */
 export function advanceGameTime(state: GameState, seconds: number, content: Content = CONTENT): GameState {
@@ -256,7 +257,7 @@ export function advanceGameTime(state: GameState, seconds: number, content: Cont
   const windowStart = elapsedSeconds - content.taps.windowSeconds;
   const stale = state.recentTapTimes.some((t) => t <= windowStart);
   const recentTapTimes = stale ? state.recentTapTimes.filter((t) => t > windowStart) : state.recentTapTimes;
-  return { ...state, elapsedSeconds, recentTapTimes };
+  return { ...state, elapsedSeconds, recentTapTimes, energy: refillEnergy(state, seconds, content) };
 }
 
 /** tickWithEvents without the events. */

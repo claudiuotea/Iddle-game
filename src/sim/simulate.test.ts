@@ -4,12 +4,14 @@ import { tapLine } from "../core/actions";
 import { acceptRushOrder } from "../core/help";
 import { tick } from "../core/production";
 import { applyPurchase } from "../core/purchases";
+import { openSafe, startRaid, stopRaid, type RunningRaidView } from "../core/raid";
 import { createInitialState, type GameState } from "../core/state";
 import { ok } from "../core/testing";
 import { pickTurboCard } from "../core/turbo";
 import { patchContent } from "./patch";
 import { EXTRA_PRESETS, PRESETS, findPreset, playerSeed, type PlayerTraits } from "./players";
 import { simulatePlayer, type RecordedAction, type SimOptions } from "./simulate";
+import { stopsRaid } from "./strategy";
 import { slowed, slowedEras, withFirstEra } from "./testing";
 
 /** The live content must never be used by the simulator: any access throws (M3 AC 11). */
@@ -40,6 +42,9 @@ function replay(s: GameState, action: RecordedAction) {
       return acceptRushOrder(s, SLOW);
     case "card":
       return pickTurboCard(s, action.card, SLOW);
+    case "raid":
+      if (action.step === "stop") return stopRaid(s, SLOW);
+      return "start" in action.step ? startRaid(s, action.step.start, SLOW) : openSafe(s, action.step.open, SLOW);
   }
 }
 
@@ -211,6 +216,30 @@ describe("help and Turbo (M4b)", () => {
   });
 });
 
+describe("raids (M5a)", () => {
+  it("every type raids from the second era on, in both modes, and the money adds up", () => {
+    for (const { id } of PRESETS) {
+      for (const mode of MODES) {
+        if (mode === "exact" && id === "optimizer") continue; // slow, adds nothing
+        const { eras, total } = simulatePlayer(findPreset(id), { content: slowedEras(FIXTURE), seed: 5, mode, until: { kind: "days", days: 4 } });
+        expect(eras[0]!.raidsEarned, id).toBe(0);
+        if (eras.length > 1) expect(total.raids, id).toBeGreaterThan(0);
+        expect(Math.abs(total.coins + total.spent + total.leftBehind - total.earned)).toBeLessThanOrEqual(1e-6 * total.earned);
+      }
+    }
+  });
+
+  it("a player with good nerves stops where going on is worth less", () => {
+    const view = (safes: RunningRaidView["safes"]): RunningRaidView => ({ levelId: "reckless", targetName: "", safes, picksLeft: 3 - safes.filter((x) => x !== null).length, coins: 0, energy: 0, alarmsLeft: 2, closedLeft: 8, canStop: true });
+    const coins = (units: number) => ({ safe: { kind: "coins" as const, units }, coins: 0 });
+    // After one 25, going on is worth (50 + 3 × 33 + 2 × 28) / 8 = 25.6; after two, 40.0 against 50.
+    expect(stopsRaid(view([coins(25)]), FIXTURE)).toBe(false);
+    expect(stopsRaid(view([coins(25), coins(25)]), FIXTURE)).toBe(true);
+    expect(stopsRaid(view([coins(3)]), FIXTURE)).toBe(false);
+    expect(stopsRaid({ ...view([null]), canStop: false }, FIXTURE)).toBe(false);
+  });
+});
+
 describe("several eras (M4a §5.2)", () => {
   const all: Partial<SimOptions> = { content: ERAS, until: { kind: "era", era: "moon" } };
   const days = (n: number): Partial<SimOptions> => ({ content: ERAS, until: { kind: "days", days: n } });
@@ -279,11 +308,12 @@ describe("several eras (M4a §5.2)", () => {
     expect(eras[0]).toMatchObject({ era: "yard", finished: true, start: { active: 0, elapsed: 0, coins: 2000 } });
     expect(total.blueprints).toBe(7);
     expect(brokenRules).toEqual([]);
-    // More Blueprints are faster; never slower for one player (the goal is often bought at the start of the same visit).
+    // More Blueprints are faster. Over six players (one alone can have bad luck in raids), and with a goal of several visits
+    // (the small one is bought at the start of the second visit, with any number of Blueprints).
+    const longer = patchContent(ERAS, "eras.yard.goal.cost", 1e12);
     const times = (blueprints: number) =>
-      [0, 1, 2, 3, 4, 5].map((player) => play("casual", player, { content: ERAS, start: { ...start, blueprints }, until: { kind: "era", era: "yard" } }).goalActive!);
-    const [few, many] = [times(7), times(200)];
-    expect(many.every((time, i) => time <= few[i]!)).toBe(true);
+      [0, 1, 2, 3, 4, 5].map((player) => play("casual", player, { content: longer, start: { ...start, blueprints }, until: { kind: "era", era: "yard" } }).goalActive!);
+    const [few, many] = [times(50), times(200)];
     expect(sum(many)).toBeLessThan(0.9 * sum(few));
     expect(() => play("casual", 0, { content: ERAS, start, until: { kind: "era", era: "garage" } })).toThrow(/starts after/);
     expect(() => play("casual", 0, { until: { kind: "era", era: "mars" } })).toThrow(/unknown era/);
