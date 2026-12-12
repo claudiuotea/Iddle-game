@@ -3,9 +3,8 @@
 Last updated: 2026-12-12 (M5c merged). Updated at the end of every milestone.
 
 ## Resume here
-**M5c (the Orbit capsule) is done and merged into the local `main`** (2026-12-12). **Not pushed yet:** the user hasn't said yes to putting it online. GitHub and the
-website have M5b. Next:
-1. **Ask the user about pushing `main`.**
+**M5c (the Orbit capsule) is done and merged into the local `main`** (2026-12-12). GitHub and the website have M5b. Next:
+1. **Pushing `main`: approved by the user (2026-12-12), but only after the small QA and the review of M5** (at the end of point 2).
 2. **Decided by the user (2026-12-12): one raid at a time, with an optional stake of 2× or 3×.** Three raids in a row are too much. Safe, Bold and Reckless stay;
    an alarm loses everything; there is a minimum energy. Without a stake it is a plain raid. Not built yet: first a short plan, approved by the user.
    - Proposed, **not decided:** every level costs the same, 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot. After a raid a rest of about 1 hour, because
@@ -78,6 +77,8 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
+- **M6, losing too much (user's worry, 2026-12-12):** without shields, GDD §9 allows 2 raids per absence at 30-50% of the deposit each, so up to 75% of it in the worst case.
+  Proposed, not decided: at most 1 raid that steals per absence. The rest between the player's own raids (M5d) has nothing to do with how often they are raided.
 - **M7 and M10, the bottom bar is full:** Shop, Turbo, Raid, Capsule, and the raid log from M6. The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
   (2026-12-12); until then M7 only needs a place that works.
 - **M10, the capsule:** Orbit also has a vehicle called "Space capsule", so one of the two could get another name or a clearly different look.
