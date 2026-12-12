@@ -68,7 +68,8 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
-- **M10, from the user's test of M5a (2026-12-12):** the buttons seem too small; energy should have a small lightning or something like it (today a battery, because the lightning is the
+- **M10, from the user's test of M5a (2026-12-12):** the buttons seem too small; the settings, the deposit and the goal bar ("unlock") are too
+  tight one to the other; energy should have a small lightning or something like it (today a battery, because the lightning is the
   Turbo's: the two must still look different); the pictures in the bottom bar could be bigger, without the text under them; the raid popup should open right away
   (ask the user what was meant: without the slide, or by itself).
 - **M5a playtest, whenever the user has time:** Settings → Test eras → Workshop. Is it clear what is at risk, and is "one more" tempting?

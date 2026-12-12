@@ -50,18 +50,24 @@ export interface TurboCardTexts {
 
 const minutesOrSeconds = (seconds: number): string => (seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`);
 
+/** The cards on offer. */
 export function turboCardTexts(t: TurboView): TurboCardTexts[] {
+  const all = allCardTexts(t);
+  return t.cards.map((card) => all[card]);
+}
+
+function allCardTexts(t: TurboView): Record<TurboCard, TurboCardTexts> {
   const share = saleMark(t.sale.share)!;
-  return [
-    {
+  return {
+    boost: {
       card: "boost",
       title: `Income ×${t.boost.multiplier}`,
       value: `for ${minutesOrSeconds(t.boost.seconds)}`,
       note: t.boostSecondsLeft > 0 ? "Adds to the time\nstill running" : "Pauses while\nyou're away",
       available: true,
     },
-    { card: "bag", title: "Coin bag", value: `+${formatMoney(t.bag.amount, "down")}`, note: "Right now", available: true },
-    t.sale.available
+    bag: { card: "bag", title: "Coin bag", value: `+${formatMoney(t.bag.amount, "down")}`, note: "Right now", available: true },
+    sale: t.sale.available
       ? {
           card: "sale",
           title: `Sale ${share}`,
@@ -70,7 +76,8 @@ export function turboCardTexts(t: TurboView): TurboCardTexts[] {
           available: true,
         }
       : { card: "sale", title: `Sale ${share}`, value: t.activeSale ? "Already on" : "Not now", note: t.activeSale ? "One at a time" : "Nothing left to\nbuy with it", available: false },
-  ];
+    energy: { card: "energy", title: "Energy", value: `+${t.energy.amount}`, note: t.energy.available ? "For your raids" : "No more fits", available: t.energy.available },
+  };
 }
 
 export interface EffectChip {

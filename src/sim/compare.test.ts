@@ -49,7 +49,7 @@ describe("fast against exact (§3.8)", () => {
 
 describe("fast against exact in later eras (M4a §5.3)", () => {
   // A small version on the live numbers. The full one: `npm run sim -- --compare --era <era>`, 200 players of all six types.
-  const SMALL = 100;
+  const SMALL = 200;
   /** Small crowds: medians within 5%, as for the Garage above. The rest is as in the full check. */
   const LIMITS = { ...LATER_ERA_LIMITS, active: { ...LATER_ERA_LIMITS.active, median: 0.05 } };
   const laterEra = (era: string, preset: string, mode: SimOptions["mode"]) => {

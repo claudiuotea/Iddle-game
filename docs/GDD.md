@@ -312,7 +312,7 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
   - One return counts at most 30 days.
 - **Ads and purchases:** Capacitor plugins for AdMob and in-app purchases, behind an interface so a fake version can be used in development and in the simulator.
 - **Remote config (later):** economy constants can be changed after release without a new app version.
-- **Real players later:** the target of a raid is chosen in one place (`rollRaid` in `src/core/raid.ts`). Bots now, a Supabase/Firebase backend later.
+- **Real players later:** the target of a raid is chosen in one place (`pickTarget` in `src/core/raid.ts`). Bots now, a Supabase/Firebase backend later.
 
 ## 14. Balancing approach
 

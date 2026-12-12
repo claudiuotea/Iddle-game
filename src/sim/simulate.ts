@@ -331,7 +331,7 @@ class PlayerRun {
     if (this.state.turbo.charge < this.content.turbo.tapsToFill) return;
     const turbo = getTurbo(this.state, this.content);
     if (!turbo.full) return;
-    const card = chooseCard(turbo, this.choice, this.visitEnd - this.visitSeconds);
+    const card = chooseCard(turbo, this.choice, this.visitEnd - this.visitSeconds, this.state.energy.amount >= this.content.raids.energy.max);
     const picked = pickTurboCard(this.state, card, this.content);
     if (!picked.ok) throw new Error(`card failed: ${picked.reason}`);
     this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "card", card });

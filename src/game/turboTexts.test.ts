@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { startState, typicalStart } from "../core/eraStart";
-import { getTurbo, pickTurboCard } from "../core/turbo";
+import { TURBO_CARDS, getTurbo, pickTurboCard } from "../core/turbo";
 import { getGarageView } from "../core/view";
 import { unlockLine } from "../core/actions";
 import { ok } from "../core/testing";
@@ -10,7 +10,7 @@ import { effectChips, formatClock, saleMark, turboButtonTexts, turboCardTexts } 
 
 const factory = (turbo: Partial<GameState["turbo"]> = {}): GameState => {
   const s = startState(1, typicalStart("factory", CONTENT), CONTENT);
-  return { ...s, turbo: { ...s.turbo, ...turbo } };
+  return { ...s, turbo: { ...s.turbo, cards: [...TURBO_CARDS], ...turbo } };
 };
 const locked = (s: GameState) => getGarageView(s).lines.find((l) => l.isNextUnlock)!;
 const FULL = CONTENT.turbo.tapsToFill;

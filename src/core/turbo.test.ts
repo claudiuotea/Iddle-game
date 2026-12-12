@@ -6,7 +6,7 @@ import { returnFromAway } from "./offline";
 import { handIncomePerSecond, incomePerSecond, tick, tickWithEvents } from "./production";
 import { createInitialState, freshLines, type GameState, type TurboState } from "./state";
 import { deepFreeze, ok, withLineFields } from "./testing";
-import { getTurbo, pickTurboCard } from "./turbo";
+import { TURBO_CARDS, getTurbo, pickTurboCard } from "./turbo";
 import { getDepositView, getGarageView, getGoal } from "./view";
 
 vi.mock("../content", () => import("../content/fixture"));
@@ -17,7 +17,7 @@ const yard = (turbo: Partial<TurboState> = {}, fields: Partial<GameState> = {}):
   const inYard = { ...s, eraIndex: 1, lines: freshLines(1), turbo: { ...s.turbo, ...turbo }, wallClock: { lastSeenMs: 0, firstSeenMs: 0 } };
   return { ...withLineFields(inYard, "cart", { level: 5, hasMechanic: true, repairing: true }), ...fields };
 };
-const FULL = { charge: 50 };
+const FULL = { charge: 50, cards: [...TURBO_CARDS] };
 
 describe("the meter (M4b §3.3)", () => {
   it("doesn't exist before its era (AC 4)", () => {
@@ -25,7 +25,7 @@ describe("the meter (M4b §3.3)", () => {
     expect(garage.turbo).toEqual(createInitialState(1).turbo);
     expect(ok(tapLine(garage, "bicycle")).turbo.charge).toBe(0);
     expect(getTurbo(garage).open).toBe(false);
-    expect(pickTurboCard({ ...garage, turbo: { ...garage.turbo, charge: 50 } }, "bag")).toEqual({ ok: false, reason: "turboNotFull" });
+    expect(pickTurboCard({ ...garage, turbo: { ...garage.turbo, ...FULL } }, "bag")).toEqual({ ok: false, reason: "turboNotFull" });
   });
 
   it("fills with 50 accepted taps; taps over the limit don't count", () => {
@@ -56,7 +56,7 @@ describe("the meter (M4b §3.3)", () => {
 
 describe("the cards", () => {
   it("each empties the meter and starts the rest; an empty meter gives nothing", () => {
-    for (const card of ["boost", "bag", "sale"] as const) {
+    for (const card of TURBO_CARDS) {
       expect(ok(pickTurboCard(deepFreeze(yard(FULL)), card)).turbo).toMatchObject({ charge: 0, restSeconds: 1200 });
       expect(pickTurboCard(yard({ charge: 49.9 }), card)).toEqual({ ok: false, reason: "turboNotFull" });
     }
@@ -82,7 +82,7 @@ describe("the cards", () => {
     expect(short.coins).toBeCloseTo(long.state.coins, 3);
     expect(short.turbo.boostSeconds).toBe(0);
     // The same card again adds its time.
-    expect(ok(pickTurboCard({ ...s, turbo: { ...s.turbo, charge: 50 } }, "boost")).turbo.boostSeconds).toBe(360);
+    expect(ok(pickTurboCard({ ...s, turbo: { ...s.turbo, ...FULL } }, "boost")).turbo.boostSeconds).toBe(360);
   });
 
   it("a boost changes no forecast, and time away pays the normal income (AC 6)", () => {
@@ -151,7 +151,7 @@ describe("the sale (AC 7)", () => {
     const s = yard(FULL);
     const picked = ok(pickTurboCard(s, "sale"));
     expect(picked.turbo.sale).toEqual({ savingLeft: 90_000, secondsLeft: 30, started: false });
-    expect(pickTurboCard({ ...picked, turbo: { ...picked.turbo, charge: 50 } }, "sale")).toEqual({ ok: false, reason: "cardUnavailable" });
+    expect(pickTurboCard({ ...picked, turbo: { ...picked.turbo, ...FULL } }, "sale")).toEqual({ ok: false, reason: "cardUnavailable" });
     const done = withLineFields({ ...s, shopOwned: ["cartPaint", "yardLights"] }, "van", { level: 5, hasMechanic: true, repairing: true });
     expect(getTurbo(done).sale.available).toBe(false);
     expect(getTurbo(withLineFields(done, "van", { hasMechanic: false })).sale.available).toBe(true);
@@ -162,7 +162,7 @@ it("an era change keeps the meter and its rest, and ends boost and sale (AC 8)",
   const s = yard({ charge: 20, boostSeconds: 50, sale: { savingLeft: 5, secondsLeft: 9, started: true } }, { coins: 2e8 });
   const preview = previewEraChange(s);
   const next = ok(changeEra(s));
-  expect(next.turbo).toEqual({ charge: 20, restSeconds: 0, boostSeconds: 0, sale: null });
+  expect(next.turbo).toEqual({ charge: 20, cards: [], restSeconds: 0, boostSeconds: 0, sale: null });
   expect([next.coins, next.blueprints]).toEqual([preview.carried, preview.blueprintsAfter]);
   expect(ok(changeEra(yard({ restSeconds: 77 }, { coins: 2e8 }))).turbo.restSeconds).toBe(77);
   expect(handIncomePerSecond(next)).toBeGreaterThan(0);

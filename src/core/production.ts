@@ -212,7 +212,8 @@ function play(
     return { state: rest.state, events: mergeRepairs([...boosted.events, ...rest.events]), tapEarned: boosted.tapEarned + rest.tapEarned };
   }
   const produced = advanceProduction(state, dtSeconds, content, steady ?? undefined);
-  const timed = advancePlayTime(advanceGameTime(produced.state, dtSeconds, content), dtSeconds, produced.taps, content);
+  const meterTaps = produced.taps + restartTaps(produced.completed, steady);
+  const timed = advancePlayTime(advanceGameTime(produced.state, dtSeconds, content), dtSeconds, meterTaps, content);
   const { totalTaps } = timed.state.stats;
   const counted = produced.taps === 0 ? timed.state : { ...timed.state, stats: { ...timed.state.stats, totalTaps: totalTaps + produced.taps } };
   return {
@@ -220,6 +221,12 @@ function play(
     events: [...produced.completed.map((c): GameEvent => ({ type: "repairsCompleted", ...c, via: "tick" })), ...timed.events],
     tapEarned: produced.tapEarned,
   };
+}
+
+/** Starting a repair by hand is a tap too and fills the Turbo. On the line of the speed-up taps, those already start it. */
+function restartTaps(completed: LineCompletion[], steady: SteadyPlay | null): number {
+  if (!steady) return 0;
+  return completed.reduce((sum, c) => (c.lineId in steady.restartSeconds && c.lineId !== steady.taps?.lineId ? sum + c.count : sum), 0);
 }
 
 /** One "repairsCompleted" per line, as for a step that wasn't split. */

@@ -122,12 +122,18 @@ export const ECONOMY = {
       },
     ],
     targets: [
-      { id: "rex", name: "Rusty Rex" },
-      { id: "bolt", name: "Betty Bolt" },
-      { id: "diesel", name: "Baron Diesel" },
-      { id: "wrench", name: "Wanda Wrench" },
-      { id: "piston", name: "Pete Piston" },
-      { id: "chrome", name: "Countess Chrome" },
+      { id: "rex", name: "Rusty Rex", era: "workshop" },
+      { id: "bolt", name: "Betty Bolt", era: "workshop" },
+      { id: "wrench", name: "Wanda Wrench", era: "workshop" },
+      { id: "diesel", name: "Baron Diesel", era: "workshop" },
+      { id: "piston", name: "Pete Piston", era: "factory" },
+      { id: "chrome", name: "Countess Chrome", era: "factory" },
+      { id: "rita", name: "Rocket Rita", era: "launchPad" },
+      { id: "countdown", name: "Captain Countdown", era: "launchPad" },
+      { id: "magnet", name: "Major Magnet", era: "orbit" },
+      { id: "luna", name: "Luna Loop", era: "orbit" },
+      { id: "zorp", name: "Zorp the Tinkerer", era: "galaxy" },
+      { id: "quasar", name: "Queen Quasar", era: "galaxy" },
     ],
   },
   /** Turbo meter (GDD §10, docs/milestones/M4b.md §3.3). First guesses until M9. */
@@ -143,6 +149,8 @@ export const ECONOMY = {
     saleShare: 0.1,
     saleSeconds: 30,
     saleMaxIncomeSeconds: 180,
+    energyReward: 1,
+    cardsOffered: 3,
   },
   /** Tapping (GDD §4.1, §10). */
   taps: {

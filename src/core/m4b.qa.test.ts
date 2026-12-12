@@ -14,14 +14,16 @@ import { createRng } from "./rng";
 import { parseSave, serializeSave } from "./save";
 import { createInitialState, freshLines, type GameState } from "./state";
 import { deepFreeze, ok, withLineFields } from "./testing";
-import { getTurbo, pickTurboCard } from "./turbo";
+import { getTurbo, pickTurboCard, type TurboCard } from "./turbo";
 import { getGarageView, getGoal } from "./view";
 
 const GARAGE = 0;
 const FACTORY = 2;
 const GALAXY = 5;
 const T0 = 1_700_000_000_000;
-const EMPTY = { help: { stuckSeconds: 0, pauseSeconds: 0, order: null }, turbo: { charge: 0, restSeconds: 0, boostSeconds: 0, sale: null } };
+const EMPTY = { help: { stuckSeconds: 0, pauseSeconds: 0, order: null }, turbo: { charge: 0, cards: [] as TurboCard[], restSeconds: 0, boostSeconds: 0, sale: null } };
+/** A full meter offering the three cards of M4b. */
+const FULL_METER = { charge: 50, cards: ["boost", "bag", "sale"] as TurboCard[] };
 
 const lineIds = (eraIndex: number) => CONTENT.eras[eraIndex]!.lines.map((l) => l.id);
 const inEra = (eraIndex: number, fields: Partial<GameState> = {}): GameState =>
@@ -210,8 +212,8 @@ describe("boost (AC 5, 6)", () => {
   });
 
   it("picked again while it runs, the time is added", () => {
-    const s = running(FACTORY, 30, turbo({ charge: 50, boostSeconds: 77 }));
-    expect(ok(pickTurboCard(s, "boost")).turbo).toEqual({ charge: 0, restSeconds: 1200, boostSeconds: 257, sale: null });
+    const s = running(FACTORY, 30, turbo({ ...FULL_METER, boostSeconds: 77 }));
+    expect(ok(pickTurboCard(s, "boost")).turbo).toEqual({ charge: 0, cards: [], restSeconds: 1200, boostSeconds: 257, sale: null });
   });
 
   it("no absence uses it up or earns with it, short or long, whole or split", () => {
@@ -225,7 +227,7 @@ describe("boost (AC 5, 6)", () => {
   });
 
   it("goal wait, bag, sale limit, order, deposit and moving screen are the same with a boost", () => {
-    const base = running(FACTORY, 30, { coins: 5e12, deposit: { amount: 1e12, filledSeconds: 100, capLevel: 0 }, ...turbo({ charge: 50 }) });
+    const base = running(FACTORY, 30, { coins: 5e12, deposit: { amount: 1e12, filledSeconds: 100, capLevel: 0 }, ...turbo(FULL_METER) });
     const boosted = { ...base, turbo: { ...base.turbo, boostSeconds: 99 } };
     expect(getGoal(boosted)).toEqual(getGoal(base));
     expect(getGarageView(boosted, 1).deposit).toEqual(getGarageView(base, 1).deposit);
@@ -238,7 +240,7 @@ describe("coin bag", () => {
   it("adds what it shows, at most 1% of the goal, in coins and in the run's earnings", () => {
     for (let era = FACTORY; era < 6; era++) {
       for (const level of [1, 20, 700]) {
-        const s = running(era, level, { coins: 0, lastEraRuns: era === GALAXY ? 9 : 0, ...turbo({ charge: 50 }) });
+        const s = running(era, level, { coins: 0, lastEraRuns: era === GALAXY ? 9 : 0, ...turbo(FULL_METER) });
         const shown = getTurbo(s).bag.amount;
         near(shown, Math.min(180 * playIncomePerSecond(s), eraGoalCost(s) * 0.01));
         const after = ok(pickTurboCard(s, "bag"));
@@ -319,11 +321,11 @@ describe("sale (AC 7)", () => {
 
   it("its card can't be picked while one waits or runs, or when nothing is left", () => {
     for (const started of [false, true]) {
-      const s = running(FACTORY, 10, turbo({ charge: 50, sale: { ...SALE, started } }));
+      const s = running(FACTORY, 10, turbo({ ...FULL_METER, sale: { ...SALE, started } }));
       expect(pickTurboCard(s, "sale")).toEqual({ ok: false, reason: "cardUnavailable" });
       expect(pickTurboCard(s, "boost").ok).toBe(true);
     }
-    const all = running(FACTORY, 10, { shopOwned: CONTENT.eras[FACTORY]!.shop.map((i) => i.id), ...turbo({ charge: 50 }) });
+    const all = running(FACTORY, 10, { shopOwned: CONTENT.eras[FACTORY]!.shop.map((i) => i.id), ...turbo(FULL_METER) });
     expect(pickTurboCard(all, "sale")).toEqual({ ok: false, reason: "cardUnavailable" });
   });
 });
@@ -338,7 +340,7 @@ describe("era change with everything running (AC 8)", () => {
           deposit: { amount: goal * 0.77, filledSeconds: 50, capLevel: 1 },
           stats: { coinsEarnedThisRun: goal * 2.3, totalTaps: 9 },
           help: { stuckSeconds: 300, pauseSeconds: 200, order: { lineId: lineIds(era)[0]!, pays: goal / 50, secondsLeft: 0 } },
-          ...turbo({ charge, restSeconds, boostSeconds: 90, sale: { savingLeft: goal, secondsLeft: 12, started: true } }),
+          ...turbo({ charge, cards: charge >= 50 ? FULL_METER.cards : [], restSeconds, boostSeconds: 90, sale: { savingLeft: goal, secondsLeft: 12, started: true } }),
         });
         const preview = previewEraChange(s);
         const after = ok(changeEra(s));
@@ -346,7 +348,7 @@ describe("era change with everything running (AC 8)", () => {
         expect(after.coins).toBe(preview.carried);
         expect(after.blueprints).toBe(preview.blueprintsAfter);
         expect(after.help).toEqual(EMPTY.help);
-        expect(after.turbo).toEqual({ charge, restSeconds, boostSeconds: 0, sale: null });
+        expect(after.turbo).toEqual({ charge, cards: charge >= 50 ? FULL_METER.cards : [], restSeconds, boostSeconds: 0, sale: null });
         expect(parseSave(serializeSave(after))).toEqual({ ok: true, state: after });
       }
     }
@@ -376,7 +378,7 @@ describe("saves (AC 9)", () => {
       const raw = {
         ...running(FACTORY, 20, { coins: n % 3 === 0 ? 1e300 : 1e13 }, 1 + (n % 3)),
         help: { stuckSeconds: pick(), pauseSeconds: pick(), order: n % 4 === 0 ? null : { lineId: ids[rng.int(0, ids.length - 1)]!, pays: pick(), secondsLeft: pick() } },
-        turbo: { charge: pick(), restSeconds: pick(), boostSeconds: pick(), sale: n % 5 === 0 ? null : { savingLeft: pick(), secondsLeft: pick(), started: n % 2 === 0 } },
+        turbo: { charge: pick(), cards: n % 2 === 0 ? [] : FULL_METER.cards, restSeconds: pick(), boostSeconds: pick(), sale: n % 5 === 0 ? null : { savingLeft: pick(), secondsLeft: pick(), started: n % 2 === 0 } },
       };
       const loaded = parseSave(JSON.stringify(raw));
       if (!loaded.ok) throw new Error(loaded.error);

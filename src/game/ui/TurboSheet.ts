@@ -1,5 +1,5 @@
 /**
- * The choice of Turbo cards (docs/ui/era-change.md §11.3): a low sheet with three cards, face up. The vehicles above stay
+ * The choice of Turbo cards (docs/ui/era-change.md §11.3): a low sheet with the cards on offer, face up. The vehicles above stay
  * visible. One tap picks; closing costs nothing, the full meter waits.
  */
 import * as Phaser from "phaser";
@@ -8,6 +8,7 @@ import type { TurboCardTexts } from "../turboTexts";
 import { BottomSheet } from "./BottomSheet";
 import { Button } from "./Button";
 import { COLOR, CSS, FONT, MEANING, W, addText, drawCoin, fitWidth, styleText } from "./theme";
+import { drawBattery } from "./raidArt";
 import { drawBolt } from "./TurboButton";
 
 const TOP = 720;
@@ -26,6 +27,7 @@ interface Card {
 
 const ICONS: Record<TurboCard, (g: Phaser.GameObjects.Graphics) => void> = {
   boost: (g) => drawBolt(g, 62, MEANING.coin.fill),
+  energy: (g) => drawBattery(g, 0, 0, 1.6),
   bag: (g) => {
     g.fillStyle(MEANING.coin.edge, 1);
     g.lineStyle(4, COLOR.outline, 1);
@@ -71,14 +73,14 @@ export class TurboSheet {
     },
   ) {
     this.sheet = new BottomSheet(scene, TOP, "Pick a card", () => this.cb.onClose());
-    this.cards = cards.map((id, i) => this.buildCard(id, CARD.xs[i]!));
+    this.cards = cards.map((id) => this.buildCard(id));
     const hint = addText(scene, W / 2, 1180 - TOP, "No hurry: a full Turbo waits for you.", FONT.small, CSS.textMuted).setOrigin(0.5);
     this.sheet.content.add([...this.cards.map((c) => c.button), hint]);
   }
 
-  private buildCard(id: TurboCard, x: number): Card {
+  private buildCard(id: TurboCard): Card {
     const s = this.scene;
-    const button = new Button(s, x, CARD.y, CARD.w, CARD.h, { onPress: () => this.onPress(id) });
+    const button = new Button(s, CARD.xs[0]!, CARD.y, CARD.w, CARD.h, { onPress: () => this.onPress(id) });
     const mid = CARD.w / 2;
     const icon = s.add.graphics({ x: mid, y: 64 });
     ICONS[id](icon);
@@ -99,9 +101,11 @@ export class TurboSheet {
     this.picked = false;
     this.sheet.show();
     this.update(texts);
-    this.cards.forEach(({ button }, i) => {
+    for (const { button } of this.cards) button.setVisible(false);
+    texts.forEach(({ card }, i) => {
+      const { button } = this.cards.find((c) => c.id === card)!;
       this.scene.tweens.killTweensOf(button);
-      button.setAlpha(1);
+      button.setVisible(true).setAlpha(1).setX(CARD.xs[i]!);
       this.scene.tweens.add({ targets: button, y: { from: CARD.y + 120, to: CARD.y }, delay: i * 70, duration: 300, ease: "Back.out" });
     });
   }

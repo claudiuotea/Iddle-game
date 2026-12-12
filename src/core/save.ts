@@ -10,6 +10,7 @@ import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
 import { normalizeEnergy } from "./energy";
 import { normalizeRaid } from "./raid";
+import { TURBO_CARDS, drawCards, type TurboCard } from "./turboDraw";
 import { SAVE_VERSION, freshLines, isLastEra, lockedLine, rebaseGameTime, type GameState, type LineState } from "./state";
 
 /** Thrown by serializeSave for a state that can't be saved faithfully. */
@@ -73,6 +74,8 @@ const MIGRATIONS: Record<number, (raw: Raw, content: Content) => Raw> = {
   }),
   // v5 (M4b) -> v6 (M5a): everybody gets the energy to start with.
   5: (raw, content) => ({ ...raw, saveVersion: 6, energy: { amount: content.raids.energy.start, refillSeconds: 0 }, raid: null }),
+  // v6 (M5a) -> v7 (M5b): the Turbo offers drawn cards. A meter that is already full gets its draw in normalize.
+  6: (raw) => ({ ...raw, saveVersion: 7, turbo: isObject(raw.turbo) ? { ...raw.turbo, cards: [] } : raw.turbo }),
 };
 
 class SaveError extends Error {
@@ -226,6 +229,7 @@ function validate(raw: Raw, content: Content): GameState {
     },
     turbo: {
       charge: num(turbo, "charge"),
+      cards: turboCards(turbo),
       restSeconds: num(turbo, "restSeconds"),
       boostSeconds: num(turbo, "boostSeconds"),
       sale: sale && { savingLeft: num(sale, "savingLeft"), secondsLeft: num(sale, "secondsLeft"), started: bool(sale, "started") },
@@ -240,6 +244,16 @@ function validate(raw: Raw, content: Content): GameState {
       opened: numbers(raid, "opened"),
     },
   };
+}
+
+function turboCards(turbo: Raw): TurboCard[] {
+  const { cards } = turbo;
+  if (!Array.isArray(cards)) throw new SaveError("turbo.cards is not a list");
+  return cards.map((card: unknown) => {
+    const known = TURBO_CARDS.find((c) => c === card);
+    if (known === undefined) throw new SaveError(`unknown Turbo card ${String(card)}`);
+    return known;
+  });
 }
 
 function raidSafes(raid: Raw): SafeDef[] {
@@ -330,6 +344,7 @@ function normalize(raw: GameState, content: Content): GameState {
   const { charge, restSeconds, boostSeconds, sale } = state.turbo;
   const turbo: GameState["turbo"] = {
     charge: clamp(charge, 0, content.turbo.tapsToFill),
+    cards: [],
     restSeconds: clamp(restSeconds, 0, content.turbo.restSeconds),
     boostSeconds: clamp(boostSeconds, 0, limits.maxElapsedSeconds),
     sale:
@@ -341,5 +356,13 @@ function normalize(raw: GameState, content: Content): GameState {
   const recentTapTimes = state.recentTapTimes
     .filter((t) => t > now - content.taps.windowSeconds && t <= now)
     .slice(-content.taps.maxPerSecond);
-  return { ...withLines, shopOwned, recentTapTimes, help, turbo, energy: normalizeEnergy(state.energy, content), raid: normalizeRaid({ ...withLines, shopOwned }, content) };
+  const fitted: GameState = { ...withLines, shopOwned, recentTapTimes, help, turbo, energy: normalizeEnergy(state.energy, content), raid: normalizeRaid({ ...withLines, shopOwned }, content) };
+  return turbo.charge >= content.turbo.tapsToFill ? withCards(fitted, state.turbo.cards, content) : fitted;
+}
+
+/** A full meter with its saved cards, or with a new draw if they can't come from one (a save from before there were drawn cards). */
+function withCards(state: GameState, saved: TurboCard[], content: Content): GameState {
+  const possible = saved.length > 0 && saved.length <= content.turbo.cardsOffered && new Set(saved).size === saved.length;
+  const { cards, rngState } = possible ? { cards: saved, rngState: state.rngState } : drawCards(state, content);
+  return { ...state, rngState, turbo: { ...state.turbo, cards } };
 }
