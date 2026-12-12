@@ -1,22 +1,36 @@
 /**
  * The raid sheet (docs/milestones/M5a.md §5), with three pages: the levels, the nine safes of a running raid, and its end
- * with everything that was in the safes. Closing it never ends a raid: the RAID button goes on with it. M5b makes it a show.
+ * with everything that was in the safes. Closing it never ends a raid: the RAID button goes on with it. An opening safe is
+ * only a show: its content is already decided, paid and saved, and the show takes equally long for every content.
  */
 import * as Phaser from "phaser";
 import type { RaidLevelTexts, RunningRaidTexts, RaidEndTexts, SafeText } from "../raidTexts";
 import { BottomSheet } from "./BottomSheet";
 import { Button } from "./Button";
+import type { RaidMoment } from "../raidCast";
+import { RaidStage } from "./RaidStage";
 import { drawBattery, drawWheel } from "./raidArt";
-import { COLOR, CSS, FONT, MEANING, W, addText, fitWidth, styleText, type ColorPair } from "./theme";
+import { COLOR, CSS, FONT, H, MEANING, W, addText, fitWidth, styleText, type ColorPair } from "./theme";
 
-const TOP = 400;
-const ROW = { x: 24, y: 112, w: 672, h: 216, gap: 24 };
-const GO = { x: 488, y: 56, w: 160, h: 104 };
-const SAFE = { x: 36, y: 112, w: 200, h: 148, gap: 24 };
+const TOP = 264;
+const ROW = { x: 24, y: 124, w: 672, h: 236, gap: 40 };
+const GO = { x: 472, y: 58, w: 176, h: 116 };
+const SAFE = { x: 36, y: 248, w: 200, h: 140, gap: 20 };
 const COLUMNS = 3;
-const MAIN = { x: 72, y: 732, w: 576, h: 84 };
+const LOOT_Y = 752;
+const NOTE_Y = 806;
+const PILE_X = 96;
+const MAIN = { x: 72, y: 852, w: 576, h: 96 };
 /** The pages have their buttons in the same places: a quick second tap must not press on the next page. A player who taps on and on must pause this long. */
 const PAGE_GUARD_MS = 500;
+/** After an opening: a tap that was meant to skip it must not open the next safe. */
+const SKIP_GUARD_MS = 200;
+/** An opening: the wheel turns, the door closes to a line and opens again as its content. */
+export const OPENING_MS = 900;
+const WHEEL_SHARE = 0.65;
+const DOOR_SHARE = 0.17;
+const WHEEL_TURNS = 1.5;
+const POP = { find: 1.06, jackpot: 1.2 };
 const NOT_TAKEN_ALPHA = 0.5;
 
 const SAFE_LOOK: Record<SafeText["kind"], { colors: ColorPair; dark: boolean }> = {
@@ -46,6 +60,11 @@ interface SafeBox {
   key: string;
 }
 
+interface Opening {
+  tween: Phaser.Tweens.Tween;
+  finish: () => void;
+}
+
 export class RaidSheet {
   private readonly sheet: BottomSheet;
   private readonly rows: LevelRow[];
@@ -57,6 +76,10 @@ export class RaidSheet {
   private readonly hint: Phaser.GameObjects.Text;
   private page: Page | null = null;
   private guardUntil = 0;
+  private guardMs = PAGE_GUARD_MS;
+  private opening: Opening | null = null;
+  private readonly skipZone: Phaser.GameObjects.Zone;
+  private readonly stage: RaidStage;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -70,11 +93,16 @@ export class RaidSheet {
       onClose(): void;
     },
   ) {
-    this.sheet = new BottomSheet(scene, TOP, "", () => this.cb.onClose());
+    this.sheet = new BottomSheet(scene, TOP, "", () => {
+      // Closed in the middle of an opening: its end must not be lost.
+      this.finishOpening();
+      this.cb.onClose();
+    });
+    this.stage = new RaidStage(scene, PILE_X, LOOT_Y + 14);
     this.rows = Array.from({ length: size.levels }, (_, i) => this.buildRow(i));
     this.safes = Array.from({ length: size.safes }, (_, i) => this.buildSafe(i));
-    this.loot = addText(scene, W / 2, 646, "", FONT.cardTitle, CSS.textDark).setOrigin(0.5);
-    this.note = addText(scene, W / 2, 694, "", FONT.body, CSS.textMuted).setOrigin(0.5);
+    this.loot = addText(scene, W / 2, LOOT_Y, "", FONT.cardTitle, CSS.textDark).setOrigin(0.5);
+    this.note = addText(scene, W / 2, NOTE_Y, "", FONT.body, CSS.textMuted).setOrigin(0.5);
     this.main = new Button(scene, MAIN.x, MAIN.y, MAIN.w, MAIN.h, {
       onPress: () => {
         if (this.ignoresTaps()) return;
@@ -85,8 +113,11 @@ export class RaidSheet {
     this.main.setLook({ colors: MEANING.buy, progress: null });
     this.mainText = addText(scene, MAIN.w / 2, MAIN.h / 2, "", FONT.button, CSS.white, true).setOrigin(0.5);
     this.main.face.add(this.mainText);
-    this.hint = addText(scene, W / 2, 774, "Pick a safe!", FONT.cardTitle, CSS.textDark).setOrigin(0.5);
-    this.sheet.content.add([...this.rows.map((r) => r.root), ...this.safes.map((s) => s.button), this.loot, this.note, this.main, this.hint]);
+    this.hint = addText(scene, W / 2, MAIN.y + MAIN.h / 2, "Pick a safe!", FONT.cardTitle, CSS.textDark).setOrigin(0.5);
+    this.skipZone = scene.add.zone(0, 0, W, H - TOP).setOrigin(0).setInteractive();
+    this.skipZone.on("pointerdown", () => this.finishOpening());
+    this.skipZone.input!.enabled = false;
+    this.sheet.content.add([this.stage.root, this.stage.pile, ...this.rows.map((r) => r.root), ...this.safes.map((s) => s.button), this.loot, this.note, this.main, this.hint, this.skipZone]);
   }
 
   private buildRow(i: number): LevelRow {
@@ -98,18 +129,18 @@ export class RaidSheet {
     bg.lineStyle(3, COLOR.outline, 1);
     bg.strokeRoundedRect(0, 0, ROW.w, ROW.h, 20);
     const name = addText(s, 24, 18, "", FONT.title, CSS.textDark);
-    const alarms = addText(s, 24, 74, "", FONT.body, CSS.textDark);
-    const money = addText(s, 24, 120, "", FONT.body, CSS.textDark);
-    const others = addText(s, 24, 160, "", FONT.small, CSS.textMuted);
+    const alarms = addText(s, 24, 80, "", FONT.body, CSS.textDark);
+    const money = addText(s, 24, 130, "", FONT.body, CSS.textDark);
+    const others = addText(s, 24, 176, "", FONT.small, CSS.textMuted);
     const go = new Button(s, GO.x, GO.y, GO.w, GO.h, {
       onPress: () => {
         if (!this.ignoresTaps()) this.cb.onStart(i);
       },
     });
     const icon = s.add.graphics();
-    drawBattery(icon, GO.w / 2 - 22, 72, 0.9);
-    const energy = addText(s, GO.w / 2 + 10, 72, "", FONT.button, CSS.white, true).setOrigin(0, 0.5);
-    const goText = addText(s, GO.w / 2, 30, "RAID", FONT.button, CSS.white, true).setOrigin(0.5);
+    drawBattery(icon, GO.w / 2 - 22, 80, 0.9);
+    const energy = addText(s, GO.w / 2 + 10, 80, "", FONT.button, CSS.white, true).setOrigin(0, 0.5);
+    const goText = addText(s, GO.w / 2, 34, "RAID", FONT.button, CSS.white, true).setOrigin(0.5);
     go.face.add([goText, icon, energy]);
     root.add([bg, name, alarms, money, others, go]);
     return { root, name, alarms, money, others, go, goText, energy };
@@ -124,8 +155,8 @@ export class RaidSheet {
         if (this.page === "running" && !this.ignoresTaps()) this.cb.onSafe(i);
       },
     });
-    const wheel = s.add.graphics();
-    drawWheel(wheel, SAFE.w / 2, SAFE.h / 2, 28);
+    const wheel = s.add.graphics({ x: SAFE.w / 2, y: SAFE.h / 2 });
+    drawWheel(wheel, 0, 0, 28);
     const label = addText(s, SAFE.w / 2, SAFE.h / 2, "", FONT.button, CSS.textDark).setOrigin(0.5);
     button.face.add([wheel, label]);
     return { button, wheel, label, key: "" };
@@ -135,9 +166,9 @@ export class RaidSheet {
     return this.sheet.isOpen;
   }
 
-  /** The end of a raid stays until the player has seen it. */
-  get showsEnd(): boolean {
-    return this.isOpen && this.page === "end";
+  /** An opening runs its course, and the end of a raid stays until the player has seen it: neither is drawn anew from the state. */
+  get busy(): boolean {
+    return this.isOpen && (this.page === "end" || this.opening !== null);
   }
 
   show(): void {
@@ -153,14 +184,20 @@ export class RaidSheet {
   private ignoresTaps(): boolean {
     const { now } = this.scene.time;
     const early = now < this.guardUntil;
-    if (early) this.guardUntil = now + PAGE_GUARD_MS;
+    if (early) this.guardUntil = now + this.guardMs;
     return !this.isOpen || early;
+  }
+
+  private guard(ms: number): void {
+    this.guardMs = ms;
+    this.guardUntil = this.scene.time.now + ms;
   }
 
   private turnTo(page: Page): void {
     if (page === this.page) return;
     this.page = page;
-    this.guardUntil = this.scene.time.now + PAGE_GUARD_MS;
+    this.guard(PAGE_GUARD_MS);
+    this.stage.setVisible(page !== "levels");
     for (const { root } of this.rows) root.setVisible(page === "levels");
     for (const { button } of this.safes) button.setVisible(page !== "levels");
     for (const text of [this.loot, this.note]) text.setVisible(page !== "levels");
@@ -195,6 +232,25 @@ export class RaidSheet {
     this.rows[level]!.go.nope();
   }
 
+  /** The character, the lamp and the pile. */
+  showStage(targetId: string, moment: RaidMoment, risk: number | null, pile: number): void {
+    this.stage.update(targetId, moment, risk, pile);
+  }
+
+  /** The alarm: red light, and the pile is gone. */
+  dropLoot(): void {
+    this.stage.alarm();
+  }
+
+  /** A safe is opening. */
+  get opens(): boolean {
+    return this.opening !== null;
+  }
+
+  tick(timeMs: number): void {
+    if (this.isOpen) this.stage.tick(timeMs);
+  }
+
   showRunning(texts: RunningRaidTexts, safes: (SafeText | null)[]): void {
     this.turnTo("running");
     this.head(texts.title, texts.note);
@@ -221,19 +277,48 @@ export class RaidSheet {
     return { x: button.x + SAFE.w / 2, y: TOP + button.y + SAFE.h / 2 };
   }
 
-  pulse(position: number): void {
-    this.safes[position]!.button.pulse(1.1, 260);
+  /** Plays the opening of a safe, then calls `done`. A tap anywhere on the sheet skips to its end. */
+  playOpening(position: number, safe: SafeText, jackpot: boolean, done: () => void): void {
+    const { button, wheel } = this.safes[position]!;
+    const { face } = button;
+    const pivot = SAFE.w / 2;
+    const door = (open: number) => face.setScale(Math.max(0.02, open), 1).setX(pivot * (1 - open));
+    const progress = { at: 0 };
+    const show = (at: number) => {
+      wheel.setRotation(Phaser.Math.Easing.Cubic.InOut(Math.min(1, at / WHEEL_SHARE)) * WHEEL_TURNS * Math.PI * 2);
+      const turned = (at - WHEEL_SHARE) / DOOR_SHARE;
+      if (turned <= 0) return;
+      if (turned >= 1) this.drawSafe(position, safe, true);
+      door(turned < 1 ? 1 - turned : Math.min(1, turned - 1));
+    };
+    const finish = () => {
+      this.opening = null;
+      this.skipZone.input!.enabled = false;
+      wheel.setRotation(0);
+      door(1);
+      this.drawSafe(position, safe, true);
+      if (safe.kind === "alarm") button.nope();
+      else if (safe.kind !== "empty") button.pulse(jackpot ? POP.jackpot : POP.find, 260);
+      this.guard(SKIP_GUARD_MS);
+      done();
+    };
+    const tween = this.scene.tweens.add({ targets: progress, at: 1, duration: OPENING_MS, onUpdate: () => show(progress.at), onComplete: () => this.finishOpening() });
+    this.opening = { tween, finish };
+    this.skipZone.input!.enabled = true;
   }
 
-  shake(position: number): void {
-    this.safes[position]!.button.nope();
+  private finishOpening(): void {
+    const { opening } = this;
+    if (!opening) return;
+    opening.tween.stop();
+    opening.finish();
   }
 
   private setLines(loot: string, note: string, noteColor: string): void {
     this.loot.setText(loot);
     this.note.setText(note);
     if (this.note.style.color !== noteColor) this.note.setColor(noteColor);
-    fitWidth(this.loot, W - 64);
+    fitWidth(this.loot, W - 2 * (PILE_X + 64));
     fitWidth(this.note, W - 64);
   }
 

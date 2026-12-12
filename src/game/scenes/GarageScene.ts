@@ -217,6 +217,7 @@ export class GarageScene extends Phaser.Scene {
       hud: this.hud,
       inputGuarded: () => this.inputGuarded(),
       raid: () => this.state.raid,
+      view: () => getRaids(this.state),
       run: (action) => {
         const result = this.session.runIfSaving(action);
         if (!result.ok && result.reason === "otherTab") this.remindOfOtherTab();
@@ -391,11 +392,12 @@ export class GarageScene extends Phaser.Scene {
     this.feedback.show(view);
     this.hud.setBoosted(turbo.boostSecondsLeft > 0);
     this.hud.update(view, dtMs, timeMs);
-    this.depositChip.update(view.deposit, dtMs, timeMs);
+    const { opens } = this.raids;
+    if (!opens) this.depositChip.update(view.deposit, dtMs, timeMs);
     this.depositSheet.update(view.deposit, view.coins);
-    if (!this.tabBanner.isShown) this.goal.update(goalStripData(view, this.help), timeMs);
+    if (!this.tabBanner.isShown && !opens) this.goal.update(goalStripData(view, this.help), timeMs);
     this.turbo.update(turbo, timeMs);
-    this.raids.update(getRaids(this.state));
+    this.raids.update(getRaids(this.state), timeMs);
     view.lines.forEach((line, i) => {
       this.cards[i]!.update(
         line,
@@ -414,8 +416,8 @@ export class GarageScene extends Phaser.Scene {
     this.shop.update(view.shop, view.coins, dtMs);
     if (this.moveScreen.isOpen) this.moveScreen.update(previewEraChange(this.state));
     if (this.journey.isOpen) this.journey.update(this.journeyGoal());
-    // Messages wait until the moving screen is closed.
-    if (this.moveScreen.isOpen) return;
+    // Messages wait until the moving screen is closed and an opening safe has shown its content.
+    if (this.moveScreen.isOpen || opens) return;
     for (const message of oneTimeMessages(this.messagesUpTo, this.state)) this.toast.show(message, MESSAGE_TOAST_MS);
     this.messagesUpTo = this.state;
   }
