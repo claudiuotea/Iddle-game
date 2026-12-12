@@ -8,7 +8,7 @@ import { formatMoney } from "../format";
 import { eraButtonTexts, incomeTexts } from "../screenTexts";
 import { Button } from "./Button";
 import { EraButton } from "./EraButton";
-import { COLOR, CSS, DEPTH, FONT, T, addText, drawCoin, getLook } from "./theme";
+import { COLOR, CSS, DEPTH, FONT, T, addText, drawCoin, getLook, styleText } from "./theme";
 
 const COINS_Y = 92;
 const COINS_X = 384;
@@ -30,6 +30,7 @@ export class Hud {
   private readonly handText: Phaser.GameObjects.Text;
   private readonly hintText: Phaser.GameObjects.Text;
   private readonly incomeArrow: Phaser.GameObjects.Text;
+  private boosted = false;
   private shown = 0;
   private countUpStart = -1;
   private countUpFrom = 0;
@@ -134,6 +135,7 @@ export class Hud {
   /** "+$45.6/s  by hand +$2.5/s", centered together; only one of them, or the hint, is centered alone. */
   private updateIncome(view: GarageView): void {
     const { auto, hand, hint } = incomeTexts(view);
+    styleText(this.incomeText, this.boosted ? CSS.turboLight : CSS.income, FONT.income.stroke);
     this.hintText.setVisible(hint !== null).setText(hint ?? "");
     this.incomeText.setVisible(auto !== null).setText(auto ?? "");
     this.handText.setVisible(hand !== null).setText(hand ?? "");
@@ -145,6 +147,11 @@ export class Hud {
     const arrowX = INCOME.x + total / 2 + 8;
     // Only if there is room before the shields' place (garage-screen.md §4).
     this.incomeArrow.setX(arrowX).setVisible(this.arrowMs > 0 && arrowX + this.incomeArrow.width <= INCOME.right);
+  }
+
+  /** The income is pink while the Turbo multiplies it (by how much: EffectRow.ts). */
+  setBoosted(boosted: boolean): void {
+    this.boosted = boosted;
   }
 
   /** Big jump (e.g. a large repair): the number pulses. */

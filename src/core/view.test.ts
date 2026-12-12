@@ -124,7 +124,7 @@ describe("getGarageView", () => {
 
 describe("getGoal", () => {
   it("is the next locked line first", () => {
-    expect(getGoal(createInitialState(1))).toEqual({ kind: "unlockLine", id: "scooter", name: "Scooter", cost: 100, canBuy: false, etaSeconds: 75 });
+    expect(getGoal(createInitialState(1))).toEqual({ kind: "unlockLine", id: "scooter", name: "Scooter", cost: 100, canBuy: false, etaSeconds: 75, saleOff: 0 });
     expect(getGoal(rich(150))).toMatchObject({ id: "scooter", canBuy: true, etaSeconds: 0 });
   });
 
@@ -154,7 +154,7 @@ describe("getGoal", () => {
 
   it("is the era goal as soon as it can be paid, even with Shop items left, but after the lines (M4a AC 11)", () => {
     const s = unlockAll(rich(250_000));
-    expect(getGoal(s)).toEqual({ kind: "eraGoal", id: "yard:1", name: "Move to the Workshop", cost: 250_000, canBuy: true, etaSeconds: 0 });
+    expect(getGoal(s)).toEqual({ kind: "eraGoal", id: "yard:1", name: "Move to the Workshop", cost: 250_000, canBuy: true, etaSeconds: 0, saleOff: 0 });
     expect(getGoal({ ...s, coins: 249_999 })).toMatchObject({ kind: "shopItem", id: "proWrench" });
     expect(getGoal(rich(250_000))).toMatchObject({ kind: "unlockLine", id: "scooter" });
   });

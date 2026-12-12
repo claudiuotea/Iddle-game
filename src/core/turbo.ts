@@ -18,6 +18,8 @@ export interface TurboView {
   needed: number;
   full: boolean;
   restSeconds: number;
+  /** The whole rest after a card. */
+  restLength: number;
   boost: { multiplier: number; seconds: number };
   /** Money in the coin bag, exactly what picking it adds. */
   bag: { amount: number };
@@ -45,6 +47,7 @@ export function getTurbo(state: GameState, content: Content = CONTENT): TurboVie
     needed: t.tapsToFill,
     full: open && charge >= t.tapsToFill,
     restSeconds,
+    restLength: t.restSeconds,
     boost: { multiplier: t.boostMultiplier, seconds: t.boostSeconds },
     bag: { amount: Math.min(income * t.bagIncomeSeconds, eraGoalCost(state, content) * t.bagMaxGoalShare) },
     sale: {

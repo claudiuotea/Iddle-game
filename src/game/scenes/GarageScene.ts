@@ -8,7 +8,10 @@ import * as Phaser from "phaser";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine, type ActionResult } from "../../core/actions";
 import { buyDepositCap, collectDeposit } from "../../core/deposit";
 import { previewEraChange } from "../../core/eraChange";
+import type { GameEvent } from "../../core/events";
+import { acceptRushOrder, getHelp, type HelpView } from "../../core/help";
 import { currentEra, eraRun, type GameState } from "../../core/state";
+import { getTurbo, pickTurboCard, type TurboCard } from "../../core/turbo";
 import { eraGoalName, getDepositView, getGarageView, type BuyAmount, type GarageView, type LineView } from "../../core/view";
 import type { EraChanged, GameSession } from "../GameSession";
 import { oneTimeMessages } from "../messages";
@@ -34,6 +37,7 @@ import { TEST_MENU, chooseTestEra } from "../testSaves";
 import { ShopSheet } from "../ui/ShopSheet";
 import { TabBanner } from "../ui/TabBanner";
 import { Toast } from "../ui/Toast";
+import { TurboFlow } from "../ui/TurboFlow";
 import { drawBackdrop } from "../ui/backdrop";
 import { cssColor, eraLook } from "../ui/eraLook";
 import { CSS, DEPTH, FONT, T, addText, getLook, getRenderScale, setLook } from "../ui/theme";
@@ -51,6 +55,7 @@ const HINT_REPAIRS = 3;
 /** Coins flying to the HUD when collecting (deposit-and-return.md §6 #3). */
 const COLLECT_COINS_MODAL = 16;
 const COLLECT_COINS_CHIP = 8;
+const RUSH_ORDER_COINS = 8;
 /** HUD roll-up starts when the modal is gone. */
 const COLLECT_ROLL_DELAY_MS = 200;
 /** Input is ignored this long after a full-screen layer closes (return modal, moving screen, era change), so a quick
@@ -66,6 +71,9 @@ interface SceneData {
 
 export class GarageScene extends Phaser.Scene {
   private view!: GarageView;
+  /** The help on the goal strip. */
+  private help!: HelpView;
+  private turbo!: TurboFlow;
   private buyAmount: BuyAmount = 1;
   private cards: LineCard[] = [];
   private hud!: Hud;
@@ -124,6 +132,7 @@ export class GarageScene extends Phaser.Scene {
       return;
     }
     this.view = getGarageView(this.state, this.buyAmount);
+    this.help = getHelp(this.state);
     this.messagesUpTo = this.state;
     this.build();
 
@@ -192,6 +201,12 @@ export class GarageScene extends Phaser.Scene {
     this.toggle = new BuyToggle(this, () => this.onToggleBuyAmount());
     this.nav = new BottomNav(this, () => {
       if (!this.inputGuarded()) this.openShop();
+    });
+    this.turbo = new TurboFlow(this, getTurbo(this.state), {
+      toast: () => this.toast,
+      coinFx: this.coinFx,
+      inputGuarded: () => this.inputGuarded(),
+      pick: (card) => this.onPickCard(card),
     });
     this.shop = new ShopSheet(this, {
       onBuy: (id) => this.onBuyShopItem(id),
@@ -283,6 +298,7 @@ export class GarageScene extends Phaser.Scene {
     if (this.settings.isOpen) this.settings.hide();
     this.testMenu?.hide();
     this.depositSheet.close();
+    this.turbo.close();
     this.journey.close();
     this.moveScreen.close();
   }
@@ -311,7 +327,7 @@ export class GarageScene extends Phaser.Scene {
     const events = this.session.tick(dtMs / 1000);
     // The old screen can't show the new era's lines; it keeps its last frame until the scene is rebuilt.
     if (this.moving === "leaving") return;
-    this.feedback.note(events);
+    this.note(events);
     this.render(dtMs, time);
     if (this.session.stoppedByOtherTab) this.onExternalChange();
   }
@@ -330,16 +346,32 @@ export class GarageScene extends Phaser.Scene {
     });
   }
 
+  /** Feedback for what ticks and taps did. */
+  private note(events: GameEvent[]): void {
+    this.feedback.note(events);
+    this.turbo.note(events);
+    for (const e of events) {
+      if (e.type !== "rushOrderDone") continue;
+      playSfx("sfx.collect", this.time.now);
+      this.coinFx.burst(this.goal.center(), RUSH_ORDER_COINS);
+      this.hud.gained(e.pays);
+    }
+  }
+
   // ---------- Rendering ----------
 
   private render(dtMs: number, timeMs: number): void {
     const view = getGarageView(this.state, this.buyAmount);
     this.view = view;
+    this.help = getHelp(this.state);
+    const turbo = getTurbo(this.state);
     this.feedback.show(view);
+    this.hud.setBoosted(turbo.boostSecondsLeft > 0);
     this.hud.update(view, dtMs, timeMs);
     this.depositChip.update(view.deposit, dtMs, timeMs);
     this.depositSheet.update(view.deposit, view.coins);
-    if (!this.tabBanner.isShown) this.goal.update(goalStripData(view), timeMs);
+    if (!this.tabBanner.isShown) this.goal.update(goalStripData(view, this.help), timeMs);
+    this.turbo.update(turbo, timeMs);
     view.lines.forEach((line, i) => {
       this.cards[i]!.update(
         line,
@@ -347,6 +379,7 @@ export class GarageScene extends Phaser.Scene {
           previousLineName: i > 0 ? view.lines[i - 1]!.name : null,
           hintAlways: i === 0 && line.repairsCompleted < HINT_REPAIRS,
           coins: view.coins,
+          rush: this.state.help.order?.lineId === line.id,
         },
         dtMs,
         timeMs,
@@ -438,7 +471,7 @@ export class GarageScene extends Phaser.Scene {
       if (result.reason === "rateLimited") card?.tapFeedback(false, x, y);
       return;
     }
-    this.feedback.note(result.events);
+    this.note(result.events);
     const now = this.time.now;
     this.tapPitch = now - this.lastTapMs < TAP_PITCH_RESET_MS ? Math.min(MAX_TAP_PITCH, this.tapPitch + 1) : 0;
     this.lastTapMs = now;
@@ -548,8 +581,23 @@ export class GarageScene extends Phaser.Scene {
     for (const id of targets) this.cardFor(id)?.highlight();
   }
 
+  private onPickCard(card: TurboCard): boolean {
+    const result = this.session.run((s) => pickTurboCard(s, card));
+    if (!result.ok) return false;
+    for (const e of result.events) if (e.type === "turboCardPicked" && e.card === "bag") this.hud.gained(e.amount);
+    return true;
+  }
+
   private onGoalTap(): void {
     if (this.inputGuarded()) return;
+    if (this.help.kind === "offer") {
+      if (this.session.run(acceptRushOrder).ok) playSfx("sfx.buy", this.time.now);
+      return;
+    }
+    if (this.help.kind === "running") {
+      this.cardFor(this.help.lineId)?.highlight();
+      return;
+    }
     const g = this.view.goal;
     if (g.kind === "unlockLine") this.cardFor(g.id)?.highlight();
     else if (g.kind === "shopItem") this.openShop(g.id);

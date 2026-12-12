@@ -15,6 +15,8 @@ const RIGHT = 552;
 const LABEL_MAX_W = 360;
 const BAR = { x: TEXT_X, y: 224, w: 368, h: 20 };
 const ICON = { x: BOX.x + 12 + 28, y: BOX.y + BOX.h / 2 };
+/** The ACCEPT button of a rush order. The whole strip is the target. */
+const ACCEPT = { x: RIGHT - 144, y: BOX.y + 10, w: 144, h: 54 };
 const BEAT_MS = 1500;
 /** The purple strip's 3D edge: it looks like a button. */
 const ERA_EDGE = 6;
@@ -30,6 +32,9 @@ export class GoalStrip {
   private readonly bar: Phaser.GameObjects.Graphics;
   private readonly eta: Phaser.GameObjects.Text;
   private readonly chevron: Phaser.GameObjects.Text;
+  private readonly accept: Phaser.GameObjects.Container;
+  private iconName: GoalStripData["icon"] | null = null;
+  private lastHelp: GoalStripData["icon"] | null = null;
   private key = "";
   private boxKey = "";
   private lastBeat = -1;
@@ -51,10 +56,28 @@ export class GoalStrip {
     this.eta = addText(scene, RIGHT, BAR.y + BAR.h / 2, "", FONT.small, CSS.lightMuted, true).setOrigin(1, 0.5);
     // "›" at x 528–552: the strip opens something.
     this.chevron = addText(scene, RIGHT - 12, BOX.y + BOX.h / 2, "›", FONT.title, CSS.white, true).setOrigin(0.5);
-    this.content.add([this.label, this.call, this.price, this.bar, this.eta, this.chevron]);
+    this.accept = this.buildAccept();
+    this.content.add([this.label, this.call, this.price, this.bar, this.eta, this.chevron, this.accept]);
     const zone = scene.add.zone(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2, BOX.w, BOX.h).setInteractive();
     zone.on("pointerup", onTap);
     this.root.add([this.box, this.icon, this.content, zone]);
+  }
+
+  private buildAccept(): Phaser.GameObjects.Container {
+    const g = this.scene.add.graphics();
+    g.fillStyle(COLOR.outline, 1);
+    g.fillRoundedRect(ACCEPT.x - 2, ACCEPT.y - 2, ACCEPT.w + 4, ACCEPT.h + 10, 16);
+    g.fillStyle(MEANING.buy.edge, 1);
+    g.fillRoundedRect(ACCEPT.x, ACCEPT.y, ACCEPT.w, ACCEPT.h + 6, 14);
+    g.fillStyle(MEANING.buy.fill, 1);
+    g.fillRoundedRect(ACCEPT.x, ACCEPT.y, ACCEPT.w, ACCEPT.h, 14);
+    const text = addText(this.scene, ACCEPT.x + ACCEPT.w / 2, ACCEPT.y + ACCEPT.h / 2, "ACCEPT", FONT.income, CSS.white, true).setOrigin(0.5);
+    return this.scene.add.container(0, 0, [g, text]).setVisible(false);
+  }
+
+  /** Where the coins of a finished rush order start. */
+  center(): { x: number; y: number } {
+    return { x: BOX.x + BOX.w / 2, y: BOX.y + BOX.h / 2 };
   }
 
   /** Hides the strip (the another-tab banner takes its place); slides out to the right. */
@@ -73,6 +96,7 @@ export class GoalStrip {
     const { affordable } = data;
     const era = data.look !== "goal";
     this.drawBox(data.look, affordable);
+    this.showIcon(data.icon, (era ? MEANING.era : MEANING.goal).fill);
     this.celebrate(era && affordable, timeMs);
 
     // Glow pulse every 1.5 s while affordable.
@@ -86,11 +110,14 @@ export class GoalStrip {
     this.label.setText(data.label);
     styleText(this.label, CSS.white, affordable ? FONT.body.stroke + 4 : 0);
     // Scale down to fit the max width (Text.width is the unscaled width).
-    this.label.setScale(Math.min(1, LABEL_MAX_W / this.label.width) * this.pulse.s);
-    const call = affordable ? data.call : null;
+    const labelW = data.offer === null ? LABEL_MAX_W : ACCEPT.x - TEXT_X - 12;
+    this.label.setScale(Math.min(1, labelW / this.label.width) * this.pulse.s);
+    const call = data.offer ?? (affordable ? data.call : null);
+    this.accept.setVisible(data.offer !== null);
     this.call.setVisible(call !== null).setText(call ?? "");
     this.chevron.setVisible(affordable && data.opensSheet);
-    this.price.setVisible(!affordable).setText(formatMoney(data.price, "up"));
+    this.price.setVisible(!affordable && data.offer === null).setText(formatMoney(data.price, data.icon === "rush" ? "down" : "up"));
+    styleText(this.price, data.onSale ? CSS.turboLight : CSS.white, FONT.small.stroke);
     this.eta.setVisible(data.wait !== null).setText(data.wait ?? "");
     fitWidth(this.eta, RIGHT - BAR.x - BAR.w - 10);
     this.bar.setVisible(call === null);
@@ -120,10 +147,24 @@ export class GoalStrip {
       g.lineStyle(2, COLOR.white, 0.6);
       g.strokeRoundedRect(BOX.x + 4, BOX.y + 4, BOX.w - 8, BOX.h - 8, 16);
     }
-    this.drawIcon(look, colors.fill);
+    // The icon's color depends on the box: draw it again.
+    this.iconName = null;
   }
 
-  private drawIcon(look: GoalStripData["look"], color: number): void {
+  /** A hint or rush order changes the icon, with one pop and one soft sound. */
+  private showIcon(icon: GoalStripData["icon"], color: number): void {
+    if (icon === this.iconName) return;
+    const isHelp = icon === "piggy" || icon === "rush";
+    if (isHelp && this.lastHelp !== icon) {
+      this.scene.tweens.add({ targets: this.icon, y: -8, duration: 140, yoyo: true, ease: "Quad.out" });
+      playSfx(icon === "piggy" ? "sfx.hint" : "sfx.rushOrder", this.scene.time.now);
+    }
+    this.lastHelp = isHelp ? icon : null;
+    this.iconName = icon;
+    this.drawIcon(icon, color);
+  }
+
+  private drawIcon(look: GoalStripData["icon"], color: number): void {
     const g = this.icon;
     const { x, y } = ICON;
     g.clear();
@@ -143,6 +184,25 @@ export class GoalStrip {
       g.fillStyle(COLOR.white, 1);
       g.fillTriangle(x - 7, y + 3, x + 7, y + 3, x, y - 6);
       g.fillRect(x - 2.5, y + 2, 5, 9);
+    } else if (look === "piggy") {
+      g.fillEllipse(x - 1, y + 1, 32, 24);
+      g.fillCircle(x + 13, y - 1, 8);
+      g.fillRect(x + 17, y - 3, 5, 7);
+      g.fillRect(x - 11, y + 8, 6, 10);
+      g.fillRect(x + 4, y + 8, 6, 10);
+      g.fillTriangle(x + 4, y - 8, x + 13, y - 8, x + 10, y - 17);
+      g.fillStyle(COLOR.white, 1);
+      g.fillRect(x - 7, y - 9, 12, 3);
+      g.fillCircle(x + 14, y - 3, 2);
+    } else if (look === "rush") {
+      // A stopwatch.
+      g.fillCircle(x, y + 2, 17);
+      g.fillRect(x - 4, y - 21, 8, 7);
+      g.fillStyle(COLOR.white, 1);
+      g.fillCircle(x, y + 2, 12);
+      g.lineStyle(4, color, 1);
+      g.lineBetween(x, y + 2, x, y - 6);
+      g.lineBetween(x, y + 2, x + 6, y + 5);
     } else {
       // A rocket.
       g.fillTriangle(x - 8, y - 8, x + 8, y - 8, x, y - 21);

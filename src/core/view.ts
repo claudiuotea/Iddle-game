@@ -29,6 +29,8 @@ export interface LineView {
   status: "locked" | "manual" | "automated";
   isNextUnlock: boolean;
   unlockCost: number;
+  /** How much of the price the Turbo sale takes off, 0..1; 0 without a sale. */
+  unlockSaleOff: number;
   canUnlock: boolean;
   level: number;
   repairing: boolean;
@@ -55,6 +57,7 @@ export interface LineView {
   mechanicLevel: number;
   mechanicAvailable: boolean;
   mechanicCost: number;
+  mechanicSaleOff: number;
   canHireMechanic: boolean;
 }
 
@@ -63,6 +66,8 @@ export interface ShopItemView {
   name: string;
   description: string;
   cost: number;
+  /** How much of the price the Turbo sale takes off, 0..1. */
+  saleOff: number;
   stat: ModifierStat;
   /** The line the item affects, or "all" (tap power items are "all"). */
   target: LineId | "all";
@@ -76,10 +81,10 @@ export interface ShopItemView {
 }
 
 export type GoalView =
-  | { kind: "unlockLine"; id: LineId; name: string; cost: number; canBuy: boolean; etaSeconds: number | null }
-  | { kind: "shopItem"; id: ShopItemId; name: string; cost: number; canBuy: boolean; etaSeconds: number | null }
+  | { kind: "unlockLine"; id: LineId; name: string; cost: number; canBuy: boolean; etaSeconds: number | null; saleOff: number }
+  | { kind: "shopItem"; id: ShopItemId; name: string; cost: number; canBuy: boolean; etaSeconds: number | null; saleOff: number }
   /** The era change. `id` names the run it starts, e.g. "workshop:1". Previewed and done by eraChange.ts. */
-  | { kind: "eraGoal"; id: string; name: string; cost: number; canBuy: boolean; etaSeconds: number | null };
+  | { kind: "eraGoal"; id: string; name: string; cost: number; canBuy: boolean; etaSeconds: number | null; saleOff: number };
 
 export interface DepositView {
   amount: number;
@@ -136,6 +141,12 @@ export interface GarageView {
 
 /** Affordability for every button: the same rule as the actions. */
 const canPay = (state: GameState, cost: number): boolean => cannotPay(state, cost) === null;
+
+/** The part of a price that the Turbo sale takes off, 0..1. */
+function saleOff(state: GameState, price: (state: GameState) => number): number {
+  if (state.turbo.sale === null) return 0;
+  return 1 - price(state) / price({ ...state, turbo: { ...state.turbo, sale: null } });
+}
 
 export function getGarageView(state: GameState, buyAmount: BuyAmount = 1, content: Content = CONTENT): GarageView {
   const era = currentEra(state, content);
@@ -203,6 +214,7 @@ function lineView(state: GameState, lineId: LineId, buyAmount: BuyAmount, conten
     status: !unlocked ? "locked" : line.hasMechanic ? "automated" : "manual",
     isNextUnlock,
     unlockCost: unlockPrice,
+    unlockSaleOff: saleOff(state, (s) => unlockCost(s, lineId, content)),
     canUnlock: isNextUnlock && canPay(state, unlockPrice),
     level: line.level,
     repairing: line.repairing,
@@ -222,6 +234,7 @@ function lineView(state: GameState, lineId: LineId, buyAmount: BuyAmount, conten
     mechanicLevel: content.lines.mechanicLevel,
     mechanicAvailable,
     mechanicCost: mechanicPrice,
+    mechanicSaleOff: saleOff(state, (s) => mechanicCost(s, lineId, content)),
     canHireMechanic: mechanicAvailable && !line.hasMechanic && canPay(state, mechanicPrice),
   };
 }
@@ -237,6 +250,7 @@ function shopItemView(state: GameState, item: ShopItemDef, content: Content): Sh
     name: item.name,
     description: item.description,
     cost,
+    saleOff: saleOff(state, (s) => shopItemCost(s, item.id, content)),
     stat: item.effect.stat,
     target: item.effect.stat === "tapPower" ? "all" : item.effect.target,
     multiplier: item.effect.multiplier,
@@ -268,18 +282,18 @@ export function getGoal(state: GameState, content: Content = CONTENT): GoalView 
   const lineId = nextLockedLineId(state, content);
   if (lineId !== null) {
     const { name } = era.lines.find((l) => l.id === lineId)!;
-    return { kind: "unlockLine", id: lineId, name, ...price(unlockCost(state, lineId, content)) };
+    return { kind: "unlockLine", id: lineId, name, ...price(unlockCost(state, lineId, content)), saleOff: saleOff(state, (s) => unlockCost(s, lineId, content)) };
   }
 
   const next = nextRun(state, content);
   const id = `${currentEra(next, content).id}:${eraRun(next, content)}`;
-  const eraGoal: GoalView = { kind: "eraGoal", id, name: eraGoalName(state, content), ...price(eraGoalCost(state, content)) };
+  const eraGoal: GoalView = { kind: "eraGoal", id, name: eraGoalName(state, content), ...price(eraGoalCost(state, content)), saleOff: 0 };
   if (eraGoal.canBuy) return eraGoal;
 
   const item = [...era.shop]
     .sort((a, b) => a.cost - b.cost)
     .find((i) => !state.shopOwned.includes(i.id) && !shopItemLineLocked(state, i));
   const itemCost = item ? shopItemCost(state, item.id, content) : Number.POSITIVE_INFINITY;
-  if (item && itemCost < eraGoal.cost) return { kind: "shopItem", id: item.id, name: item.name, ...price(itemCost) };
+  if (item && itemCost < eraGoal.cost) return { kind: "shopItem", id: item.id, name: item.name, ...price(itemCost), saleOff: saleOff(state, (s) => shopItemCost(s, item.id, content)) };
   return eraGoal;
 }

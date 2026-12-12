@@ -70,7 +70,11 @@ interface Content { …; help: {…}; turbo: { era: string; … } }        // ev
   purchase decisions. Time away uses it as well.
 - The sale sits in one function before `roundPrice`, used by `unlockCost`, `mechanicCost` and `shopItemCost`. So the price shown is the price charged, in the game and in the simulator.
 - `SAVE_VERSION` 5 with a migration (both parts empty). `PRESTIGE_RULES`, `validate`, `normalize` (clamped) and the round-trip test get every new field.
-- Events and analytics: `hint_shown`, `rush_order_offered`, `rush_order_accepted`, `turbo_full`, `turbo_card_picked`.
+- Events and analytics: `rush_order_accepted`, `turbo_full`, `turbo_card_picked`.
+
+**As built:** the hint and the offer aren't stored, they follow from the state (`getHelp`), so there is no `accepted` field and no `hint_shown` / `rush_order_offered` event.
+Accepting fixes the pay. The functions are `acceptRushOrder`, `getHelp`, `pickTurboCard`, `getTurbo`; play time is in `playTime.ts`, the sale in `sale.ts`. A lowered price is marked with what the
+sale really takes off, so near its limit the mark says "−2%" and not "−10%". The mark is on the buttons; on the goal strip the price itself turns pink.
 
 ## 5. Screens
 
@@ -87,6 +91,10 @@ As `era-change.md` §10-11, with these changes: the numbers above, the sale of �
 3. **Numbers check,** one run on seed 1: only serious problems (M4a.md §7) are fixed.
 4. **Screens.** → commit. From here on it can be played: Settings → Test eras → Factory.
 5. **Checks and fixes [D4],** final review, STATUS, merge.
+
+**Result of step 3** (seed 1, 100 players of each of 9 types, until Galaxy and 90 days): no serious problem; all Garage targets hold; fast and exact mode agree in all six eras.
+Turbo is worth 0.8% of income for Casual, 1.2% for Active, 0.4% for Idle, 3.4% for the Optimizer; rush orders at most 1%. Holding back purchases for rush orders is 19% slower in the Garage and 4% slower until the first Galaxy is finished.
+First Galaxy finished, median: Casual 9.0 days, Active 4.9, Idle 28.3, Optimizer 2.5 (before M4b: 9.4, 5.1, 29.1, 2.6).
 
 ## 7. Acceptance criteria
 
