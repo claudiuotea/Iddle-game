@@ -4,7 +4,7 @@ Last updated: 2026-12-12 (M5a merged). Updated at the end of every milestone.
 
 ## Resume here
 **M5a (raids you can play) is done, merged into `main` and pushed** (2026-12-12). `main` is GitHub's default branch. Next:
-1. **M5b (the raid as a show): the plan waits for the user's approval,** `docs/milestones/M5b.md`, branch `m5b-raid-show`. The user tests M5a first; the feedback goes into that plan.
+1. **M5b (the raid as a show): approved and being built,** `docs/milestones/M5b.md`, branch `m5b-raid-show`. About function first; looks wait for M10.
 
 **The website** https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) shows the **test build** of `main` (checked 2026-12-12: Turbo, raids, Test eras). Every push to `main`
 updates it, about 4 minutes later. Anybody with the link can play; saves stay on each device.
@@ -68,6 +68,9 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
+- **M10, from the user's test of M5a (2026-12-12):** the buttons seem too small; energy should have a small lightning or something like it (today a battery, because the lightning is the
+  Turbo's: the two must still look different); the pictures in the bottom bar could be bigger, without the text under them; the raid popup should open right away
+  (ask the user what was meant: without the slide, or by itself).
 - **M5a playtest, whenever the user has time:** Settings → Test eras → Workshop. Is it clear what is at risk, and is "one more" tempting?
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
