@@ -36,8 +36,8 @@ describe("M5a QA: the game killed after every step of a raid", () => {
     expect(game.session.run(stopRaid).ok).toBe(true);
     restart();
     expect(game.session.state.raid).toBeNull();
-    expect(game.session.state.energy.amount).toBe(3);
-    expect((game.session.state.coins - coins) / (5 * unit)).toBeCloseTo(1, 9);
+    expect(game.session.state.energy.amount).toBe(1);
+    expect((game.session.state.coins - coins) / (15 * unit)).toBeCloseTo(1, 9);
     expect(game.session.run(stopRaid).ok).toBe(false);
   });
 });

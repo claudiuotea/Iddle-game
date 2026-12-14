@@ -97,7 +97,7 @@ describe("raids", () => {
   it("an alarm takes this raid's loot, energy included, and nothing else (AC 6)", () => {
     const s = started("bold", { coins: 5000 });
     const withEnergy = ok(openSafe(ok(openSafe(s, positionOf(s, (x) => x.kind === "energy"))), positionOf(s, (x) => x.kind === "coins")));
-    expect(getRaids(withEnergy).raid).toMatchObject({ energy: 2, picksLeft: 1 });
+    expect(getRaids(withEnergy).raid).toMatchObject({ energy: 3, picksLeft: 1 });
     const alarm = openSafe(withEnergy, positionOf(withEnergy, isAlarm));
     expect(alarm).toMatchObject({ ok: true, events: [{ type: "safeOpened" }, { type: "raidEnded", outcome: "alarm", coins: 0, units: 0, energy: 0 }] });
     expect(ok(alarm)).toEqual({ ...withEnergy, raid: null });
@@ -111,7 +111,7 @@ describe("raids", () => {
 
   it("pays on average what the plan says, and alarms come as often as shown (AC 5, 12)", () => {
     const RAIDS_PLAYED = 12_000;
-    const expected = { safe: { units: 5, alarm: 0 }, bold: { units: 10, alarm: 1 / 3 }, reckless: { units: 14.3, alarm: 7 / 12 } };
+    const expected = { safe: { units: 15, alarm: 0 }, bold: { units: 15, alarm: 1 / 3 }, reckless: { units: 14.3, alarm: 7 / 12 } };
     for (const level of RAIDS.levels) {
       let s = workshop(energy(10), 7);
       let units = 0;

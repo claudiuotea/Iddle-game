@@ -75,31 +75,40 @@ export const ECONOMY = {
     orderTapSeconds: 0.5,
     orderPauseSeconds: 600,
   },
-  /** Energy and raids (docs/milestones/M5a.md §3). With good play every level pays about 5 units per energy. */
+  /**
+   * Energy and raids (docs/milestones/M5a.md §3, M6a.md §3.1). Every level costs 3 energy, and with good play each pays 5 units per
+   * energy: levels differ only in risk. One raid, then a rest. Rough until M9.
+   */
   raids: {
     era: "workshop",
     energy: { start: 5, refillSeconds: 1200, max: 10, maxWithRewards: 50 },
     unitIncomeSeconds: 60,
     unitMaxGoalShare: 0.0025,
+    /** The coins one raid can bring home, as a share of the era goal (user decision H, 2026-12-14). Energy loot isn't capped. */
+    lootMaxGoalShare: 0.15,
     picks: 3,
+    /** Bag sizes ("stakes"): s costs s × the level's energy and multiplies all loot by s. */
+    stakes: [1, 2, 3],
+    /** After a raid ends, the next normal raid waits this long (game time, also while away). */
+    restSeconds: 3600,
     levels: [
       {
         id: "safe",
         name: "Safe",
-        energy: 1,
+        energy: 3,
         safes: [
-          { safe: { kind: "coins", units: 2.5 }, count: 6 },
+          { safe: { kind: "coins", units: 7.5 }, count: 6 },
           { safe: { kind: "empty" }, count: 3 },
         ],
       },
       {
         id: "bold",
         name: "Bold",
-        energy: 2,
+        energy: 3,
         safes: [
-          { safe: { kind: "coins", units: 7 }, count: 3 },
-          { safe: { kind: "coins", units: 3 }, count: 3 },
-          { safe: { kind: "energy", energy: 2 }, count: 1 },
+          { safe: { kind: "coins", units: 10.5 }, count: 3 },
+          { safe: { kind: "coins", units: 4.5 }, count: 3 },
+          { safe: { kind: "energy", energy: 3 }, count: 1 },
           { safe: { kind: "empty" }, count: 1 },
           { safe: { kind: "alarm" }, count: 1 },
         ],
@@ -174,5 +183,6 @@ export const ECONOMY = {
     maxBlueprints: 1e6,
     maxRaidSafes: 9,
     maxSafeUnits: 100,
+    maxRaidStake: 3,
   },
 } as const;

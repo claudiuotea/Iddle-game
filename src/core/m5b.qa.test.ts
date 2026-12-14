@@ -31,8 +31,33 @@ const chiSquare = (counts: number[]): number => {
   return counts.reduce((sum, n) => sum + (n - expected) ** 2 / expected, 0);
 };
 
+/** The raid levels of M5a (ce81911). M6a changed the costs and the safes, so the checksums run on these. */
+const M5A_CONTENT: typeof CONTENT = {
+  ...CONTENT,
+  raids: {
+    ...CONTENT.raids,
+    levels: [
+      { id: "safe", name: "Safe", energy: 1, safes: [{ safe: { kind: "coins", units: 2.5 }, count: 6 }, { safe: { kind: "empty" }, count: 3 }] },
+      {
+        id: "bold",
+        name: "Bold",
+        energy: 2,
+        safes: [
+          { safe: { kind: "coins", units: 7 }, count: 3 },
+          { safe: { kind: "coins", units: 3 }, count: 3 },
+          { safe: { kind: "energy", energy: 2 }, count: 1 },
+          { safe: { kind: "empty" }, count: 1 },
+          { safe: { kind: "alarm" }, count: 1 },
+        ],
+      },
+      CONTENT.raids.levels[2]!,
+    ],
+  },
+};
+
 describe("AC 1: raids pay what they paid in M5a", () => {
-  // Checksums of 2,000 raids per level (5 eras, 400 seeds, 1 to 3 picks), made by running this loop with the code of ce81911.
+  // Checksums of 2,000 raids per level (5 eras, 400 seeds, 1 to 3 picks), made by running this loop with the code of ce81911,
+  // on the M5a levels.
   it.each([
     ["safe", 263827491],
     ["bold", 879943164],
@@ -45,11 +70,11 @@ describe("AC 1: raids pay what they paid in M5a", () => {
     for (const era of RAID_ERAS) {
       for (let i = 0; i < 400; i++) {
         let s: GameState = { ...inEra(era, seedOf(i)), energy: { amount: 3 + (i % 48), refillSeconds: 0 } };
-        let r: ActionResult = startRaid(s, level);
+        let r: ActionResult = startRaid(s, level, M5A_CONTENT);
         s = ok(r);
         const picks = [i % 9, (i * 5 + 1) % 9, (i * 7 + 2) % 9].filter((p, k, all) => all.indexOf(p) === k).slice(0, 1 + (i % 3));
-        for (const p of picks) if (s.raid) s = ok((r = openSafe(s, p)));
-        if (s.raid) s = ok((r = stopRaid(s)));
+        for (const p of picks) if (s.raid) s = ok((r = openSafe(s, p, M5A_CONTENT)));
+        if (s.raid) s = ok((r = stopRaid(s, M5A_CONTENT)));
         const e = r.ok ? r.events.at(-1) : undefined;
         if (e?.type !== "raidEnded") throw new Error("the raid didn't end");
         add(JSON.stringify([era, i, e.outcome, e.coins, e.units, e.energy, s.coins, s.energy.amount, s.rngState, s.stats.coinsEarnedThisRun]));

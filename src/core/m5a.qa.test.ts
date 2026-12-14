@@ -19,16 +19,16 @@ const REFILL = 20 * 60;
 const HOUR = 3600;
 const T0 = 1_700_000_000_000;
 
-/** §3.2, the nine safes: coins in U, "e" = +2 energy, "x" = alarm. */
+/** §3.2, the nine safes: coins in U, "e" = +3 energy, "x" = alarm. Since M6a (M6a.md §3.1) every level costs 3 and the safes are scaled. */
 type Plan = number | "e" | "x";
 const PLAN: Record<string, { energy: number; safes: Plan[] }> = {
-  safe: { energy: 1, safes: [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 0, 0, 0] },
-  bold: { energy: 2, safes: [7, 7, 7, 3, 3, 3, "e", 0, "x"] },
+  safe: { energy: 3, safes: [7.5, 7.5, 7.5, 7.5, 7.5, 7.5, 0, 0, 0] },
+  bold: { energy: 3, safes: [10.5, 10.5, 10.5, 4.5, 4.5, 4.5, "e", 0, "x"] },
   reckless: { energy: 3, safes: [25, 25, 8, 8, 8, 3, 3, "x", "x"] },
 };
 const LEVELS = Object.keys(PLAN);
 /** 1 energy counts as 5U in §3.2. */
-const worth = (p: Plan): number | null => (p === "x" ? null : p === "e" ? 10 : p);
+const worth = (p: Plan): number | null => (p === "x" ? null : p === "e" ? 15 : p);
 const asPlan = (s: SafeDef): Plan => (s.kind === "coins" ? s.units : s.kind === "energy" ? "e" : s.kind === "alarm" ? "x" : 0);
 const sorted = (list: Plan[]) => list.map(String).sort();
 
@@ -148,9 +148,9 @@ describe("M5a QA: AC 2, the refill", () => {
 
   it("starts from zero when energy is paid from full, and keeps its progress when paid below full", () => {
     const full = ok(startRaid(tick(at("workshop", 10), 999), "safe"));
-    expect(full.energy).toEqual({ amount: 9, refillSeconds: 0 });
-    expect(tick(full, REFILL - 1).energy.amount).toBe(9);
-    expect(tick(full, REFILL).energy.amount).toBe(10);
+    expect(full.energy).toEqual({ amount: 7, refillSeconds: 0 });
+    expect(tick(full, REFILL - 1).energy.amount).toBe(7);
+    expect(tick(full, REFILL).energy.amount).toBe(8);
     const some = ok(startRaid(tick(at("workshop", 6), 1000), "reckless"));
     expect(some.energy).toEqual({ amount: 3, refillSeconds: 1000 });
   });
@@ -163,7 +163,7 @@ describe("M5a QA: AC 2, the refill", () => {
     // Refilled to full during the raid: the reward comes on top.
     const s = ok(startRaid(at("workshop", 10), "bold"));
     const waited = tick(ok(openSafe(s, positionsOf(s, "e")[0]!)), 5 * HOUR);
-    expect(ok(stopRaid(waited)).energy).toEqual({ amount: 12, refillSeconds: 0 });
+    expect(ok(stopRaid(waited)).energy).toEqual({ amount: 13, refillSeconds: 0 });
   });
 });
 
@@ -202,7 +202,7 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
               break;
             }
             coins += shown.get(String(p))!;
-            energy += p === "e" ? 2 : 0;
+            energy += p === "e" ? 3 : 0;
             if (n === 3) {
               expect(s.raid).toBeNull();
               expect((s.coins - last.coins) / Math.max(1, coins)).toBeCloseTo(coins / Math.max(1, coins), 6);
@@ -384,7 +384,7 @@ describe("M5a QA: AC 8, the era change", () => {
         raid = ok(openSafe(raid, position));
       }
       const moved = ok(changeEra(raid));
-      expect(moved.energy).toEqual({ amount: 36, refillSeconds: 0 });
+      expect(moved.energy).toEqual({ amount: 34, refillSeconds: 0 });
       expect(moved.raid).toBeNull();
       const low = ok(changeEra({ ...s, energy: { amount: 3, refillSeconds: 700 } }));
       expect(low.energy).toEqual({ amount: 3, refillSeconds: 700 });

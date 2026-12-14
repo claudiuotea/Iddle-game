@@ -133,8 +133,14 @@ export interface Content {
     /** The unit of loot: so many seconds of normal income, at most this share of the era goal. */
     unitIncomeSeconds: number;
     unitMaxGoalShare: number;
+    /** The coins one raid can bring home, as a share of the era goal (the bag size included). */
+    lootMaxGoalShare: number;
     /** Safes a raid may open. */
     picks: number;
+    /** Bag sizes, ascending, 1 first: a bag of s costs s × the level's energy and multiplies all loot by s. */
+    stakes: readonly number[];
+    /** Rest after a raid ends, in game seconds (play and away). */
+    restSeconds: number;
     levels: readonly RaidLevelDef[];
     /** Computer-controlled targets and the era from which each can be raided. Loot never depends on them. */
     targets: readonly { id: string; name: string; era: string }[];
@@ -192,5 +198,7 @@ export interface Content {
     /** An open raid's safes: how many, and the units of loot in one. Well above any level's, so that a level can change. */
     maxRaidSafes: number;
     maxSafeUnits: number;
+    /** Highest bag size of a loaded raid, so that a raid stays valid if an update removes a size from raids.stakes. */
+    maxRaidStake: number;
   };
 }

@@ -218,6 +218,7 @@ describe("AC 23: only the values of §5.2 differ from the fixture", () => {
       /^deposit\.capLevels\.[1-5]\.(cost|era)$/, // era: M4a
       /^raids\.(era$|targets\.)/, // M5a, M5b: the era of raids and of each target, like the Turbo's
       /^capsule\.era$/, // M5c
+      /^raids\.levels\.\d\.(energy|safes\.\d\.safe\.(units|energy))$/, // M6a: every level costs 3, the safes scaled
       /^turbo\.era$/, // M4b: the fixture has its own later eras
     ];
     const differences: string[] = [];

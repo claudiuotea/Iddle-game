@@ -41,8 +41,8 @@ describe("M6 study rules (simulator only)", () => {
   it("a stake costs its energy and keeps 5 units per energy", () => {
     const safe = stakedContent(CONTENT, "safe", 9);
     expect(safe.raids.levels.find((l) => l.id === "safe")!.energy).toBe(9);
-    expect(safe.raids.unitIncomeSeconds).toBe(CONTENT.raids.unitIncomeSeconds * 9);
-    expect(CONTENT.raids.levels.find((l) => l.id === "safe")!.energy).toBe(1);
+    expect(safe.raids.unitIncomeSeconds).toBe(CONTENT.raids.unitIncomeSeconds * 3);
+    expect(CONTENT.raids.levels.find((l) => l.id === "safe")!.energy).toBe(3);
   });
 
   it("without the option nothing is measured, and with it the money still adds up", () => {
