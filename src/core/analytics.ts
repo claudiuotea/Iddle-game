@@ -5,6 +5,8 @@
  */
 import { CONTENT, type Content } from "../content";
 import type { GameEvent } from "./events";
+import { normalState } from "./modifiers";
+import { playIncomePerSecond } from "./production";
 import type { GameState } from "./state";
 
 const SECONDS_PER_MINUTE = 60;
@@ -37,7 +39,7 @@ export class RecordingAnalytics implements Analytics {
  * The analytics events for a list of game events, in order. Frequent events (repairs, taps after the
  * first, level buys) are not sent. `state` is the state after the events.
  */
-export function toAnalytics(events: GameEvent[], state: GameState, _content: Content = CONTENT): AnalyticsEvent[] {
+export function toAnalytics(events: GameEvent[], state: GameState, content: Content = CONTENT): AnalyticsEvent[] {
   const out: AnalyticsEvent[] = [];
   const add = (name: string, params: AnalyticsParams = {}) => out.push({ name, params });
   for (const e of events) {
@@ -99,7 +101,19 @@ export function toAnalytics(events: GameEvent[], state: GameState, _content: Con
         add("turbo_card_picked", { card: e.card });
         break;
       case "raidStarted":
-        add("raid_started", { level: e.levelId, stake: e.stake, kind: e.kind, energy: e.energy });
+        add(e.kind === "revenge" ? "revenge_started" : "raid_started", { level: e.levelId, stake: e.stake, kind: e.kind, energy: e.energy });
+        break;
+      case "raided": {
+        // The theft in minutes of normal income, comparable over eras.
+        const perMinute = playIncomePerSecond(normalState(state), content) * SECONDS_PER_MINUTE;
+        add("raided", { outcome: e.outcome, stolen_minutes: perMinute > 0 ? Math.round((e.stolen / perMinute) * 10) / 10 : 0, shields_left: e.shieldsLeft, damaged: e.damagedLineId !== null });
+        break;
+      }
+      case "lineRepaired":
+        add("line_repaired", { line: e.lineId });
+        break;
+      case "shieldsGained":
+        add("shields_gained", { amount: e.amount, source: e.source });
         break;
       case "raidEnded":
         add("raid_ended", { level: e.levelId, stake: e.stake, kind: e.kind, outcome: e.outcome, opened: e.opened.length, loot_units: e.units, loot_energy: e.energy, seed: e.seed, picks: e.opened.join(",") });

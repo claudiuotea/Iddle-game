@@ -193,29 +193,36 @@ function bagIsFull(raid: RaidState, content: Content): boolean {
   return raid.opened.length > 0 && lootOf(raid, content).coins >= raid.maxCoins;
 }
 
-export function getRaids(state: GameState, content: Content = CONTENT): RaidsView {
-  const open = eraReached(state, content.raids.era, content);
-  const { amount, refillSeconds } = state.energy;
-  const { max, refillSeconds: perEnergy } = content.raids.energy;
+/**
+ * The levels and bag sizes of a raid of this kind started now, with what their safes pay (already multiplied and capped). `free`: nothing
+ * but the energy stops a start. The one place that builds the amounts, for normal raids and for revenge.
+ */
+function levelViews(state: GameState, kind: RaidKind, free: boolean, content: Content): RaidLevelView[] {
   const unit = lootUnit(state, content);
   const maxCoins = raidLootCap(state, content);
-  const free = open && state.raid === null && state.raidRestSeconds === 0;
   const stakeView = (level: RaidLevelDef, stake: number): RaidStakeView => {
-    const raid = { unit, stake, kind: "normal" as const };
+    const raid = { unit, stake, kind };
     const energy = level.energy * stake;
     return {
       stake,
       energy,
-      canStart: free && amount >= energy,
+      canStart: free && state.energy.amount >= energy,
       secondsToEnergy: secondsUntilEnergy(state, energy, content),
       safes: levelSafes(level, state, content).map(({ safe, count }) => ({ safe, ...safeLoot([safe], raid, maxCoins, content), count })),
     };
   };
-  const levels = content.raids.levels.map((l): RaidLevelView => {
+  return content.raids.levels.map((l): RaidLevelView => {
     const stakes = content.raids.stakes.map((s) => stakeView(l, s));
     const plain = stakes.find((s) => s.stake === 1) ?? stakeView(l, 1);
     return { id: l.id, name: l.name, energy: l.energy, safes: plain.safes, canStart: plain.canStart, stakes };
   });
+}
+
+export function getRaids(state: GameState, content: Content = CONTENT): RaidsView {
+  const open = eraReached(state, content.raids.era, content);
+  const { amount, refillSeconds } = state.energy;
+  const { max, refillSeconds: perEnergy } = content.raids.energy;
+  const levels = levelViews(state, "normal", open && state.raid === null && state.raidRestSeconds === 0, content);
   const rest = open && state.raidRestSeconds > 0 ? state.raidRestSeconds : 0;
   return {
     open,
@@ -261,6 +268,16 @@ export function startRaid(state: GameState, levelId: string, stake = 1, content:
   if (state.raidRestSeconds > 0) return fail("raidResting");
   if (state.energy.amount < level.energy * stake) return fail("notEnoughEnergy");
   return beginRaid(state, level, stake, "normal", null, content);
+}
+
+/**
+ * The revenge sheet for a raid log entry: the levels and bag sizes with the revenge bonus in the amounts, startable during a rest.
+ * Null when revenge on it is over (taken, or too long ago) or there is no such entry.
+ */
+export function getRevenge(state: GameState, entryId: number, content: Content = CONTENT): RaidLevelView[] | null {
+  const entry = state.defense.log.find((e) => e.id === entryId);
+  if (!entry || !revengeOpen(state, entry, content)) return null;
+  return levelViews(state, "revenge", state.raid === null, content);
 }
 
 /** Whether revenge on this log entry can still be taken: once, within defense.revengeSeconds of game time after the raid. */

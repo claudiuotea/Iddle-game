@@ -9,7 +9,7 @@ import { normalState } from "./modifiers";
 import { creditAway } from "./offline";
 import { roundPrice } from "./price";
 import { playIncomePerSecond, type LineCompletion } from "./production";
-import { pickRaider } from "./raid";
+import { pickRaider, revengeOpen } from "./raid";
 import { createRng } from "./rng";
 import { currentEra, eraReached, type DefenseState, type GameState, type RaidLogEntry } from "./state";
 
@@ -165,4 +165,77 @@ export function creditAwayWithRaids(
   const counted = Math.min(rules.raidEverySeconds, s.defense.countedSeconds + Math.max(0, awaySeconds - Math.max(done, rules.graceSeconds)));
   credit(awaySeconds - done);
   return { state: { ...s, defense: { ...s.defense, countedSeconds: counted } }, creditedSeconds, earned, completed, raidIds, events };
+}
+
+/** One raid of the raid log, for the screens. */
+export interface RaidLogView {
+  id: number;
+  raiderId: string;
+  raiderName: string;
+  /** Game seconds since the raid. */
+  agoSeconds: number;
+  outcome: RaidLogEntry["outcome"];
+  stolen: number;
+  /** The line it damaged (looked up over all eras: it may be a line of an earlier era), or null. */
+  damagedLineName: string | null;
+  /** Seconds left to take revenge; null once it is taken or too late. */
+  revengeSecondsLeft: number | null;
+  /** Revenge can start now (open, and no raid running); energy is checked on the revenge sheet. */
+  canRevenge: boolean;
+  revenged: boolean;
+  seen: boolean;
+}
+
+export interface DefenseView {
+  /** The player has reached the era of defending. */
+  open: boolean;
+  shields: number;
+  maxShields: number;
+  damage: { lineId: string; lineName: string; repairCost: number; canRepair: boolean } | null;
+  /** Newest first. */
+  log: RaidLogView[];
+  /** Ids of the entries not seen yet on "Welcome back". */
+  unseen: number[];
+}
+
+const lineName = (lineId: string, content: Content): string =>
+  content.eras.flatMap((e) => e.lines).find((l) => l.id === lineId)?.name ?? lineId;
+
+export function getDefense(state: GameState, content: Content = CONTENT): DefenseView {
+  const { shields, damagedLineId, log } = state.defense;
+  const cost = damagedLineId === null ? 0 : repairCost(state, content);
+  return {
+    open: eraReached(state, content.defense.era, content),
+    shields,
+    maxShields: content.shields.max,
+    damage: damagedLineId === null ? null : { lineId: damagedLineId, lineName: lineName(damagedLineId, content), repairCost: cost, canRepair: cannotPay(state, cost) === null },
+    log: log.map((e) => {
+      const open = revengeOpen(state, e, content);
+      return {
+        id: e.id,
+        raiderId: e.raiderId,
+        raiderName: content.raids.targets.find((t) => t.id === e.raiderId)?.name ?? e.raiderId,
+        agoSeconds: Math.max(0, state.elapsedSeconds - e.atSeconds),
+        outcome: e.outcome,
+        stolen: e.stolen,
+        damagedLineName: e.damagedLineId === null ? null : lineName(e.damagedLineId, content),
+        revengeSecondsLeft: open ? content.defense.revengeSeconds - (state.elapsedSeconds - e.atSeconds) : null,
+        canRevenge: open && state.raid === null,
+        revenged: e.revenged,
+        seen: e.seen,
+      };
+    }),
+    unseen: log.filter((e) => !e.seen).map((e) => e.id),
+  };
+}
+
+/** The raid log has news the player hasn't seen: "Welcome back" opens for it, also with an empty deposit, on a return and at load (M5 review, note 3). */
+export function raidNewsDue(state: GameState): boolean {
+  return state.defense.log.some((e) => !e.seen);
+}
+
+/** Every way out of "Welcome back" calls this: the news has been seen. */
+export function markRaidNewsSeen(state: GameState): GameState {
+  if (!raidNewsDue(state)) return state;
+  return { ...state, defense: { ...state.defense, log: state.defense.log.map((e) => (e.seen ? e : { ...e, seen: true })) } };
 }

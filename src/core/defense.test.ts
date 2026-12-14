@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { getCapsule } from "./capsule";
-import { creditAwayWithRaids, repairCost, repairLine } from "./defense";
+import { toAnalytics } from "./analytics";
+import { creditAwayWithRaids, getDefense, markRaidNewsSeen, raidNewsDue, repairCost, repairLine } from "./defense";
 import { changeEra } from "./eraChange";
 import { startState, typicalStart } from "./eraStart";
 import { getHelp } from "./help";
@@ -9,12 +10,13 @@ import { normalState } from "./modifiers";
 import { creditAway, noteWallClock, returnFromAway } from "./offline";
 import { roundPrice } from "./price";
 import { lineStats, playIncomePerSecond, tick } from "./production";
-import { getRaids, lootFactor, openSafe, revengeOpen, startRaid, startRevenge, stopRaid } from "./raid";
+import { getRaids, getRevenge, lootFactor, openSafe, revengeOpen, startRaid, startRevenge, stopRaid } from "./raid";
 import { parseSave, serializeSave } from "./save";
 import { createRng } from "./rng";
 import { currentEra, type GameState, type RaidLogEntry } from "./state";
 import { deepFreeze, ok } from "./testing";
 import { getTurbo } from "./turbo";
+import { getGarageView } from "./view";
 
 const D = CONTENT.defense;
 
@@ -394,5 +396,93 @@ describe("revenge (M6b §3.6, AC 9)", () => {
     const big = ok(startRevenge(rich, { entryId: rich.defense.log[0]!.id, levelId: "reckless", stake: 3 }));
     const jackpot = big.raid!.safes.findIndex((x) => x.kind === "coins" && x.units === 25);
     expect(ok(stopRaid(ok(openSafe(big, jackpot)))).coins - rich.coins).toBeCloseTo(big.raid!.maxCoins, 0);
+  });
+});
+
+describe("view, news and analytics (M6b §3.7)", () => {
+  it("getDefense shows shields, the damage with its repair, and the log newest first", () => {
+    expect(getDefense(inEra("factory"))).toMatchObject({ open: false, shields: 0, maxShields: 3, damage: null, log: [], unseen: [] });
+    const s0 = withShields(launchPad(), 1);
+    const s = { ...creditAwayWithRaids(s0, 5 * HOUR).state, coins: 0 };
+    const view = getDefense(s);
+    expect(view).toMatchObject({ open: true, shields: 0, maxShields: 3, unseen: [2, 1] });
+    const line = s.defense.damagedLineId!;
+    expect(view.damage).toEqual({ lineId: line, lineName: currentEra(s).lines.find((l) => l.id === line)!.name, repairCost: repairCost(s), canRepair: false });
+    expect(getDefense({ ...s, coins: repairCost(s) }).damage!.canRepair).toBe(true);
+    const [theft, block] = view.log;
+    expect(theft).toMatchObject({ id: 2, outcome: "stolen", agoSeconds: 0.5 * HOUR, revengeSecondsLeft: D.revengeSeconds - 0.5 * HOUR, canRevenge: true, revenged: false, seen: false });
+    expect(theft!.damagedLineName).toBe(view.damage!.lineName);
+    expect(theft!.raiderName).toBe(CONTENT.raids.targets.find((t) => t.id === theft!.raiderId)!.name);
+    expect(block).toMatchObject({ id: 1, outcome: "blocked", stolen: 0, damagedLineName: null, agoSeconds: 2.5 * HOUR });
+    // Revenge taken, too late, or a raid running.
+    const avenged = ok(startRevenge(s, { entryId: 2, levelId: "safe", stake: 1 }));
+    expect(getDefense(avenged).log[0]).toMatchObject({ revengeSecondsLeft: null, canRevenge: false, revenged: true });
+    expect(getDefense(avenged).log[1]).toMatchObject({ canRevenge: false });
+    expect(getDefense({ ...s, elapsedSeconds: s.elapsedSeconds + D.revengeSeconds }).log[1]).toMatchObject({ revengeSecondsLeft: null, canRevenge: false });
+    // A line of an earlier era keeps its name in the log.
+    const moved = ok(changeEra({ ...s, coins: currentEra(s).goal.cost }));
+    expect(getDefense(moved).log[0]!.damagedLineName).toBe(view.damage!.lineName);
+    expect(getDefense(moved).damage).toBeNull();
+  });
+
+  it("getRevenge has the bonus in the amounts and starts during a rest; null when it's over", () => {
+    const s = { ...creditAwayWithRaids(withShields(launchPad(), 0), 3 * HOUR).state, raidRestSeconds: 999 };
+    const id = s.defense.log[0]!.id;
+    const levels = getRevenge(s, id)!;
+    const plain = getRaids(s).levels;
+    for (const [i, level] of levels.entries()) {
+      for (const [j, bag] of level.stakes.entries()) {
+        expect(bag.canStart).toBe(s.energy.amount >= bag.energy);
+        expect(plain[i]!.stakes[j]!.canStart).toBe(false);
+        for (const [k, safe] of bag.safes.entries()) {
+          const before = plain[i]!.stakes[j]!.safes[k]!;
+          expect(safe.coins).toBeCloseTo(Math.min(before.coins * D.revengeBonus, ok(startRevenge(s, { entryId: id, levelId: level.id, stake: bag.stake })).raid!.maxCoins), 6);
+          expect(safe.energy).toBe(before.energy);
+        }
+      }
+    }
+    expect(getRevenge(s, 99)).toBeNull();
+    expect(getRevenge(ok(startRevenge(s, { entryId: id, levelId: "safe", stake: 1 })), id)).toBeNull();
+  });
+
+  it("marks the damaged line's card", () => {
+    const s = launchPad();
+    const line = currentEra(s).lines[1]!.id;
+    const lines = getGarageView(damaged(s, line)).lines;
+    expect(lines.map((l) => l.damaged)).toEqual(currentEra(s).lines.map((l) => l.id === line));
+    expect(lines[1]!.payPerRepair).toBeCloseTo(getGarageView(s).lines[1]!.payPerRepair * D.damagedPay, 6);
+  });
+
+  it("the news is due until 'Welcome back' marks it seen, and survives a reload (AC 11)", () => {
+    const s = noteWallClock(withShields(launchPad(), 0), T0);
+    expect(raidNewsDue(s)).toBe(false);
+    const back = returnFromAway(s, T0 + 3 * HOUR * 1000).state;
+    expect(raidNewsDue(back)).toBe(true);
+    // Even with nothing in the deposit to collect.
+    expect(raidNewsDue({ ...back, deposit: { ...back.deposit, amount: 0 } })).toBe(true);
+    const reloaded = parseSave(serializeSave(back));
+    expect(reloaded.ok && raidNewsDue(reloaded.state)).toBe(true);
+    const seen = markRaidNewsSeen(back);
+    expect(raidNewsDue(seen)).toBe(false);
+    expect(seen.defense.log.every((e) => e.seen)).toBe(true);
+    expect(markRaidNewsSeen(seen)).toBe(seen);
+  });
+
+  it("sends raided, line_repaired, shields_gained and revenge_started", () => {
+    const s = noteWallClock(withShields(launchPad(), 1), T0);
+    const back = returnFromAway(s, T0 + 5 * HOUR * 1000);
+    const sent = toAnalytics(back.events, back.state).filter((e) => e.name === "raided");
+    expect(sent.map((e) => e.params.outcome)).toEqual(["blocked", "stolen"]);
+    expect(sent[0]!.params).toEqual({ outcome: "blocked", stolen_minutes: 0, shields_left: 0, damaged: false });
+    const theft = back.state.defense.log[0]!;
+    const perMinute = playIncomePerSecond(normalState(back.state)) * 60;
+    expect(sent[1]!.params).toEqual({ outcome: "stolen", stolen_minutes: Math.round((theft.stolen / perMinute) * 10) / 10, shields_left: 0, damaged: true });
+    expect(sent[1]!.params.stolen_minutes).toBeGreaterThan(0);
+    const rich = { ...back.state, coins: 1e40 };
+    const repaired = repairLine(rich);
+    expect(repaired.ok && toAnalytics(repaired.events, repaired.state)).toEqual([{ name: "line_repaired", params: { line: theft.damagedLineId } }]);
+    const revenge = startRevenge(rich, { entryId: theft.id, levelId: "safe", stake: 1 });
+    expect(revenge.ok && toAnalytics(revenge.events, revenge.state)[0]!.name).toBe("revenge_started");
+    expect(toAnalytics([{ type: "shieldsGained", amount: 2, source: "unlock" }], s)).toEqual([{ name: "shields_gained", params: { amount: 2, source: "unlock" } }]);
   });
 });
