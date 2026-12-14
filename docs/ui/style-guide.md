@@ -273,3 +273,4 @@ only has to add files. M1 may ship silent or with simple synthesized blips.
 | `sfx.eraStart` | Title of the new era (M4a) |
 | `sfx.blueprint` | The blueprint sheet unrolls (M4a) |
 | `sfx.stolen` / `sfx.bonus` | Reserved: theft in the return modal (M6), ad ×2 collect (M8) |
+| `sfx.shieldBlock`, `sfx.shieldGain`, `sfx.damage`, `sfx.fixed`, `sfx.revengeWin` | Being raided, shields, repair, revenge (M6b, `defending.md` §8) |
