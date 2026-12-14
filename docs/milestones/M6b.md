@@ -430,3 +430,10 @@ Impulsive in Galaxy, limit 40%); rules 0 of 25 missed. The principle holds: the 
    (kinder, needs no text). **Recommendation: keep it for now** (it is rare once a mechanic works) and decide in M9.
 4. **Short raider names** ("Rex", "Rita") for the blocked row and messages need a content field per character. **Recommendation: add them in M10**
    with the final cast art.
+
+## Decisions by the user after the full M6 check (2026-12-15)
+- **Theft card, several raids:** the card says how many times the player was raided and the total lost, e.g. "You were raided 3 times and lost $1.43ab"
+  (one raid: "Rex stole $X" as now). Who attacked is seen on Revenge and in the log.
+- **What counts as a visit (exploit finding 2):** the 30-minute grace restarts only after a real visit: the player **collects the deposit or stays about
+  60 seconds** in the game. Glimpses shorter than that without a collect keep counting as the same absence. Numbers rough (M9).
+- **For M8 (already in GDD §12, "Deposit collected ×2"):** the user wants the ad bonus on the collected deposit; collecting with it counts as a visit.
