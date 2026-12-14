@@ -3,12 +3,31 @@ import { CONTENT } from "../content/fixture";
 import { getRaids, openSafe, raidLayout, startRaid } from "../core/raid";
 import { createInitialState, type GameState } from "../core/state";
 import { ok } from "../core/testing";
-import { energyMessage, energyText, notEnoughEnergy, raidBadge, raidEndTexts, raidLevelTexts, raidListNote, runningRaidTexts, safeText } from "./raidTexts";
+import {
+  bagName,
+  energyMessage,
+  energyText,
+  notEnoughEnergy,
+  raidButtonTexts,
+  raidEndTexts,
+  raidLevelTexts,
+  raidListNote,
+  restLine,
+  restTexts,
+  restingMessage,
+  runningRaidTexts,
+  safeText,
+  stakeNote,
+  stakeTexts,
+  stakeTooBig,
+} from "./raidTexts";
 
 const garage = createInitialState(1, CONTENT);
 const yard: GameState = { ...garage, eraIndex: CONTENT.eras.findIndex((e) => e.id === CONTENT.raids.era) };
 const withEnergy = (amount: number, refillSeconds = 0): GameState => ({ ...yard, energy: { amount, refillSeconds } });
 const view = (s: GameState) => getRaids(s, CONTENT);
+/** The green "!" on the RAID button. */
+const raidBadge = (v: ReturnType<typeof view>) => raidButtonTexts(v)?.badge === "go";
 
 describe("the energy and the RAID button", () => {
   it("are not there before the raids' era", () => {
@@ -31,14 +50,91 @@ describe("the energy and the RAID button", () => {
 });
 
 describe("the levels", () => {
+  /** Coins of 1000 per unit, times the bag size, so the texts are easy to read. */
+  const readable = (s: GameState) =>
+    view(s).levels.map((l) => ({
+      ...l,
+      safes: l.safes.map((x) => ({ ...x, coins: x.safe.kind === "coins" ? x.safe.units * 1000 : 0 })),
+      stakes: l.stakes.map((b) => ({ ...b, safes: b.safes.map((x) => ({ ...x, coins: x.safe.kind === "coins" ? x.safe.units * 1000 * b.stake : 0 })) })),
+    }));
+
   it("say what is in the safes, with the alarms apart", () => {
-    const levels = view(withEnergy(1)).levels.map((l) => ({ ...l, safes: l.safes.map((s) => ({ ...s, coins: s.safe.kind === "coins" ? s.safe.units * 1000 : 0 })) }));
-    expect(levels.map(raidLevelTexts)).toEqual([
-      { id: "safe", name: "Safe", energy: "1", alarms: "No alarm", risky: false, money: "6 × $2.5K", others: "3 empty", canStart: true },
-      { id: "bold", name: "Bold", energy: "2", alarms: "Alarm in 1 of 9 safes", risky: true, money: "3 × $7K   3 × $3K", others: "1 with 2 energy   1 empty", canStart: false },
-      { id: "reckless", name: "Reckless", energy: "3", alarms: "Alarm in 2 of 9 safes", risky: true, money: "2 × $25K   3 × $8K   2 × $3K", others: "", canStart: false },
+    const levels = readable(withEnergy(1));
+    expect(levels.map((l) => raidLevelTexts(l))).toEqual([
+      { id: "safe", name: "Safe", go: "RAID", energy: "1", battery: true, alarms: "No alarm", risky: false, money: "6 × $2.5K", others: "3 empty", canStart: true },
+      { id: "bold", name: "Bold", go: "RAID", energy: "2", battery: true, alarms: "Alarm in 1 of 9 safes", risky: true, money: "3 × $7K   3 × $3K", others: "1 with 2 energy   1 empty", canStart: false },
+      { id: "reckless", name: "Reckless", go: "RAID", energy: "3", battery: true, alarms: "Alarm in 2 of 9 safes", risky: true, money: "2 × $25K   3 × $8K   2 × $3K", others: "", canStart: false },
     ]);
-    expect(notEnoughEnergy(levels[1]!, view(withEnergy(1, 1140)))).toBe("You need 2 energy. Next one in 1:00");
+    expect(notEnoughEnergy(2, view(withEnergy(1, 1140)))).toBe("You need 2 energy. Next one in 1:00");
+  });
+
+  it("follow the chosen bag size: amounts, the RAID label, its energy and the warning on risky levels", () => {
+    const levels = readable(withEnergy(10));
+    expect(raidLevelTexts(levels[1]!, 3)).toMatchObject({ go: "RAID ×3", energy: "6", alarms: "Alarm in 1 of 9 safes: you lose it all", money: "3 × $21K   3 × $9K", others: "1 with 6 energy   1 empty", canStart: true });
+    expect(raidLevelTexts(levels[0]!, 2)).toMatchObject({ go: "RAID ×2", alarms: "No alarm", money: "6 × $5K" });
+    // Nothing picked: the buttons ask for a bag, with the small bag's amounts.
+    expect(raidLevelTexts(levels[2]!, null)).toMatchObject({ go: "Pick a bag", energy: "", battery: false, canStart: false, alarms: "Alarm in 2 of 9 safes", money: "2 × $25K   3 × $8K   2 × $3K" });
+    // Resting: the time left instead of the energy.
+    expect(raidLevelTexts(levels[2]!, 2, 2530)).toMatchObject({ go: "REST", energy: "42m", battery: false, canStart: false, alarms: "Alarm in 2 of 9 safes" });
+  });
+});
+
+describe("bag sizes (never called a stake or a bet on screen)", () => {
+  it("are named Small, Big and Huge bag", () => {
+    expect([1, 2, 3].map(bagName)).toEqual(["Small bag ×1", "Big bag ×2", "Huge bag ×3"]);
+  });
+
+  it("show their energy, or how much of it there is", () => {
+    // In the fixture the cheapest level costs 1, so the bags cost 1, 2 and 3.
+    expect(stakeTexts(view(withEnergy(2)))).toEqual([
+      { stake: 1, name: "Small bag ×1", energy: "1 energy", affordable: true, progress: 1 },
+      { stake: 2, name: "Big bag ×2", energy: "2 energy", affordable: true, progress: 1 },
+      { stake: 3, name: "Huge bag ×3", energy: "2/3 energy", affordable: false, progress: 2 / 3 },
+    ]);
+    expect(stakeTooBig(view(withEnergy(2, 300)), 3)).toBe("Huge bag ×3 needs 3 energy. You have 2: ready in 15m.");
+  });
+
+  it("have a note that speaks of the chosen size, in red for a big bag", () => {
+    const some = view(withEnergy(2, 300));
+    expect(stakeNote(some, null)).toEqual({ text: "Pick a bag size. A bigger bag holds more loot.", danger: false });
+    expect(stakeNote(some, 1)).toEqual({ text: "Enough for a Huge bag ×3 in 15m", danger: false });
+    expect(stakeNote(view(withEnergy(5)), 1)).toEqual({ text: "Small bag: an alarm takes this raid's loot.", danger: false });
+    expect(stakeNote(some, 2)).toEqual({ text: "×2 loot for 2 energy. An alarm takes it all.", danger: true });
+    for (const stake of [null, 1, 2, 3]) expect(stakeNote(view(withEnergy(9)), stake).text).not.toMatch(/stake|bet|gamble|double or nothing/i);
+  });
+});
+
+describe("the rest", () => {
+  const resting = (amount: number, raidRestSeconds: number, refillSeconds = 0) => view({ ...withEnergy(amount, refillSeconds), raidRestSeconds });
+
+  it("says how long, fills its bar, and what the energy will be", () => {
+    expect(restTexts(view(withEnergy(4)))).toBeNull();
+    expect(restTexts(resting(1, 2530))).toEqual({ title: "Lying low after your raid", left: "Next raid in 42m 10s", fill: 1 - 2530 / 3600, energy: "Energy keeps filling: 3 by then, enough for a Huge bag ×3!" });
+    expect(restTexts(resting(0, 1300))!.energy).toBe("Energy keeps filling: 1 by then");
+    expect(restTexts(resting(1, 1300))!.energy).toBe("Energy keeps filling: 2 by then, enough for a Big bag ×2!");
+    expect(restTexts(resting(9, 1300))!.energy).toBe("Energy keeps filling: full by then, enough for a Huge bag ×3!");
+    expect(restTexts(resting(10, 1300))!.energy).toBe("Energy is full: 10/10, enough for a Huge bag ×3!");
+    expect(restTexts(resting(3, 45))!.left).toBe("Next raid in 45 s");
+    expect(restingMessage(resting(3, 2530))).toBe("Lying low: next raid in 42m 10s");
+    expect(restLine(3600)).toBe("Lying low for 1h. Energy keeps filling.");
+    expect(restLine(1800)).toBe("Lying low for 30m. Energy keeps filling.");
+  });
+
+  it("changes the energy message and takes the badge away, also with full energy", () => {
+    expect(energyMessage(resting(4, 2530, 300))).toBe("Next energy in 15:00. Next raid in 42m.");
+    expect(energyMessage(resting(10, 2530))).toBe("Your energy is full. Next raid in 42m.");
+    expect(raidBadge(resting(10, 2530))).toBe(false);
+  });
+});
+
+describe("the RAID button", () => {
+  it("is hidden before the era, and says what waits: a raid, the rest, energy, or nothing", () => {
+    expect(raidButtonTexts(view({ ...garage, energy: { amount: 10, refillSeconds: 0 } }))).toBeNull();
+    expect(raidButtonTexts(view(ok(startRaid(withEnergy(5), "safe", 1, CONTENT))))).toEqual({ kind: "waiting", label: "RAID", faded: false, badge: "go" });
+    expect(raidButtonTexts(view({ ...withEnergy(10), raidRestSeconds: 2530 }))).toEqual({ kind: "resting", label: "42m", faded: true, badge: "rest" });
+    expect(raidButtonTexts(view({ ...withEnergy(0, 120) }))).toEqual({ kind: "low", label: "18m", faded: true, badge: "low" });
+    expect(raidButtonTexts(view(withEnergy(10)))).toEqual({ kind: "full", label: "RAID", faded: false, badge: "go" });
+    expect(raidButtonTexts(view(withEnergy(4)))).toEqual({ kind: "ready", label: "RAID", faded: false, badge: null });
   });
 });
 
@@ -53,6 +149,11 @@ describe("a running raid", () => {
     expect(runningRaidTexts(view(s).raid!)).toMatchObject({ note: "You can open 2 more safes", loot: "Loot: $8K", risk: "Alarm: 2 of 8. It takes all the loot!", stop: "Stop and keep $8K" });
     s = ok(openSafe(s, second!, CONTENT));
     expect(runningRaidTexts(view(s).raid!)).toMatchObject({ note: "You can open 1 more safe", risk: "Alarm: 2 of 7. It takes all the loot!", stop: "Stop and keep $16K" });
+  });
+
+  it("shows the bag size in the title", () => {
+    const raid = view(ok(startRaid(withEnergy(9), "safe", 3, CONTENT))).raid!;
+    expect(runningRaidTexts(raid).title).toBe(`Raid ×3: ${raid.targetName}`);
   });
 
   it("doesn't warn of an alarm that isn't there, and knows empty safes and energy", () => {
@@ -71,5 +172,11 @@ describe("the end of a raid", () => {
     expect(raidEndTexts("finished", none, none).headline).toBe("Nothing this time");
     expect(raidEndTexts("alarm", none, { coins: 5000, energy: 0 })).toEqual({ headline: "Alarm! You had to run.", note: "Left behind: $5K" });
     expect(raidEndTexts("alarm", none, none).note).toBe("You had no loot yet.");
+  });
+
+  it("names the bag on an alarm, so the loss connects with the choice", () => {
+    expect(raidEndTexts("alarm", none, { coins: 36000, energy: 0 }, 3).note).toBe("Left behind: $36K (Huge bag ×3)");
+    expect(raidEndTexts("alarm", none, none, 2).note).toBe("Your Big bag ×2 brought nothing back.");
+    expect(raidEndTexts("stopped", { coins: 36000, energy: 0 }, none, 3).headline).toBe("You got $36K!");
   });
 });

@@ -6,18 +6,26 @@ import { openSafe, raidContents, startRaid, stopRaid, type RaidLevelView, type R
 import type { GameState, RaidState } from "../../core/state";
 import { runningMoment } from "../raidCast";
 import {
+  PICK_A_BAG,
+  REST_OVER,
   energyMessage,
   energyText,
   isJackpot,
   jackpotUnits,
   notEnoughEnergy,
   pileSize,
-  raidBadge,
+  raidButtonTexts,
   raidEndTexts,
   raidLevelTexts,
   raidListNote,
+  restLine,
+  restTexts,
+  restingMessage,
   runningRaidTexts,
   safeText,
+  stakeNote,
+  stakeTexts,
+  stakeTooBig,
 } from "../raidTexts";
 import { playSfx } from "../sound";
 import type { CoinFx } from "./CoinFx";
@@ -38,6 +46,10 @@ export class RaidFlow {
   private readonly chip: EnergyChip;
   private readonly button: RaidButton;
   private readonly sheet: RaidSheet;
+  /** The bag size the player picked; nothing is picked each time the sheet opens (user decision C2). */
+  private chosen: number | null = null;
+  /** The rest seen at the last update, to notice when it ends. */
+  private wasResting: boolean;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -59,8 +71,10 @@ export class RaidFlow {
       if (this.view.open && !parts.inputGuarded()) this.open();
     });
     const safes = Math.max(...view.levels.map((l) => l.safes.reduce((sum, s) => sum + s.count, 0)));
-    this.sheet = new RaidSheet(scene, { levels: view.levels.length, safes }, {
+    this.wasResting = view.rest !== null;
+    this.sheet = new RaidSheet(scene, { levels: view.levels.length, safes, stakes: view.levels[0]?.stakes.length ?? 0 }, {
       onStart: (level) => this.onStart(level),
+      onStake: (index) => this.onStake(index),
       onSafe: (position) => this.onSafe(position),
       onStop: () => this.act(stopRaid, null),
       onDone: () => this.showPage(),
@@ -73,6 +87,7 @@ export class RaidFlow {
     if (this.sheet.isOpen) return;
     this.parts.toast().hide();
     if (message !== undefined) this.parts.toast().show(message, MESSAGE_MS, MESSAGE_Y);
+    this.chosen = null;
     playSfx("sfx.sheetOpen", this.scene.time.now);
     this.sheet.show();
     this.showPage();
@@ -95,8 +110,23 @@ export class RaidFlow {
     this.view = view;
     this.sheet.tick(timeMs);
     if (!this.sheet.opens) this.chip.update(energyText(view));
-    this.button.update(view.open, raidBadge(view));
+    this.button.update(raidButtonTexts(view));
+    const resting = view.rest !== null;
+    if (this.wasResting && !resting) this.restOver(view);
+    this.wasResting = resting;
     if (this.sheet.isOpen && !this.sheet.busy) this.showPage();
+  }
+
+  /** The rest is over (raid-stake-and-rest.md §3.3). */
+  private restOver(view: RaidsView): void {
+    const now = this.scene.time.now;
+    if (this.sheet.isOpen) {
+      this.sheet.flashRest();
+      playSfx("sfx.restOver", now);
+    } else if (view.raid === null && view.energy.amount >= view.minEnergy && !this.parts.inputGuarded()) {
+      playSfx("sfx.restOver", now);
+      this.parts.toast().show(REST_OVER);
+    }
   }
 
   private showPage(): void {
@@ -105,22 +135,62 @@ export class RaidFlow {
       const level = levels.find((l) => l.id === raid.levelId)!;
       this.sheet.showRunning(runningRaidTexts(raid), raid.safes.map((s) => s && safeText(s)));
       this.sheet.showStage(raid.targetId, runningMoment(raid, jackpotUnits(level)), raid.alarmsLeft / raid.closedLeft, pileSize(raid, level));
-    } else this.sheet.showLevels(levels.map(raidLevelTexts), raidListNote(this.view));
+    } else {
+      const { view } = this;
+      const rest = restTexts(view);
+      const stakes = stakeTexts(view);
+      // A bag that can no longer be paid for isn't chosen any more (after a reload or an edit).
+      if (this.chosen !== null && !stakes.some((s) => s.stake === this.chosen && s.affordable)) this.chosen = null;
+      this.sheet.showLevels({
+        note: raidListNote(view),
+        levels: levels.map((l) => raidLevelTexts(l, this.chosen, view.rest?.secondsLeft ?? null)),
+        stakes,
+        chosen: this.chosen,
+        stakeNote: stakeNote(view, this.chosen),
+        rest,
+      });
+    }
+  }
+
+  private onStake(index: number): void {
+    const stake = stakeTexts(this.view)[index];
+    if (!stake || this.view.rest !== null) return;
+    const now = this.scene.time.now;
+    if (!stake.affordable) {
+      playSfx("sfx.nope", now);
+      this.sheet.nopeStake(index);
+      this.parts.toast().show(stakeTooBig(this.view, stake.stake), MESSAGE_MS, MESSAGE_Y);
+      return;
+    }
+    if (stake.stake === this.chosen) return;
+    this.chosen = stake.stake;
+    playSfx("sfx.toggle", now);
+    this.showPage();
   }
 
   private onStart(index: number): void {
     const level = this.view.levels[index]!;
-    const result = this.parts.run((s) => startRaid(s, level.id));
+    const now = this.scene.time.now;
+    const refuse = (message: string) => {
+      playSfx("sfx.nope", now);
+      this.sheet.nope(index);
+      this.parts.toast().show(message, MESSAGE_MS, MESSAGE_Y);
+    };
+    if (this.view.rest !== null) return refuse(restingMessage(this.view));
+    if (this.chosen === null) return refuse(PICK_A_BAG);
+    const stake = this.chosen;
+    const result = this.parts.run((s) => startRaid(s, level.id, stake));
     if (result.ok) {
       this.parts.toast().hide();
-      playSfx("sfx.raidStart", this.scene.time.now);
+      // The next raid comes after a rest: the bag is picked again then.
+      this.chosen = null;
+      playSfx("sfx.raidStart", now);
       return;
     }
     // Anything else is a tap that came too late: a raid runs already, or the sheet is closing.
+    if (result.reason === "raidResting") refuse(restingMessage(this.parts.view()));
     if (result.reason !== "notEnoughEnergy") return;
-    playSfx("sfx.nope", this.scene.time.now);
-    this.sheet.nope(index);
-    this.parts.toast().show(notEnoughEnergy(level, this.view), MESSAGE_MS, MESSAGE_Y);
+    refuse(notEnoughEnergy(level.energy * stake, this.view));
   }
 
   private onSafe(position: number): void {
@@ -167,7 +237,8 @@ export class RaidFlow {
     const moment = end.outcome === "alarm" ? "alarm" : won.coins > 0 || won.energy > 0 ? "robbed" : "nothing";
     const last = position === null || end.outcome === "alarm" ? before.safes : before.safes.map((s, i) => (i === position ? raidContents(raid, before.maxCoins)[i]! : s));
     const pile = pileSize({ ...before, ...(end.outcome === "alarm" ? {} : won), safes: last, picksLeft: before.picksLeft - (last === before.safes ? 0 : 1) }, level);
-    this.sheet.showEnd(raidEndTexts(end.outcome, won, before), runningRaidTexts(before).title, raidContents(raid, before.maxCoins).map(safeText), end.opened);
+    const rest = this.parts.view().rest;
+    this.sheet.showEnd(raidEndTexts(end.outcome, won, before, end.stake), runningRaidTexts(before).title, raidContents(raid, before.maxCoins).map(safeText), end.opened, rest ? restLine(rest.length) : "");
     this.sheet.showStage(before.targetId, moment, null, pile);
     if (end.outcome === "alarm") this.sheet.dropLoot();
     if (end.coins <= 0) return;
