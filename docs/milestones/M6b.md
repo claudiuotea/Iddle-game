@@ -284,3 +284,11 @@ deposit and waiting times show the damaged rate (honest). Alternative: damage co
 
 **J. Which line is damaged:** a random line with a mechanic (seeded; fair on average), the best-paying one (harsh, predictable), or the cheapest one
 (mild). **Recommendation: random among lines with a mechanic.** Repair costs the same whichever line it is.
+
+## Decisions by the user (2026-12-15) — these override anything above
+The plan is **approved**. Numbers are rough and tuned in M9.
+- **A-J:** as recommended in the open decisions above, including B: at most 1 theft per absence **and** at most 1 theft per 24 h (plus at most 2 raids a day, shielded ones included).
+- **Screens (`docs/ui/defending.md`):** D1-D8 as recommended ("Fix" for the damage, log in the bottom bar, shield icons under energy, green Fix button, Fix later opens "Pay or watch an ad", "rest ended" alone doesn't open Welcome back, deposit first then news), except:
+  - **D7, revenge style:** a **red that is not too intense** (not the alarm/danger red) with a **bold, angry comic font**. No blood, no gore (age rating, cartoon tone). Flames/fist art can come in M10.
+  - **D9: the limits are not shown on screen** (engagement: players shouldn't know when they are safe). At most a line like "Shields protect you while you're away", with no numbers.
+  - **Bottom bar ordered by priority:** Shop, Raid, Turbo, Capsule, Log (only the unlocked ones, in this order). Final placement may be tuned in M10.

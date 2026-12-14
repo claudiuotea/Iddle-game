@@ -570,3 +570,8 @@ New sound hooks for `SfxHook`: `sfx.shieldBlock`, `sfx.shieldGain`, `sfx.damage`
   fairness builds trust. Cons: players learn that after 2 raids they're safe for the day, so shields matter a little less then.
 - B. Only "only while you're away", without the number. Pros: keeps some suspense. Cons: less reassuring; the number may change in M9 anyway.
 - **Recommendation: A** (the number comes from content, so M9 changes it in one place).
+
+## Decisions by the user (2026-12-15) — these override anything above
+- D1-D8 as recommended, except **D7:** revenge uses a red that is not too intense (distinct from the alarm/danger red) with a bold, angry comic font; no blood; flames/fist art in M10.
+- **D9:** no limits on screen; drop "at most 2 a day, only while you're away". At most "Shields protect you while you're away".
+- **Bottom bar order by priority:** Shop, Raid, Turbo, Capsule, Log.
