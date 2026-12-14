@@ -108,6 +108,10 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M9 (user, 2026-12-15):** adjust the theft cap per absence (now 20-30%) and the raids per absence/day; aim: rare players feel they were away,
   nobody quits. **The 30-50% draw never matters with a 20-30% cap:** the first theft of an absence always takes the whole cap, so either drop the
   per-theft draw or make the two ranges overlap.
+  From the M6 simulator check (`docs/milestones/M6-sim.md`, last section): Idle loses 21-24% of offline income with a theft on 86-100% of returns,
+  and its first Launch Pad is 15-18% longer; the Fix price (15 minutes of total income) doesn't match the damage (half of one line), so consider pricing
+  it by the damaged line; revenge on blocked raids makes being raided slightly profitable for shielded frequent players (check again with daily shields
+  in M7 and ad shields in M8); the Optimizer in Galaxy loses a bit more than Active and Impulsive (night inside a short era).
 - **M7 and M10, the bottom bar is full:** Shop, Raid, Turbo, Capsule, Log (user's order, 2026-12-15; only the open ones, without gaps). The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
   (2026-12-12); until then M7 only needs a place that works.
 - **M10, the capsule:** Orbit also has a vehicle called "Space capsule", so one of the two could get another name or a clearly different look.

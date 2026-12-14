@@ -110,3 +110,19 @@ with one raid per visit, energy use is at most 9 per visit, and paying twice as 
 
 ## Needs a human playtest
 Whether one raid per visit is enough fun; whether "you were raided" on most returns feels unfair even when the amount is small; how a 3× Reckless alarm (9 energy lost) feels.
+
+## Brief check of M6 as built (2026-12-15, `balance-designer`, seed 7)
+Runs: `npm run sim -- --seed 7` (1,000 per type); `--until galaxy --runs 1000` as built, with `--set defense.maxRaidsPerWindow=0` (nobody raids)
+and with `--set defense.repairIncomeSeconds=1e15` (never fix); `--days 60 --runs 300`; `--m6-study all --runs 500 --seed 7`.
+- **No serious problem.** Stuck 0, broken rules 0 in every run (also 60 days of repeated Galaxy runs); Garage rules 0 of 25 missed, guidelines 0 of 27;
+  S3 empty visits at most 24.5% (Impulsive, Galaxy; limit 40%). The worst absence never loses more than 30.0% of its offline income.
+- **First Galaxy finished, median, nobody raids → as built:** Active 4.7 → 4.6 d, Optimizer 2.3 → 2.3, Casual 8.9 → 9.0, Impulsive 5.6 → 5.7,
+  Slow and steady 11.4 → 11.6, Idle 27.0 → 28.1 d (+4%). Biggest single era: the Launch Pad for Idle 5.0 → 5.9 d (+18%, one more daily visit)
+  and Slow and steady 2.0 → 2.3 d (p90 2.3 → 2.8).
+- **Offline income lost (study, mean, Launch Pad / Orbit / Galaxy):** Active 0.1 / 0.6 / 0.9%, Optimizer 1.6 / 0.1 / 6.3%, Impulsive 4.8 / 4.2 / 3.8%,
+  Casual 5.4 / 7.8 / 8.0%, Slow and steady 9.4 / 15.7 / 14.1%, Idle 23.7 / 22.5 / 21.2% (returns with a loss: Idle 86-100%). Frequent types lose
+  the least; small exceptions: Optimizer in Galaxy (6.3%, its night falls into a 13-hour era) above Impulsive and Active.
+- **No trick that pays:** never fixing is slower for every type (first Galaxy +2 to +7%) except Idle (equal). Being raided with shields is
+  slightly *good* for Active and Optimizer (−1 to −2%: blocked raids give revenge at +50% with no rest, decision G); small, but it is a reward for
+  being raided. Revenge doubles the rare types' raid income (Idle 3.3% → 7.2% of income). Not collecting only leaves more in the deposit to steal;
+  staying away longer doesn't dodge (the counter carries over; only returns within the 30-minute grace avoid raids, as intended).
