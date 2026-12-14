@@ -580,3 +580,18 @@ New sound hooks for `SfxHook`: `sfx.shieldBlock`, `sfx.shieldGain`, `sfx.damage`
 - D1-D8 as recommended, except **D7:** revenge uses a red that is not too intense (distinct from the alarm/danger red) with a bold, angry comic font; no blood; flames/fist art in M10.
 - **D9:** no limits on screen; drop "at most 2 a day, only while you're away". At most "Shields protect you while you're away".
 - **Bottom bar order by priority:** Shop, Raid, Turbo, Capsule, Log.
+
+## Check after the build (ui-designer, 2026-12-15; headless Chrome at 320×568, 360×640, 390×844)
+Only what is broken or confusing; polish waits for M10. Screenshots in `.tmp/ui-m6/` (not committed).
+1. **Theft card, line 1 too small with several raiders** ("Captain Countdown and 2 others stole $1.43ab"): `fitWidth(396)` shrinks font.body to
+   about 70%, about 8 CSS px at 320 wide, smaller than lines 2 and 3. Proposal: with 2+ raiders say `{n} raiders stole {$X}` (the face is the newest
+   thief's, the log names them all); one raider several times keeps `{Raider} stole {$X} in {n} raids` (fits).
+2. **Theft card with the revenge expired** (an absence longer than the revenge window): the REVENGE half of the button row is empty, so the card
+   looks broken and doesn't say why there is no revenge. Proposal: in that slot a muted chip `Too late for revenge` (cream, outline, not tappable),
+   same 252×96 place; Fix stays left.
+3. **Raid sheet with energy below the Small bag:** the note still says "Pick a bag size…" and every row says "Pick a bag", but every bag refuses.
+   Proposal: note `Not enough energy: a Small bag ×1 in 39m` (muted), row buttons `Need energy` / `39m` disabled (the M6a "low energy" state).
+4. **Bag full:** the opened safes show their full amounts ($1.63M + $702K) while the loot says $2M; the difference is not explained.
+   Proposal: the safe that hit the cap shows what went into the bag (`+$370K`, or its amount struck through with `Bag full`).
+5. Low: the `Fix` word on the card uses font.small (smaller than its price line); use font.button as §3 says.
+6. Low: the revenge target's first line is the normal hello, not `You again?!` (§5.2).

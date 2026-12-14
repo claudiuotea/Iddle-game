@@ -62,6 +62,8 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
 - The Claude in Chrome extension is usually **not available to background agents**. Their fallback is headless
   Chrome driven through the DevTools protocol, with a separate profile per run in `.tmp/` (git-ignored, inside the
   project; delete it afterwards), at their own address. The implementer never uses a browser.
+  The project path contains spaces: pass the profile folder as a plain quoted path, never URL-encoded (`%20`), or Chrome
+  creates a stray folder outside the project (happened twice in M6).
 - Make a checkpoint commit after the implementer finishes and before checks start, so checker additions stay separate.
 - **Restart the dev server before checks start** (Vite once kept serving a stale file after a large rewrite), and
   confirm a changed file is served, e.g. `curl -s http://localhost:5173/<changed file> | grep -c <new code>`.
