@@ -109,8 +109,8 @@ It always describes the selected stake, so the risk is in front of the player wh
 | Selected | Text | Color |
 |---|---|---|
 | ×1 | `Plain raid: an alarm takes this raid's loot.` | `text.muted` |
-| ×2 | `×2 loot for 6 energy. An alarm takes it all.` | `danger` text (`#A3262B`) with a small alarm-lamp icon on the left |
-| ×3 | `×3 loot for 9 energy. An alarm takes it all.` | same |
+| ×2 | `×2 loot for 6 energy. Where there is an alarm, it takes it all.` (no alarm on any level: `×2 loot for 6 energy.`, not red) | `danger` text (`#A3262B`) with a small alarm-lamp icon on the left |
+| ×3 | `×3 loot for 9 energy. Where there is an alarm, it takes it all.` | same |
 | ×2 or ×3 when a stake is too expensive and was tapped | (unchanged; the reason goes into the toast, §5.3) | |
 
 When at least one stake is too expensive and ×1 is selected, the note says when the bigger one comes instead of the plain line:
