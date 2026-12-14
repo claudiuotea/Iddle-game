@@ -210,7 +210,7 @@ export class RaidFlow {
     if (!result.ok || !raid || !before) return;
     const level = this.view.levels.find((l) => l.id === raid.levelId)!;
     const end = result.events.find((e) => e.type === "raidEnded");
-    const contents = raidContents(raid, before.maxCoins);
+    const contents = raidContents(raid);
     const finish = () => {
       if (end) this.showEnd(end, raid, before, level, position);
       else this.showPage();
@@ -236,10 +236,10 @@ export class RaidFlow {
   private showEnd(end: RaidEnded, raid: RaidState, before: RunningRaidView, level: RaidLevelView, position: number | null): void {
     const won = { coins: end.coins, energy: end.energy };
     const moment = end.outcome === "alarm" ? "alarm" : won.coins > 0 || won.energy > 0 ? "robbed" : "nothing";
-    const last = position === null || end.outcome === "alarm" ? before.safes : before.safes.map((s, i) => (i === position ? raidContents(raid, before.maxCoins)[i]! : s));
+    const last = position === null || end.outcome === "alarm" ? before.safes : before.safes.map((s, i) => (i === position ? raidContents(raid)[i]! : s));
     const pile = pileSize({ ...before, ...(end.outcome === "alarm" ? {} : won), safes: last, picksLeft: before.picksLeft - (last === before.safes ? 0 : 1) }, level);
     const rest = this.parts.view().rest;
-    this.sheet.showEnd(raidEndTexts(end.outcome, won, before, end.stake), runningRaidTexts(before).title, raidContents(raid, before.maxCoins).map(safeText), end.opened, rest ? restLine(rest.length) : "");
+    this.sheet.showEnd(raidEndTexts(end.outcome, won, before, end.stake), runningRaidTexts(before).title, raidContents(raid).map(safeText), end.opened, rest ? restLine(rest.length) : "");
     this.sheet.showStage(before.targetId, moment, null, pile);
     if (end.outcome === "alarm") this.sheet.dropLoot();
     if (end.coins <= 0) return;

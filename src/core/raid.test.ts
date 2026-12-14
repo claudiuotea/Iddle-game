@@ -419,6 +419,28 @@ describe("M6a rules: bag size, rest and loot cap (M6a §3.3, §5.1)", () => {
     expect(ok(stopRaid(plain)).coins).toBeCloseTo(50 * goal * RAIDS.unitMaxGoalShare, 6);
   });
 
+  it("keeps the loot cap it started with when the cap's share or the goal changes later (M6b AC 10, finding 3)", () => {
+    const s = strong(workshop({ ...energy(10), coins: 0 }));
+    const cap = raidLootCap(s);
+    const raid = ok(startRaid(s, "reckless", 3));
+    expect(raid.raid!.maxCoins).toBe(cap);
+    const [a, b] = raidLayout(raid.raid!).flatMap((x, i) => (x.kind === "coins" && x.units === 25 ? [i] : []));
+    const opened = ok(openSafe(raid, a!));
+    // An update halves the share, or doubles the era goal: the open raid still pays, shows and fills its bag at its own cap.
+    const halfShare: Content = { ...CONTENT, raids: { ...RAIDS, lootMaxGoalShare: RAIDS.lootMaxGoalShare / 2 } };
+    const eras = CONTENT.eras.map((e, i) => (i === 1 ? { ...e, goal: { ...e.goal, cost: e.goal.cost * 2 } } : e));
+    for (const content of [CONTENT, halfShare, { ...CONTENT, eras }]) {
+      expect(getRaids(opened, content).raid!.maxCoins).toBe(cap);
+      expect(getRaids(opened, content).raid!.coins).toBeCloseTo(cap, 6);
+      expect(getRaids(opened, content).raid!.bagFull).toBe(true);
+      expect(openSafe(opened, b!, content)).toEqual({ ok: false, reason: "bagFull" });
+      expect(ok(stopRaid(opened, content)).coins).toBeCloseTo(cap, 6);
+      expect(raidContents(opened.raid!)[a!]!.coins).toBeCloseTo(cap, 6);
+    }
+    // A raid that starts after the change gets the new cap.
+    expect(ok(startRaid(s, "reckless", 3, halfShare)).raid!.maxCoins).toBe(cap / 2);
+  });
+
   describe("bag full (user, 2026-12-15): at the loot cap only stopping is left", () => {
     const goal = CONTENT.eras[1]!.goal.cost;
     const cap = goal * RAIDS.lootMaxGoalShare;
