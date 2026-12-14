@@ -76,6 +76,11 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M9, energy and raids (user, 2026-12-12):** balance the energy numbers with every source of energy in the game. The 20 minutes and the limit of 10 were only set at the start
   of the project and never compared with others: simulate refills of 10-60 minutes and limits of 5-20, **always together with the payout per energy** (twice the energy = about half the
   payout). Raids' share of income is 3-10% today (active players 9%); the aim in GDD §14 is 10-25%. All numbers: `raids` in `src/content/constants.ts`. After launch, change them only in the players' favour.
+- **M9, the goal of the whole calibration (user, 2026-12-14):** tune for **engagement** of both players who come often and players who come rarely.
+  Encourage coming back: rewards for coming often, some fear of missing out and small losses for staying away (never so big that a player quits).
+  Tune across several player types (the simulator's six, plus how each one watches ads and buys), so ads and purchases bring money and a purchase
+  makes the player feel special. Check every such idea against `docs/legal/legal-research.md` and the store rules (pressure to pay, offers with a timer,
+  minors); energy is never sold (user decision).
 - **M9 (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
 - **M10:** full design pass over every screen, with the final art: all items in "Small UI follow-ups" below and in the UI reviews, and the simpler bicycle.
 - **M10, saving:** use native storage and wait for the write after an era change (later also after purchases). Today a crash of the whole browser can lose the
