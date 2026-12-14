@@ -111,7 +111,7 @@ describe("AC 2/3: a bigger bag pays exactly ×2/×3, and the view shows what is 
 
 describe("Decision H: the cap of 15% of the era goal, at the unit limit, reloaded halfway", () => {
   for (const era of ["workshop", "orbit", "galaxy"]) {
-    it(`${era}: Huge bag Reckless, two jackpots then the 8U, reloaded after each step`, () => {
+    it(`${era}: Huge bag Reckless, one jackpot fills the bag, the rest is refused, reloaded after each step`, () => {
       const base = at(era, 10, {}, 3);
       const goal = eraGoalCost(base, RICH);
       const cap = goal * 0.15;
@@ -126,16 +126,19 @@ describe("Decision H: the cap of 15% of the era goal, at the unit limit, reloade
       // One jackpot: 25U × 3 = 75U = 18.75% of the goal: capped already.
       expect(getRaids(s, RICH).raid!.coins).toBeCloseTo(cap, 6);
       expect(getRaids(s, RICH).raid!.maxCoins).toBeCloseTo(cap, 6);
-      s = reload(ok(openSafe(s, jackpots[1]!, RICH)), RICH);
-      expect(getRaids(s, RICH).raid!.coins).toBeCloseTo(cap, 6);
+      // Bag full (user, 2026-12-15): the second jackpot and the 8U are refused; only stopping is left.
+      expect(getRaids(s, RICH).raid!.bagFull).toBe(true);
+      expect(openSafe(s, jackpots[1]!, RICH)).toEqual({ ok: false, reason: "bagFull" });
+      expect(openSafe(s, eight, RICH)).toEqual({ ok: false, reason: "bagFull" });
+      s = reload(s, RICH);
       for (const c of raidContents(s.raid!, getRaids(s, RICH).raid!.maxCoins)) expect(c.coins).toBeLessThanOrEqual(cap + 1e-6);
       const before = s.coins;
-      const r = openSafe(s, eight, RICH);
+      const r = stopRaid(s, RICH);
       const end = ok(r);
       expect(end.raid).toBeNull();
       expect(end.coins - before).toBeCloseTo(cap, 4);
       const e = r.ok ? r.events.at(-1) : undefined;
-      expect(e).toMatchObject({ type: "raidEnded", outcome: "finished", stake: 3 });
+      expect(e).toMatchObject({ type: "raidEnded", outcome: "stopped", stake: 3 });
       if (e?.type === "raidEnded") expect(e.coins).toBeCloseTo(cap, 4);
     });
   }

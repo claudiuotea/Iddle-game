@@ -530,7 +530,9 @@ class PlayerRun {
     this.raids++;
     act(started, { start: level, stake });
     for (let position = 0; this.state.raid !== null; position++) {
-      if (nerves === "stopsWell" && stopsRaid(getRaids(this.state, content).raid!, content)) act(stopRaid(this.state, content), "stop");
+      const view = getRaids(this.state, content).raid!;
+      // A full bag can only be taken home.
+      if (view.bagFull || (nerves === "stopsWell" && stopsRaid(view, content))) act(stopRaid(this.state, content), "stop");
       else act(openSafe(this.state, position, content), { open: position });
     }
     if (this.options.m6) this.era.m6.raids++;

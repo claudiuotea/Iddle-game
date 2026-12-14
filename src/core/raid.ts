@@ -70,6 +70,8 @@ export interface RunningRaidView {
   canStop: boolean;
   /** The most coins this raid can bring home (raidLootCap). */
   maxCoins: number;
+  /** The coins have reached maxCoins: no safe can be opened any more, only stopping (closed energy safes are given up). */
+  bagFull: boolean;
 }
 
 export interface RaidsView {
@@ -156,6 +158,11 @@ function lootOf(raid: RaidState, maxCoins: number): { coins: number; units: numb
   return { ...safeLoot(safes, raid, maxCoins), units: safes.reduce((sum, safe) => sum + unitsOf(safe), 0) };
 }
 
+/** The loot's coins have reached the raid's cap, so another safe could only add risk (user, 2026-12-15). Never before a safe is opened. */
+function bagIsFull(raid: RaidState, maxCoins: number): boolean {
+  return raid.opened.length > 0 && lootOf(raid, maxCoins).coins >= maxCoins;
+}
+
 export function getRaids(state: GameState, content: Content = CONTENT): RaidsView {
   const open = eraReached(state, content.raids.era, content);
   const { amount, refillSeconds } = state.energy;
@@ -209,6 +216,7 @@ function runningView(raid: RaidState, maxCoins: number, content: Content): Runni
     closedLeft: safes.length - raid.opened.length,
     canStop: raid.opened.length > 0,
     maxCoins,
+    bagFull: bagIsFull(raid, maxCoins),
   };
 }
 
@@ -241,12 +249,13 @@ export function startRaid(state: GameState, levelId: string, stake = 1, content:
   };
 }
 
-/** Opens a safe. An alarm ends the raid without loot; the last allowed safe ends it with all of it. */
+/** Opens a safe. Refused once the bag is full. An alarm ends the raid without loot; the last allowed safe ends it with all of it. */
 export function openSafe(state: GameState, position: number, content: Content = CONTENT): ActionResult {
   if (state.raid === null) return fail("noRaid");
   const safe = state.raid.safes[position];
   if (!safe) return fail("unknownId");
   if (state.raid.opened.includes(position)) return fail("safeOpen");
+  if (bagIsFull(state.raid, raidLootCap(state, content))) return fail("bagFull");
   const raid = { ...state.raid, opened: [...state.raid.opened, position] };
   const opened: GameEvent = { type: "safeOpened", position, safe };
   if (safe.kind === "alarm") return endRaid(state, raid, "alarm", [opened], content);

@@ -46,6 +46,8 @@ export type ActionFailure =
   | "safeOpen"
   /** stopRaid: at least one safe has to be opened. */
   | "nothingOpened"
+  /** openSafe: the raid's coins have reached its loot cap; only stopping is left. */
+  | "bagFull"
   /** sendCapsule: before its era, or while a flight isn't collected yet. */
   | "capsuleLocked"
   | "capsuleAway"

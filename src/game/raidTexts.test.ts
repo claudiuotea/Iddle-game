@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content/fixture";
-import { getRaids, openSafe, raidLayout, startRaid } from "../core/raid";
+import { getRaids, openSafe, raidLayout, raidLootCap, startRaid } from "../core/raid";
 import { createInitialState, type GameState } from "../core/state";
 import { ok } from "../core/testing";
 import {
+  BAG_FULL,
   bagName,
   energyMessage,
   energyText,
@@ -175,6 +176,29 @@ describe("a running raid", () => {
     expect(runningRaidTexts({ ...raid, canStop: true, picksLeft: 2 }).stop).toBe("Stop with nothing");
     expect(runningRaidTexts({ ...raid, canStop: true, energy: 2 }).stop).toBe("Stop and keep 2 energy");
     expect(safeText({ safe: { kind: "energy", energy: 2 }, coins: 0, energy: 2 }).text).toBe("+2 energy");
+  });
+});
+
+describe("a full bag (user, 2026-12-15)", () => {
+  it("says to take the loot and go, offers only the stop button, and no longer counts the safes or the alarm odds", () => {
+    let s = ok(startRaid(withEnergy(9), "reckless", 3, CONTENT));
+    const cap = raidLootCap(s, CONTENT);
+    s = { ...s, raid: { ...s.raid!, unit: cap } };
+    const coins = raidLayout(s.raid!, CONTENT).findIndex((x) => x.kind === "coins");
+    s = ok(openSafe(s, coins, CONTENT));
+    const raid = view(s).raid!;
+    expect(raid.bagFull).toBe(true);
+    const texts = runningRaidTexts(raid);
+    expect(BAG_FULL).toBe("Bag full! Take the loot and go.");
+    expect(texts).toMatchObject({ risk: BAG_FULL, risky: false, bagFull: true, note: "Your bag can't hold any more", stop: `Stop and keep ${texts.loot.slice("Loot: ".length)}` });
+    expect(texts.note).not.toMatch(/open/i);
+    expect(texts.title).toBe(`Raid ×3: ${raid.targetName}`);
+  });
+
+  it("is not said while the bag has room", () => {
+    const raid = view(ok(startRaid(withEnergy(9), "reckless", 3, CONTENT))).raid!;
+    expect(runningRaidTexts(raid)).toMatchObject({ bagFull: false });
+    expect(runningRaidTexts(raid).risk).not.toBe(BAG_FULL);
   });
 });
 

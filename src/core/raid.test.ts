@@ -8,7 +8,7 @@ import { tick } from "./production";
 import { getRaids, openSafe, raidContents, raidLayout, raidLootCap, startRaid, stopRaid } from "./raid";
 import { parseSave, serializeSave } from "./save";
 import { createInitialState, type GameState } from "./state";
-import { ok } from "./testing";
+import { deepFreeze, ok } from "./testing";
 import { pickTurboCard } from "./turbo";
 
 const RAIDS = CONTENT.raids;
@@ -407,10 +407,9 @@ describe("M6a rules: bag size, rest and loot cap (M6a §3.3, §5.1)", () => {
     expect(getRaids(raid).raid!.safes[a!]!.coins).toBeCloseTo(cap, 6);
     expect(getRaids(raid).raid!.maxCoins).toBeCloseTo(cap, 6);
     raid = reload(raid);
-    const end = openSafe(raid, b!);
-    const done = ok(end);
-    // Two picks: the raid goes on; stop with the loot.
-    const paid = done.raid ? ok(stopRaid(done)) : done;
+    // The bag is full: the second jackpot can't be opened; stop with the loot.
+    expect(openSafe(raid, b!)).toEqual({ ok: false, reason: "bagFull" });
+    const paid = ok(stopRaid(raid));
     expect(paid.coins).toBeCloseTo(cap, 6);
     expect(paid.stats.coinsEarnedThisRun).toBeCloseTo(cap, 6);
     expect(raidContents(raid.raid!, raidLootCap(raid)).every((c) => c.coins <= cap * (1 + 1e-12))).toBe(true);
@@ -418,6 +417,90 @@ describe("M6a rules: bag size, rest and loot cap (M6a §3.3, §5.1)", () => {
     let plain = ok(startRaid(s, "reckless", 1));
     for (const p of [a!, b!]) plain = ok(openSafe(plain, p));
     expect(ok(stopRaid(plain)).coins).toBeCloseTo(50 * goal * RAIDS.unitMaxGoalShare, 6);
+  });
+
+  describe("bag full (user, 2026-12-15): at the loot cap only stopping is left", () => {
+    const goal = CONTENT.eras[1]!.goal.cost;
+    const cap = goal * RAIDS.lootMaxGoalShare;
+    const closed = (s: GameState) => s.raid!.safes.flatMap((_, i) => (s.raid!.opened.includes(i) ? [] : [i]));
+    const refusesEveryOpen = (s: GameState) => {
+      deepFreeze(s);
+      const before = serializeSave(s);
+      for (const p of closed(s)) expect(openSafe(s, p), `position ${p}`).toEqual({ ok: false, reason: "bagFull" });
+      expect(serializeSave(s)).toBe(before);
+    };
+
+    it("is not full before a safe is opened or below the cap", () => {
+      const s = ok(startRaid(strong(workshop(energy(10))), "reckless", 3));
+      expect(getRaids(s).raid!.bagFull).toBe(false);
+      const small = ok(openSafe(s, positionOf(s, (x) => x.kind === "coins" && x.units === 3)));
+      expect(getRaids(small).raid!.bagFull).toBe(false);
+      expect(openSafe(small, positionOf(small, (x) => x.kind === "coins" && x.units === 8)).ok).toBe(true);
+    });
+
+    it("refuses every closed safe, changes nothing, and still pays the cap on stop, also after a reload", () => {
+      const s = ok(startRaid(strong(workshop({ ...energy(10), coins: 0 })), "reckless", 3));
+      const full = reload(ok(openSafe(s, positionOf(s, (x) => x.kind === "coins" && x.units === 25))));
+      expect(getRaids(full).raid).toMatchObject({ bagFull: true, canStop: true, picksLeft: 2 });
+      expect(getRaids(full).raid!.coins).toBeCloseTo(cap, 6);
+      refusesEveryOpen(full);
+      const paid = ok(stopRaid(full));
+      expect(paid.coins).toBeCloseTo(cap, 6);
+      expect(paid.raid).toBeNull();
+      expect(paid.raidRestSeconds).toBe(REST);
+      expect(stopRaid(full)).toMatchObject({ ok: true });
+    });
+
+    it("gives up the energy safes left closed (Bold ×3)", () => {
+      let s = ok(startRaid(strong(workshop({ ...energy(10), coins: 0 })), "bold", 3));
+      for (let i = 0; i < 2; i++) s = ok(openSafe(s, positionOf(s, (x) => x.kind === "coins" && x.units === 10.5)));
+      expect(getRaids(s).raid!.bagFull).toBe(true);
+      expect(openSafe(s, positionOf(s, (x) => x.kind === "energy"))).toEqual({ ok: false, reason: "bagFull" });
+      const paid = ok(stopRaid(s));
+      expect(paid.energy.amount).toBe(1);
+      expect(paid.coins).toBeCloseTo(cap, 6);
+    });
+
+    it("every level and bag size at the unit limit: full exactly when the coins reach the cap", () => {
+      for (const level of RAIDS.levels) {
+        for (const stake of RAIDS.stakes) {
+          let s = ok(startRaid(strong(workshop({ ...energy(10), coins: 0 })), level.id, stake));
+          const unit = s.raid!.unit;
+          // The best coins first, so the cap is reached as early as the level allows.
+          const order = raidLayout(s.raid!)
+            .flatMap((x, i) => (x.kind === "coins" ? [{ i, units: x.units }] : []))
+            .sort((a, b) => b.units - a.units);
+          let units = 0;
+          let wasFull = false;
+          for (const { i, units: u } of order) {
+            if (s.raid === null) break;
+            const view = getRaids(s).raid!;
+            expect(view.bagFull, `${level.id} ×${stake} at ${units} units`).toBe(units > 0 && units * unit * stake >= cap);
+            if (view.bagFull) {
+              wasFull = true;
+              refusesEveryOpen(reload(s));
+              expect(ok(stopRaid(reload(s))).coins).toBeCloseTo(cap, 6);
+              break;
+            }
+            s = ok(openSafe(s, i));
+            units += u;
+          }
+          // A small bag never fills (its best is 58 units = 14.5%); a huge bag fills at every level that has coins.
+          if (stake === 1) expect(wasFull, level.id).toBe(false);
+          if (stake === 3 && level.id !== "safe") expect(wasFull, `${level.id} ×3`).toBe(true);
+        }
+      }
+    });
+
+    it("holds for a raid from an older save already past the cap", () => {
+      const s = ok(startRaid(strong(workshop({ ...energy(10), coins: 0 })), "reckless", 3));
+      const jackpots = raidLayout(s.raid!).flatMap((x, i) => (x.kind === "coins" && x.units === 25 ? [i] : []));
+      // Saved before this rule: two jackpots opened in a Huge bag.
+      const old = reload({ ...s, raid: { ...s.raid!, opened: jackpots } });
+      expect(getRaids(old).raid!.bagFull).toBe(true);
+      refusesEveryOpen(old);
+      expect(ok(stopRaid(old)).coins).toBeCloseTo(cap, 6);
+    });
   });
 
   it("a version 8 raid starts the rest when it ends (AC 7)", () => {

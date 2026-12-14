@@ -440,7 +440,11 @@ export class RaidSheet {
   showRunning(texts: RunningRaidTexts, safes: (SafeText | null)[]): void {
     this.turnTo("running");
     this.head(texts.title, texts.note);
-    safes.forEach((safe, i) => this.drawSafe(i, safe, true));
+    // A full bag: the closed safes are faded and can't be tapped, only the stop button is left.
+    safes.forEach((safe, i) => {
+      this.drawSafe(i, safe, safe !== null || !texts.bagFull);
+      this.safes[i]!.button.enabledInput = !texts.bagFull;
+    });
     this.setLines(texts.loot, texts.risk, texts.risky ? CSS.danger : CSS.safe);
     this.main.setVisible(texts.stop !== null);
     this.hint.setVisible(texts.stop === null);
@@ -517,7 +521,7 @@ export class RaidSheet {
 
   private drawSafe(i: number, safe: SafeText | null, full: boolean): void {
     const box = this.safes[i]!;
-    const key = safe === null ? "closed" : `${safe.kind}|${safe.text}|${full}`;
+    const key = safe === null ? `closed|${full}` : `${safe.kind}|${safe.text}|${full}`;
     if (key === box.key) return;
     box.key = key;
     const look = safe === null ? { colors: MEANING.safe, dark: false } : SAFE_LOOK[safe.kind];

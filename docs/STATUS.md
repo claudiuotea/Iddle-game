@@ -10,7 +10,7 @@ Last updated: 2026-12-12 (M5c merged). Updated at the end of every milestone.
 **M6 started 2026-12-14 on branch `m6-raids-defense`, in two parts (user decision):** M6a = the player's own raid (one at a time, 2×/3× stake, rest);
 M6b = defending (incoming raids, shields, damage and repair, raid log, revenge). Each part gets a brief check and stays on the branch; then one full
 check of all of M6 (qa-tester, exploit-hunter, architect), then the merge. First step: the quick simulation, `docs/milestones/M6-sim.md`.
-Packages (checked 2026-12-14): Phaser 4.3.0, Vite 8.4.3, tsx 4.23.16, @types/node 26.6.12 are stable but only days old; look again at the start of M6b.
+Packages (checked 2026-12-15, user: wait): Phaser 4.3.0, Vite 8.4.3, tsx 4.23.16, @types/node 26.6.12; 0 vulnerabilities. After the M6 merge: Phaser (about 12-24, alone, check the flicker), the small ones, and TypeScript 7 as a short task of its own.
 
 **For the M6 plan: one raid at a time (decided by the user, 2026-12-12).** Three raids in a row are too much. One raid, with an optional stake of 2× or 3×; without it a plain
 raid. Safe, Bold and Reckless stay; an alarm loses everything; there is a minimum energy.
@@ -122,7 +122,8 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   - **Playtest (user):** how does a Huge bag alarm on Reckless feel (9 energy lost)? Is "Pick a bag" every time annoying for players who always take the same size?
   - **M10:** the screen polish of `docs/ui/raid-stake-and-rest.md` left out of M6a (amounts that tick to the new size, the note's cross-fade and alarm lamp,
     the chosen bag's pressed-down face, the Zz art, the panel's collapse when the rest ends) and a catchier name for the bag from the game's world (C4).
-    **"Bag full!"** in the running raid when the loot cap is reached (user, 2026-12-15); until then every amount shown is capped, so in the rare capped
+    **"Bag full!"** in the running raid when the loot cap is reached (user, 2026-12-15): the rule and a plain screen (text, faded safes, only the stop
+    button) are built in M6a; its art and animation wait for M10. Every amount shown is capped, so in the rare capped
     case a row's amounts can add up to more than one raid pays. The bag choice clears after every raid (user, 2026-12-15). See how all of it fits on the screen with the rest (M9/M10).
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 

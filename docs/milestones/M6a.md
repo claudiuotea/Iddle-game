@@ -259,3 +259,16 @@ about 6% and 9%). Saving energy for the end of an era is 2.7% *slower* than usin
 - The line under the bags for ×2/×3 reads "×2 loot for 6 energy. Where there is an alarm, it takes it all." (red), and just "×2 loot for 6 energy."
   (not red) when no level on the list has an alarm. The rows with an alarm still say "Alarm in N of M safes: you lose it all"; the rows without one say
   "No alarm". So the risk is still stated before the RAID tap wherever there is an alarm.
+
+**"Bag full!" (user, 2026-12-15)**
+- Rule in core: `RunningRaidView.bagFull` is true once the raid's coins (with the bag size) have reached `raidLootCap` (at least one safe opened).
+  `openSafe` then fails with the new `bagFull` and changes nothing; `stopRaid` still pays the cap. It is worked out from the saved raid each time, so it
+  holds after a reload and for raids from older saves already at the cap. If the cap's number changes (M9) nothing else changes; without a cap
+  (`raidLootCap` = Infinity) the bag never fills.
+- **Energy safes left closed are given up:** e.g. Bold ×3 at the unit limit fills after two 10.5U safes, and its +9 energy safe can't be opened any more.
+  A Small bag never fills (best 58U = 14.5%); a Huge bag can fill at Bold and Reckless, a Big bag at Reckless.
+- Plain screen: the alarm line reads "Bag full! Take the loot and go." (not red), the subtitle "Your bag can't hold any more", only the stop button
+  ("Stop and keep $X") is offered, and the closed safes are faded and can't be tapped. Art and animation wait for M10.
+- The simulator's players stop when the bag is full (before, they would have opened on). Checkers' tests updated to the rule:
+  `m6a.qa.test.ts` (decision H: the second jackpot and the 8U are now refused, stop pays the cap) and `raid.exploit.test.ts` (damaged saves: a full bag
+  is taken home).

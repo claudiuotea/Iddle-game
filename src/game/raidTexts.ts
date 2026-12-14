@@ -252,18 +252,27 @@ export interface RunningRaidTexts {
   risky: boolean;
   /** null: nothing is opened yet, so there is nothing to stop. */
   stop: string | null;
+  /** The loot cap is reached: the safes can't be tapped, only the stop button is left. */
+  bagFull: boolean;
 }
+
+/** The line in place of the alarm odds once the bag is full (user, 2026-12-15). */
+export const BAG_FULL = "Bag full! Take the loot and go.";
 
 export function runningRaidTexts(raid: RunningRaidView): RunningRaidTexts {
   const loot = lootText(raid.coins, raid.energy);
   const safes = raid.picksLeft === 1 ? "safe" : "safes";
+  const title = raid.stake > 1 ? `Raid ×${raid.stake}: ${raid.targetName}` : `Raid: ${raid.targetName}`;
+  const stop = !raid.canStop ? null : loot === null ? "Stop with nothing" : `Stop and keep ${loot}`;
+  if (raid.bagFull) return { title, note: "Your bag can't hold any more", loot: `Loot: ${loot ?? "nothing yet"}`, risk: BAG_FULL, risky: false, stop, bagFull: true };
   return {
-    title: raid.stake > 1 ? `Raid ×${raid.stake}: ${raid.targetName}` : `Raid: ${raid.targetName}`,
+    title,
     note: raid.canStop ? `You can open ${raid.picksLeft} more ${safes}` : `Open up to ${raid.picksLeft} ${safes}`,
     loot: `Loot: ${loot ?? "nothing yet"}`,
     risk: raid.alarmsLeft === 0 ? "No alarm here. Open them all!" : `Alarm: ${raid.alarmsLeft} of ${raid.closedLeft}. It takes all the loot!`,
     risky: raid.alarmsLeft > 0,
-    stop: !raid.canStop ? null : loot === null ? "Stop with nothing" : `Stop and keep ${loot}`,
+    stop,
+    bagFull: false,
   };
 }
 
