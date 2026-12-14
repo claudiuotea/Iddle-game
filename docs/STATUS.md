@@ -14,9 +14,15 @@ Packages (checked 2026-12-14): Phaser 4.3.0, Vite 8.4.3, tsx 4.23.16, @types/nod
 
 **For the M6 plan: one raid at a time (decided by the user, 2026-12-12).** Three raids in a row are too much. One raid, with an optional stake of 2× or 3×; without it a plain
 raid. Safe, Bold and Reckless stay; an alarm loses everything; there is a minimum energy.
-- Proposed, **not decided:** every level costs the same, 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot. After a raid a rest of about 1 hour, because
-  left-over energy would otherwise pay for a second one. Energy goes on refilling during it.
-- **A quick simulation before the user chooses** (user, 2026-12-12): at most **1** or at most **2** raids that steal per absence (the "losing too much" item below). It also tries the rest of 1 hour.
+- **Decided by the user (2026-12-14), after the simulation in `docs/milestones/M6-sim.md`:** all numbers rough, tuned in M9.
+  - **M6a:** every level costs 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot, **scaled so every level pays the same per energy**. A rest of
+    **1 hour** after the player's own raid; energy goes on refilling during it. (The user is also open to energy numbers that make the rest happen
+    by themselves; look at that in M9.) Raids' share of income (2-10%, aim 10-25%) waits for M9.
+  - **M6b:** at most **1** raid that steals per absence (main session's choice for engagement; tunable in M9); at most **2 raids a day** against the
+    player, shielded ones included; repair costs **about 15 minutes of the player's income** (or an ad).
+  - **Principle for M6b (user):** players who come back often are our special players and must never be the most punished. Being away long may cost
+    a little, to make coming back worthwhile. Limits on being raided count per day and by time away, not per visit.
+  - **Idea for M7 (user):** small bonuses that encourage coming back often (fits the daily login and missions).
 - **Read the M6 notes in `docs/milestones/M5-review.md` first** (how to save the stake, the rest timer, incoming raids, the return screen).
 - To solve in the plan: revenge shouldn't wait for the rest; what energy from ads (M8) and the Turbo card is worth during it; missions (M7) can't ask for several
   raids at once; long visits get less to do.
