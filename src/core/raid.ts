@@ -8,7 +8,7 @@ import { CONTENT, type Content, type RaidLevelDef, type SafeDef } from "../conte
 import { eraGoalCost, fail, type ActionResult } from "./actions";
 import { addEnergy, refillEnergy, secondsUntilEnergy } from "./energy";
 import type { GameEvent } from "./events";
-import { withoutBoosts } from "./modifiers";
+import { normalState } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { createRng, type Rng } from "./rng";
 import { RAID_KINDS, eraReached, type GameState, type RaidKind, type RaidState } from "./state";
@@ -162,7 +162,7 @@ export function safeLoot(safes: readonly SafeDef[], raid: Pick<RaidState, "unit"
 /** Coins per unit of loot for a raid that starts now. */
 function lootUnit(state: GameState, content: Content): number {
   const { unitIncomeSeconds, unitMaxGoalShare } = content.raids;
-  return Math.min(playIncomePerSecond(withoutBoosts(state), content) * unitIncomeSeconds, eraGoalCost(state, content) * unitMaxGoalShare);
+  return Math.min(playIncomePerSecond(normalState(state), content) * unitIncomeSeconds, eraGoalCost(state, content) * unitMaxGoalShare);
 }
 
 const unitsOf = (safe: SafeDef): number => (safe.kind === "coins" ? safe.units : 0);

@@ -52,7 +52,9 @@ export type ActionFailure =
   | "capsuleLocked"
   | "capsuleAway"
   /** collectCapsule: none has landed. */
-  | "capsuleNotBack";
+  | "capsuleNotBack"
+  /** repairLine: no line is damaged. */
+  | "nothingDamaged";
 
 export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 

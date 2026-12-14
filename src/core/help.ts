@@ -4,7 +4,7 @@
  */
 import { CONTENT, type Content, type LineId } from "../content";
 import { eraGoalCost, fail, type ActionResult } from "./actions";
-import { withoutBoosts } from "./modifiers";
+import { normalState } from "./modifiers";
 import { playIncomePerSecond } from "./production";
 import { currentEra, type GameState } from "./state";
 import { getGoal } from "./view";
@@ -30,7 +30,7 @@ export function getHelp(state: GameState, content: Content = CONTENT): HelpView 
   if (stuckSeconds >= rules.orderAfterSeconds && pauseSeconds === 0) {
     // The newest vehicle: the first line is always unlocked.
     const line = lines.filter((l) => (state.lines[l.id]?.level ?? 0) >= 1).at(-1)!;
-    const income = playIncomePerSecond(withoutBoosts(state), content);
+    const income = playIncomePerSecond(normalState(state), content);
     const pays = Math.min(income * rules.orderPaySeconds, eraGoalCost(state, content) * rules.orderMaxGoalShare);
     return { kind: "offer", lineId: line.id, lineName: line.name, pays };
   }

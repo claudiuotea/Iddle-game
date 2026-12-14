@@ -12,15 +12,27 @@ export function activeModifiers(state: GameState, content: Content = CONTENT): M
     modifiers.push({ stat: "pay", target: "all", multiplier: 1 + content.prestige.incomePerBlueprint * state.blueprints });
   }
   if (state.turbo.boostSeconds > 0) modifiers.push({ stat: "pay", target: "all", multiplier: content.turbo.boostMultiplier });
+  // A line damaged by a raider (defense.ts) pays less until it is repaired: in play, away, and in every waiting time.
+  const damaged = state.defense.damagedLineId;
+  if (damaged !== null) modifiers.push({ stat: "pay", target: damaged, multiplier: content.defense.damagedPay });
   return modifiers;
 }
 
 /**
- * The same state with its normal income. For everything that looks further ahead than a boost lasts, and for time away:
- * deposit, waiting times, coin bag, rush order.
+ * The same state without a boost: its real income over time. For everything that looks further ahead than a boost lasts, and for time away:
+ * the deposit's filling and waiting times. A damaged line still counts damaged here.
  */
 export function withoutBoosts(state: GameState): GameState {
   return state.turbo.boostSeconds > 0 ? { ...state, turbo: { ...state.turbo, boostSeconds: 0 } } : state;
+}
+
+/**
+ * The same state with its normal income: no boost and no damage. Every reward or price measured in seconds of income uses it (raid loot,
+ * capsule, coin bag, sale, rush order, repair), so damage never lowers a reward or makes the repair cheaper (M6b §3.4, decision I).
+ */
+export function normalState(state: GameState): GameState {
+  const plain = withoutBoosts(state);
+  return plain.defense.damagedLineId === null ? plain : { ...plain, defense: { ...plain.defense, damagedLineId: null } };
 }
 
 function product(state: GameState, stat: ModifierStat, lineId: LineId | null, content: Content): number {

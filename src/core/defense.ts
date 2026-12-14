@@ -3,6 +3,10 @@
  * raid; without one the raider steals part of the deposit and damages a line. Every raid goes into the raid log.
  */
 import { CONTENT, type Content } from "../content";
+import { cannotPay, fail, type ActionResult } from "./actions";
+import { normalState } from "./modifiers";
+import { roundPrice } from "./price";
+import { playIncomePerSecond } from "./production";
 import { eraReached, type DefenseState, type GameState, type RaidLogEntry } from "./state";
 
 /** Defense before its era, and at the start of a game. */
@@ -40,5 +44,24 @@ export function normalizeDefense(state: GameState, content: Content = CONTENT): 
     damagedLineId: line !== undefined && line.hasMechanic ? damagedLineId : null,
     log: entries,
     nextLogId: Math.max(Math.floor(clamp(nextLogId, 1, Number.MAX_SAFE_INTEGER)), ...entries.map((e) => e.id + 1)),
+  };
+}
+
+/** What repairing the damaged line costs: so many seconds of normal income (the same whichever line it is, and not lowered by the damage). */
+export function repairCost(state: GameState, content: Content = CONTENT): number {
+  return roundPrice(playIncomePerSecond(normalState(state), content) * content.defense.repairIncomeSeconds);
+}
+
+/** Pays the repair, and the damaged line makes its full pay again. (M8 adds a free repair after an ad through here.) */
+export function repairLine(state: GameState, content: Content = CONTENT): ActionResult {
+  const lineId = state.defense.damagedLineId;
+  if (lineId === null) return fail("nothingDamaged");
+  const cost = repairCost(state, content);
+  const unpaid = cannotPay(state, cost);
+  if (unpaid) return fail(unpaid);
+  return {
+    ok: true,
+    state: { ...state, coins: state.coins - cost, defense: { ...state.defense, damagedLineId: null } },
+    events: [{ type: "lineRepaired", lineId, cost }],
   };
 }
