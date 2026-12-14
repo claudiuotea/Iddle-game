@@ -54,7 +54,11 @@ export type ActionFailure =
   /** collectCapsule: none has landed. */
   | "capsuleNotBack"
   /** repairLine: no line is damaged. */
-  | "nothingDamaged";
+  | "nothingDamaged"
+  /** startRevenge: no raid log entry with this id. */
+  | "unknownEntry"
+  /** startRevenge: already taken, or too long ago. */
+  | "revengeOver";
 
 export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 

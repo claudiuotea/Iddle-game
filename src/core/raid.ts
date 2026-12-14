@@ -11,7 +11,7 @@ import type { GameEvent } from "./events";
 import { normalState } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { createRng, type Rng } from "./rng";
-import { RAID_KINDS, eraReached, type GameState, type RaidKind, type RaidState } from "./state";
+import { RAID_KINDS, eraReached, type GameState, type RaidKind, type RaidLogEntry, type RaidState } from "./state";
 
 /** What one kind of safe of a level pays, for a raid started now with one bag size. */
 export interface SafeView {
@@ -132,13 +132,13 @@ export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: C
  * Everything in a raid's safes with its coins and energy (with the bag size), by position. For the end of the raid: while it runs the screen must not show it.
  * `maxCoins`: the loot cap, by default the raid's own (fixed when it started).
  */
-export function raidContents(raid: RaidState, maxCoins = raid.maxCoins): OpenedSafe[] {
-  return raid.safes.map((safe) => ({ safe, ...safeLoot([safe], raid, maxCoins) }));
+export function raidContents(raid: RaidState, maxCoins = raid.maxCoins, content: Content = CONTENT): OpenedSafe[] {
+  return raid.safes.map((safe) => ({ safe, ...safeLoot([safe], raid, maxCoins, content) }));
 }
 
-/** How much a raid's loot is multiplied by: its bag size. M6b adds the revenge bonus here. */
-export function lootFactor(raid: Pick<RaidState, "stake" | "kind">): number {
-  return raid.stake;
+/** How much a raid's coins are multiplied by: its bag size, and the revenge bonus for revenge (GDD §8.3). Energy gets only the bag size. */
+export function lootFactor(raid: Pick<RaidState, "stake" | "kind">, content: Content = CONTENT): number {
+  return raid.stake * (raid.kind === "revenge" ? content.defense.revengeBonus : 1);
 }
 
 /**
@@ -150,16 +150,17 @@ export function raidLootCap(state: Pick<GameState, "eraIndex" | "lastEraRuns">, 
 }
 
 /**
- * What these safes pay together in this raid: the coins with the bag size, at most `maxCoins`, the energy with the bag size, and the shields
- * (one per shield safe, never multiplied: M6b decision E). The only place that multiplies by the bag size and applies the cap: the view, the
- * end and a reload all go through here.
+ * What these safes pay together in this raid: the coins with the bag size (and the revenge bonus), at most `maxCoins`, the energy with the bag
+ * size (a whole number), and the shields (one per shield safe, never multiplied: M6b decision E). The only place that multiplies the loot and
+ * applies the cap: the view, the end and a reload all go through here.
  */
 export function safeLoot(
   safes: readonly SafeDef[],
   raid: Pick<RaidState, "unit" | "stake" | "kind">,
   maxCoins: number,
+  content: Content = CONTENT,
 ): { coins: number; energy: number; shields: number } {
-  const factor = lootFactor(raid);
+  const factor = lootFactor(raid, content);
   let units = 0;
   let energy = 0;
   let shields = 0;
@@ -168,7 +169,7 @@ export function safeLoot(
     if (safe.kind === "energy") energy += safe.energy;
     if (safe.kind === "shield") shields++;
   }
-  return { coins: Math.min(maxCoins, units * raid.unit * factor), energy: energy * factor, shields };
+  return { coins: Math.min(maxCoins, units * raid.unit * factor), energy: energy * raid.stake, shields };
 }
 
 /** Coins per unit of loot for a raid that starts now. */
@@ -182,14 +183,14 @@ const unitsOf = (safe: SafeDef): number => (safe.kind === "coins" ? safe.units :
 const openedSafes = (raid: RaidState): SafeDef[] => raid.opened.map((position) => raid.safes[position]!);
 
 /** The loot so far: what it pays, and its plain units (for analytics). */
-function lootOf(raid: RaidState, maxCoins: number): { coins: number; units: number; energy: number; shields: number } {
+function lootOf(raid: RaidState, content: Content): { coins: number; units: number; energy: number; shields: number } {
   const safes = openedSafes(raid);
-  return { ...safeLoot(safes, raid, maxCoins), units: safes.reduce((sum, safe) => sum + unitsOf(safe), 0) };
+  return { ...safeLoot(safes, raid, raid.maxCoins, content), units: safes.reduce((sum, safe) => sum + unitsOf(safe), 0) };
 }
 
 /** The loot's coins have reached the raid's cap, so another safe could only add risk (user, 2026-12-15). Never before a safe is opened. */
-function bagIsFull(raid: RaidState, maxCoins: number): boolean {
-  return raid.opened.length > 0 && lootOf(raid, maxCoins).coins >= maxCoins;
+function bagIsFull(raid: RaidState, content: Content): boolean {
+  return raid.opened.length > 0 && lootOf(raid, content).coins >= raid.maxCoins;
 }
 
 export function getRaids(state: GameState, content: Content = CONTENT): RaidsView {
@@ -207,7 +208,7 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
       energy,
       canStart: free && amount >= energy,
       secondsToEnergy: secondsUntilEnergy(state, energy, content),
-      safes: levelSafes(level, state, content).map(({ safe, count }) => ({ safe, ...safeLoot([safe], raid, maxCoins), count })),
+      safes: levelSafes(level, state, content).map(({ safe, count }) => ({ safe, ...safeLoot([safe], raid, maxCoins, content), count })),
     };
   };
   const levels = content.raids.levels.map((l): RaidLevelView => {
@@ -229,7 +230,7 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
 
 function runningView(raid: RaidState, content: Content): RunningRaidView {
   const { safes, maxCoins } = raid;
-  const { coins, energy } = lootOf(raid, maxCoins);
+  const { coins, energy } = lootOf(raid, content);
   const target = content.raids.targets.find((t) => t.id === raid.targetId) ?? content.raids.targets[0]!;
   return {
     levelId: raid.levelId,
@@ -237,7 +238,7 @@ function runningView(raid: RaidState, content: Content): RunningRaidView {
     kind: raid.kind,
     targetId: target.id,
     targetName: target.name,
-    safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, ...safeLoot([safe], raid, maxCoins) } : null)),
+    safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, ...safeLoot([safe], raid, maxCoins, content) } : null)),
     picksLeft: content.raids.picks - raid.opened.length,
     coins,
     energy,
@@ -246,7 +247,7 @@ function runningView(raid: RaidState, content: Content): RunningRaidView {
     closedLeft: safes.length - raid.opened.length,
     canStop: raid.opened.length > 0,
     maxCoins,
-    bagFull: bagIsFull(raid, maxCoins),
+    bagFull: bagIsFull(raid, content),
   };
 }
 
@@ -260,6 +261,28 @@ export function startRaid(state: GameState, levelId: string, stake = 1, content:
   if (state.raidRestSeconds > 0) return fail("raidResting");
   if (state.energy.amount < level.energy * stake) return fail("notEnoughEnergy");
   return beginRaid(state, level, stake, "normal", null, content);
+}
+
+/** Whether revenge on this log entry can still be taken: once, within defense.revengeSeconds of game time after the raid. */
+export function revengeOpen(state: Pick<GameState, "elapsedSeconds">, entry: RaidLogEntry, content: Content = CONTENT): boolean {
+  return !entry.revenged && state.elapsedSeconds - entry.atSeconds < content.defense.revengeSeconds;
+}
+
+/**
+ * Revenge on the raider of a raid log entry (GDD §8.3, M6b §3.6): a raid on that raider, with the same levels and bag sizes, that pays the
+ * revenge bonus on its coins. It doesn't wait for the rest, and never changes it. The entry is marked as avenged when the raid starts.
+ */
+export function startRevenge(state: GameState, choice: { entryId: number; levelId: string; stake: number }, content: Content = CONTENT): ActionResult {
+  if (state.raid !== null) return fail("raidRunning");
+  const entry = state.defense.log.find((e) => e.id === choice.entryId);
+  if (!entry) return fail("unknownEntry");
+  if (!revengeOpen(state, entry, content)) return fail("revengeOver");
+  const level = findLevel(choice.levelId, content);
+  if (!level) return fail("unknownId");
+  if (!content.raids.stakes.includes(choice.stake)) return fail("unknownStake");
+  if (state.energy.amount < level.energy * choice.stake) return fail("notEnoughEnergy");
+  const log = state.defense.log.map((e) => (e.id === entry.id ? { ...e, revenged: true } : e));
+  return beginRaid({ ...state, defense: { ...state.defense, log } }, level, choice.stake, "revenge", entry.raiderId, content);
 }
 
 /**
@@ -286,7 +309,7 @@ export function openSafe(state: GameState, position: number, content: Content = 
   const safe = state.raid.safes[position];
   if (!safe) return fail("unknownId");
   if (state.raid.opened.includes(position)) return fail("safeOpen");
-  if (bagIsFull(state.raid, state.raid.maxCoins)) return fail("bagFull");
+  if (bagIsFull(state.raid, content)) return fail("bagFull");
   const raid = { ...state.raid, opened: [...state.raid.opened, position] };
   const opened: GameEvent = { type: "safeOpened", position, safe };
   if (safe.kind === "alarm") return endRaid(state, raid, "alarm", [opened], content);
@@ -301,16 +324,19 @@ export function stopRaid(state: GameState, content: Content = CONTENT): ActionRe
   return endRaid(state, state.raid, "stopped", [], content);
 }
 
-/** Pays the loot (none after an alarm): coins, energy and shields (up to the max, and only from the era of defending), and the rest starts, whatever the outcome. */
+/**
+ * Pays the loot (none after an alarm): coins, energy and shields (up to the max, and only from the era of defending). After a normal raid the
+ * rest starts, whatever the outcome; a revenge raid never starts, restarts or shortens it (M6a review, finding 1).
+ */
 function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finished" | "alarm", before: GameEvent[], content: Content): ActionResult {
-  const { coins, units, energy, shields } = outcome === "alarm" ? { coins: 0, units: 0, energy: 0, shields: 0 } : lootOf(raid, raid.maxCoins);
+  const { coins, units, energy, shields } = outcome === "alarm" ? { coins: 0, units: 0, energy: 0, shields: 0 } : lootOf(raid, content);
   const { levelId, seed, opened } = raid;
   const defending = eraReached(state, content.defense.era, content);
   const gained = defending ? Math.max(0, Math.min(content.shields.max, state.defense.shields + shields) - state.defense.shields) : 0;
   const ended = {
     ...state,
     raid: null,
-    raidRestSeconds: content.raids.restSeconds,
+    raidRestSeconds: raid.kind === "normal" ? content.raids.restSeconds : state.raidRestSeconds,
     energy: addEnergy(state.energy, energy, content),
     defense: { ...state.defense, shields: state.defense.shields + gained },
   };

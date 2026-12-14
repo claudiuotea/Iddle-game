@@ -9,7 +9,8 @@ import { normalState } from "./modifiers";
 import { creditAway, noteWallClock, returnFromAway } from "./offline";
 import { roundPrice } from "./price";
 import { lineStats, playIncomePerSecond, tick } from "./production";
-import { getRaids, openSafe, startRaid, stopRaid } from "./raid";
+import { getRaids, lootFactor, openSafe, revengeOpen, startRaid, startRevenge, stopRaid } from "./raid";
+import { parseSave, serializeSave } from "./save";
 import { createRng } from "./rng";
 import { currentEra, type GameState, type RaidLogEntry } from "./state";
 import { deepFreeze, ok } from "./testing";
@@ -309,5 +310,89 @@ describe("shields (M6b §3.5)", () => {
     const onward = changeEra({ ...launchPad({ coins: currentEra(launchPad()).goal.cost }), defense: { ...launchPad().defense, shields: 3 } });
     expect(onward.ok && onward.state.defense.shields).toBe(3);
     expect(onward.ok && onward.events).toHaveLength(1);
+  });
+});
+
+describe("revenge (M6b §3.6, AC 9)", () => {
+  /** A Launch Pad after a theft by a bot, `ago` seconds ago. */
+  const robbed = (ago = HOUR, fields: Partial<GameState> = {}): GameState => {
+    const s = creditAwayWithRaids(withShields(launchPad(fields), 0), 2.5 * HOUR).state;
+    return { ...s, elapsedSeconds: s.elapsedSeconds + ago };
+  };
+  const reload = (s: GameState): GameState => {
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+
+  it("raids the raider of the entry, marks it, and can be taken once within 24 h", () => {
+    const s = robbed();
+    const entry = s.defense.log[0]!;
+    const r = ok(startRevenge(s, { entryId: entry.id, levelId: "safe", stake: 2 }));
+    expect(r.raid).toMatchObject({ kind: "revenge", targetId: entry.raiderId, stake: 2, levelId: "safe" });
+    expect(r.defense.log[0]!.revenged).toBe(true);
+    expect(r.energy.amount).toBe(s.energy.amount - 6);
+    expect(reload(r)).toEqual(r);
+    const done = ok(stopRaid(ok(openSafe(r, 0))));
+    expect(startRevenge(done, { entryId: entry.id, levelId: "safe", stake: 1 })).toEqual({ ok: false, reason: "revengeOver" });
+    expect(revengeOpen(robbed(D.revengeSeconds - 1), entry)).toBe(true);
+    expect(startRevenge(robbed(D.revengeSeconds), { entryId: entry.id, levelId: "safe", stake: 1 })).toEqual({ ok: false, reason: "revengeOver" });
+  });
+
+  it("says why it can't start", () => {
+    const s = robbed();
+    const id = s.defense.log[0]!.id;
+    expect(startRevenge(s, { entryId: 99, levelId: "safe", stake: 1 })).toEqual({ ok: false, reason: "unknownEntry" });
+    expect(startRevenge(s, { entryId: id, levelId: "nope", stake: 1 })).toEqual({ ok: false, reason: "unknownId" });
+    expect(startRevenge(s, { entryId: id, levelId: "safe", stake: 4 })).toEqual({ ok: false, reason: "unknownStake" });
+    expect(startRevenge({ ...s, energy: { amount: 8, refillSeconds: 0 } }, { entryId: id, levelId: "safe", stake: 3 })).toEqual({ ok: false, reason: "notEnoughEnergy" });
+    const running = ok(startRaid(s, "safe"));
+    expect(startRevenge(running, { entryId: id, levelId: "safe", stake: 1 })).toEqual({ ok: false, reason: "raidRunning" });
+    // A blocked raid can be avenged too (decision G).
+    const blocked = creditAwayWithRaids(withShields(launchPad(), 1), 2.5 * HOUR).state;
+    expect(blocked.defense.log[0]!.outcome).toBe("blocked");
+    expect(startRevenge(blocked, { entryId: blocked.defense.log[0]!.id, levelId: "safe", stake: 1 }).ok).toBe(true);
+  });
+
+  it("starts during a rest and never starts, restarts or shortens it (finding 1)", () => {
+    for (const rest of [0, 1234]) {
+      const s = { ...robbed(), raidRestSeconds: rest };
+      const r = ok(startRevenge(s, { entryId: s.defense.log[0]!.id, levelId: "reckless", stake: 1 }));
+      const ended = (x: GameState): GameState => {
+        for (let p = 0; x.raid !== null; p++) {
+          const opened = openSafe(x, p);
+          x = opened.ok ? opened.state : ok(stopRaid(x));
+        }
+        return x;
+      };
+      expect(ended(r).raidRestSeconds).toBe(rest);
+      expect(ok(stopRaid(ok(openSafe(r, r.raid!.safes.findIndex((x) => x.kind === "coins"))))).raidRestSeconds).toBe(rest);
+    }
+  });
+
+  it("pays 1.5 × the bag size × the plain loot, within the loot cap; energy gets only the bag size; an alarm loses it", () => {
+    const s = robbed();
+    const id = s.defense.log[0]!.id;
+    for (const stake of [1, 2, 3]) {
+      const revenge = ok(startRevenge(s, { entryId: id, levelId: "safe", stake }));
+      const plain = ok(startRaid({ ...s, rngState: s.rngState }, "safe", stake));
+      expect(revenge.raid!.safes).toEqual(plain.raid!.safes);
+      const p = revenge.raid!.safes.findIndex((x) => x.kind === "coins");
+      const a = ok(stopRaid(ok(openSafe(revenge, p)))).coins - s.coins;
+      const b = ok(stopRaid(ok(openSafe(plain, p)))).coins - s.coins;
+      expect(a / b).toBeCloseTo(Math.min(D.revengeBonus, revenge.raid!.maxCoins / b), 9);
+      expect(lootFactor(revenge.raid!)).toBe(stake * D.revengeBonus);
+    }
+    const bold = ok(startRevenge(s, { entryId: id, levelId: "bold", stake: 3 }));
+    const e = bold.raid!.safes.findIndex((x) => x.kind === "energy");
+    expect(ok(stopRaid(ok(openSafe(bold, e)))).energy.amount).toBe(s.energy.amount - 9 + 9);
+    const alarm = ok(openSafe(bold, bold.raid!.safes.findIndex((x) => x.kind === "alarm")));
+    expect(alarm.coins).toBe(s.coins);
+    expect(alarm.raid).toBeNull();
+    // At the unit limit, revenge × Huge bag stops at the cap.
+    const rich = robbed(HOUR, { lines: Object.fromEntries(Object.entries(launchPad().lines).map(([k, l]) => [k, { ...l, level: 3000, hasMechanic: true, repairing: true }])) });
+    const big = ok(startRevenge(rich, { entryId: rich.defense.log[0]!.id, levelId: "reckless", stake: 3 }));
+    const jackpot = big.raid!.safes.findIndex((x) => x.kind === "coins" && x.units === 25);
+    expect(ok(stopRaid(ok(openSafe(big, jackpot)))).coins - rich.coins).toBeCloseTo(big.raid!.maxCoins, 0);
   });
 });
