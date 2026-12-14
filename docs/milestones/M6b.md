@@ -200,7 +200,7 @@ The ui-designer owns the layout. The screens must show:
 6. A shield blocks a raid: shields − 1, deposit and lines unchanged, a "blocked" log entry.
 7. A theft takes 30-50% of the deposit at the raid's moment (exactly `share × amount`; since 2026-12-15 at most what is left of the absence's cap), never more than the deposit, and `filledSeconds` is unchanged.
    The same save and the same return give the same raids, amounts and line (determinism).
-8. Damage: the line pays 50% in play and away; only one line at a time; it ends with `repairLine` (cost = 15 min of normal income, failing without
+8. Damage: the line pays 50% in play and away (since 2026-12-15 from the return on: the absence of the theft earns the full rate); only one line at a time; it ends with `repairLine` (cost = 15 min of normal income, failing without
    the coins) or an era change. Raid loot, capsule, coin bag, rush order and repair cost are the same with and without damage; the deposit fills less.
 9. Revenge: possible for 24 h of game time after the raid, once per entry, during a rest; it doesn't start, restart or shorten a rest; it pays
    `1.5 ×` bag × the plain loot, within the cap; an alarm loses it like any raid.
@@ -381,26 +381,39 @@ The first report showed the Idle type losing about 30% of its offline income. Th
   thefts never above the top of the cap. Tests 1125 → 1131 (plus the 1 expected fail).
 - **Simulator:** the study's table gained "of it theft, max" (`M6EraStats.worstTheftShare`); its variants now compare a 10-15% cap, 2 raids per
   absence and per day, no shields at the start, and no daily limit.
-- **Screens, not changed (a question for the ui-designer):** "Welcome back" shows only the **newest** unseen theft (`raidNewsTexts`). With up to 3
-  thefts per absence that is usually the smallest one, often "stole $…" with "Your … is still damaged.", while the total stolen is only in the log.
-  Options: one card with the total and the number of raiders, or one row per theft.
+- **Damage starts at the return** (user decision 2026-12-15, second round): `raidNow` only picks the line (it is in the log entry and the `raided`
+  event); `creditAwayWithRaids` sets `defense.damagedLineId` after crediting the whole absence. So the absence earns its full rate (minus the
+  thefts), the line pays 50% from the return until fixed, and with several thefts only the first picks a line (none if one is damaged already).
+  A line damaged before the absence stays damaged during it. No save change (v9 → v10 is unaffected; tested).
+- **"Welcome back" shows the whole absence** (same decision): `DefenseView.thefts` (core) adds up the unseen thefts: count, total stolen, the
+  newest one's id, the raiders' names without repeats (newest first) and the damaged line. `raidNewsTexts` makes one card of it: "Rocket Rita
+  and 2 others stole $30.1K" (or "… in 2 raids" for one raider several times), "and damaged your Jet!", "Your Jet earns half until fixed."
+  Face and REVENGE are the newest thief's; Fix as before; blocked raids keep their own row. `ReturnModal` needed no change (`fitWidth` shrinks a
+  long line 1 to 396 gu; not checked in a browser). `docs/ui/defending.md` §2.4 and §7.1 have the note.
+- Tests for both: a long absence with an early theft earns the same as without damage minus the thefts, at 4 h to 3 days; the line is damaged
+  after the return; a line damaged before stays damaged and no new one is picked; reload; a v9 save; the totals in the core view and the card
+  texts (three raiders, two, one raider twice, empty deposits). Tests 1131 → 1135 (plus the 1 expected fail). No checker test file changed.
 
-`npm run sim -- --m6-study incoming --runs 100`, as built (Launch Pad / Orbit / Galaxy), offline income lost (thefts + damage), mean:
+`npm run sim -- --m6-study incoming --runs 100`, as built (rule change and damage from the return), offline income lost, mean:
 
-| Type | Launch Pad | Orbit | Galaxy | Returns with a loss | Worst absence (all / theft only) | Era time, median |
+| Type | Launch Pad | Orbit | Galaxy | Returns with a loss | Worst absence (max) | Era time, median |
 |---|---|---|---|---|---|---|
-| Active | 0.1% | 1.1% | 0.9% | 8-19% | 50.2% / 28.3% | -2% to +2% |
-| Optimizer | 2.7% | 0.1% | 10.0% | 3-40% | 42.6% / 29.3% | -1% to +3% |
-| Casual | 8.5% | 10.6% | 10.4% | 30-43% | 51.4% / 30.0% | +2% to +7% |
-| Impulsive | 6.5% | 6.5% | 5.8% | 15-32% | 54.3% / 29.5% | 0% to +8% |
-| Slow and steady | 13.1% | 19.5% | 19.0% | 56-69% | 55.2% / 30.0% | +16% / -1% / +9% |
-| Idle | **28.5%** | **27.1%** | **27.3%** | 86-100% | 58.3% / 30.0% | **+19%** / +2% / +12% |
+| Active | 0.1% | 0.5% | 0.5% | 8-20% | 28.9% | -2% to +2% |
+| Optimizer | 2.5% | 0.1% | 6.8% | 3-40% | 29.3% | -1% to +1% |
+| Casual | 5.8% | 7.5% | 7.5% | 30-43% | 30.0% | +1% to +5% |
+| Impulsive | 4.4% | 4.5% | 3.4% | 15-32% | 29.5% | -1% to +7% |
+| Slow and steady | 8.1% | 16.8% | 14.3% | 55-70% | 30.0% | -1% to +4% |
+| Idle | **24.1%** | **22.5%** | **21.7%** | 86-99% | 30.0% | **+17%** / +1% / +5% |
 
-Of the losses, damage is 0-7% (Idle 5.6-7.3%). The worst single absence loses up to 58% with the damage (a line at half pay for the rest of a long
-absence), but its thefts never more than 30%. Variants (same seeds): a 10-15% cap gives Idle 16.5-17.6%, Slow and steady 6.8-13.4%, Casual 5.8-7.5%;
-2 raids per absence and per day gives Idle 23.8-25.6%, Slow and steady 7.9-18.7%; no daily limit punishes frequent players (Active about 23%,
-Casual about 30%), so the daily limit is what protects them. `--until galaxy --runs 100`: no S1-S4 problem (stuck 0, broken rules 0, S3 24.9% at
-most, Impulsive in Galaxy, limit 40%); rules 0 of 25 missed. The principle holds: the frequent types lose the least.
+The worst absence now stays at the theft cap (30.0% at most; before the damage change up to 58%). Offline damage is 0.0% for every type: the
+simulated players fix the line on return, so the damage's cost is now the fix price (repairs 0-5.6% of income) and play time at half pay until
+it is paid, which "offline income lost" doesn't count. Variants (same seeds): a 10-15% cap gives Idle 10.9-12.0%, Slow and steady 5.0-7.8%,
+Casual 2.7-4.0%, worst absence 15%; 2 raids per absence and per day gives Idle 19.3-20.6%; no daily limit gives Active about 17% and Casual
+16-21% (the daily limit protects frequent players). `--until galaxy --runs 100`: no S1-S4 problem (stuck 0, broken rules 0, S3 24.0% at most,
+Impulsive in Galaxy, limit 40%); rules 0 of 25 missed. The principle holds: the frequent types lose the least.
+
+*The first table of this rule change (damage during the absence, 2026-12-15), kept for comparison:* Idle 28.5 / 27.1 / 27.3%, Slow and steady
+13.1 / 19.5 / 19.0%, Casual 8.5 / 10.6 / 10.4%, Impulsive 6.5 / 6.5 / 5.8%, Optimizer 2.7 / 0.1 / 10.0%, Active 0.1 / 1.1 / 0.9%; worst absence up to 58.3%.
 
 ### Open decisions (for the user; the rule is a choice, so nothing was changed)
 *Decided by the user on 2026-12-15:* 1 by the rule change above; 2 coins only; 3 keep the damage; 4 short names in M10.

@@ -285,13 +285,15 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
   thefts of the same absence take the cap's share of what it earned since. So the player always keeps at least 70–80% of the deposit's coins.
 - Only the deposit is stolen: never the coins the player holds, and never energy. A revenge raid's bonus is on coins only.
 - A theft from an empty deposit still damages a line (it steals nothing).
-- **Damaged line:** pays **50%**, in play and away, until fixed. Rewards measured in income (raid loot, capsule, Turbo coin bag, rush order) and the
+- **Damaged line:** pays **50%**, in play and away, until fixed. **The damage starts when the player comes back** (user decision 2026-12-15): a
+  theft during an absence picks the line, and it earns its full rate for the rest of that absence. With several thefts it is still one line. Rewards measured in income (raid loot, capsule, Turbo coin bag, rush order) and the
   fix price use the normal income, so the damage doesn't lower them; the deposit and waiting times show the damaged rate.
 - **Fix** (the word on screen, decision D1; "repair" already names the vehicle jobs): costs **15 minutes of normal income**, whichever line it is.
   From M8 also one rewarded ad ("Fix later" opens "Pay or watch an ad"). An era change ends the damage (the lines start over).
 - Only one line can be damaged at a time.
-- **"Welcome back"** shows the deposit first, then the news: "Rocket Rita stole $12.4K / and damaged your Jet! / Your Jet earns half until fixed."
-  with **Fix** and **Revenge**; blocked raids as one row ("Your shield stopped Rocket Rita!", "Your shields stopped 2 raids!") with the shields left.
+- **"Welcome back"** shows the deposit first, then the news of the **whole absence** in one card (user decision 2026-12-15): the total stolen and
+  who took it, "Rocket Rita and 2 others stole $30.1K / and damaged your Jet! / Your Jet earns half until fixed.", with **Fix** and **Revenge** (on
+  the newest thief; the others from the log); blocked raids as one row ("Your shield stopped Rocket Rita!", "Your shields stopped 2 raids!") with the shields left.
   Every button collects first.
 - **Raid log:** the newest raids (10 are kept, 4 shown until M10) with time ago, outcome, amount, damaged line and Revenge (time left), "Avenged" or
   "too late".

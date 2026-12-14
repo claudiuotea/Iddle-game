@@ -238,16 +238,53 @@ describe("raids on the player while away (M6b §3.3)", () => {
     expect(Math.max(...own)).toBeLessThanOrEqual(D.stealShare[1] + 1e-12);
   });
 
-  it("the deposit fills at the damaged rate after the theft, and a second theft damages nothing new (AC 8)", () => {
+  it("a theft's damage starts at the return: the rest of the absence earns the full rate, and one line at most is damaged (user, 2026-12-15)", () => {
+    for (const hours of [4, 7, 20, 3 * 24]) {
+      const s = withShields(launchPad(), 0);
+      const away = creditAwayWithRaids(s, hours * HOUR);
+      const plain = creditAway(s, hours * HOUR, NO_RAIDS);
+      const thefts = away.state.defense.log.filter((e) => e.outcome === "stolen");
+      const stolen = thefts.reduce((sum, e) => sum + e.stolen, 0);
+      expect(thefts.length, `${hours} h`).toBeGreaterThanOrEqual(1);
+      // The same offline income as without damage; the deposit has it minus the thefts.
+      expect(away.earned / plain.earned, `${hours} h`).toBeCloseTo(1, 9);
+      expect((away.state.deposit.amount + stolen) / plain.state.deposit.amount, `${hours} h`).toBeCloseTo(1, 9);
+      expect(away.state.lines, `${hours} h`).toEqual(plain.state.lines);
+      // Only the first theft picks a line, and it is damaged after the return.
+      expect(thefts.filter((e) => e.damagedLineId !== null), `${hours} h`).toHaveLength(1);
+      expect(away.state.defense.damagedLineId, `${hours} h`).toBe(thefts.at(-1)!.damagedLineId);
+      const income = (x: GameState) => tick(x, 600).coins - x.coins;
+      expect(income(away.state), `${hours} h`).toBeLessThan(income({ ...away.state, defense: { ...away.state.defense, damagedLineId: null } }));
+    }
+  });
+
+  it("a line damaged before the absence stays damaged in it, and a theft then damages nothing new (AC 8)", () => {
     const s = withShields(launchPad(), 0);
     const away = creditAwayWithRaids(s, 4 * HOUR).state;
-    const atRaid = creditAwayWithRaids(s, 2.5 * HOUR).state;
-    expect((away.deposit.amount - atRaid.deposit.amount) / creditAway(atRaid, 1.5 * HOUR).earned).toBeCloseTo(1, 9);
-    expect(creditAway(atRaid, 1.5 * HOUR).earned).toBeLessThan(creditAway({ ...atRaid, defense: { ...atRaid.defense, damagedLineId: null } }, 1.5 * HOUR).earned);
-    // A day later, with the line still damaged: the next theft only steals.
-    const later = creditAwayWithRaids(away, 30 * HOUR).state;
-    expect(later.defense.log[0]).toMatchObject({ outcome: "stolen", damagedLineId: null });
-    expect(later.defense.damagedLineId).toBe(away.defense.damagedLineId);
+    const lineId = away.defense.damagedLineId!;
+    expect(lineId).not.toBeNull();
+    // The next absence earns at the damaged rate from its start, and its thefts only steal.
+    const later = creditAwayWithRaids(away, 30 * HOUR);
+    expect(later.state.defense.log.filter((e) => later.raidIds.includes(e.id)).every((e) => e.damagedLineId === null)).toBe(true);
+    expect(later.state.defense.damagedLineId).toBe(lineId);
+    expect(later.earned).toBeLessThan(creditAway({ ...away, defense: { ...away.defense, damagedLineId: null } }, 30 * HOUR, NO_RAIDS).earned);
+  });
+
+  it("the damage after a return survives a reload, and a v9 save (no defense yet) has none until its first theft's return", () => {
+    const s = withShields(launchPad(), 0);
+    const back = creditAwayWithRaids(s, 5 * HOUR).state;
+    const loaded = parseSave(serializeSave(back));
+    if (!loaded.ok) throw new Error(loaded.error);
+    expect(loaded.state.defense.damagedLineId).toBe(back.defense.damagedLineId);
+    expect(creditAwayWithRaids(loaded.state, 30 * HOUR)).toEqual(creditAwayWithRaids(back, 30 * HOUR));
+    // A v9 save: it loads with no damage; its first absence earns the full rate, and the line is damaged after it.
+    const { defense: _d, ...raw } = JSON.parse(serializeSave(s)) as Record<string, unknown>;
+    const v9 = parseSave(JSON.stringify({ ...raw, saveVersion: 9 }));
+    if (!v9.ok) throw new Error(v9.error);
+    expect(v9.state.defense.damagedLineId).toBeNull();
+    const first = creditAwayWithRaids(v9.state, 20 * HOUR);
+    expect(first.earned / creditAway(v9.state, 20 * HOUR, NO_RAIDS).earned).toBeCloseTo(1, 9);
+    expect(first.state.defense.damagedLineId).not.toBeNull();
   });
 
   it("a theft from an empty deposit takes nothing and still damages; without a mechanic nothing is damaged", () => {
@@ -573,6 +610,25 @@ describe("view, news and analytics (M6b §3.7)", () => {
     const moved = ok(changeEra({ ...s, coins: currentEra(s).goal.cost }));
     expect(getDefense(moved).log[0]!.damagedLineName).toBe(view.damage!.lineName);
     expect(getDefense(moved).damage).toBeNull();
+  });
+
+  it("adds up the unseen thefts of the absence for 'Welcome back', and forgets them once seen (user, 2026-12-15)", () => {
+    const s = withShields(launchPad(), 1);
+    const away = creditAwayWithRaids(s, 7 * HOUR).state;
+    const thefts = away.defense.log.filter((e) => e.outcome === "stolen");
+    expect(thefts).toHaveLength(2);
+    const view = getDefense(away);
+    const name = (id: string) => CONTENT.raids.targets.find((t) => t.id === id)!.name;
+    expect(view.thefts).toEqual({
+      count: 2,
+      stolen: thefts[0]!.stolen + thefts[1]!.stolen,
+      newestId: thefts[0]!.id,
+      raiderNames: [...new Set(thefts.map((e) => name(e.raiderId)))],
+      damagedLineName: currentEra(away).lines.find((l) => l.id === away.defense.damagedLineId)!.name,
+    });
+    expect(getDefense(markRaidNewsSeen(away)).thefts).toBeNull();
+    // A blocked raid alone is no theft.
+    expect(getDefense(creditAwayWithRaids(withShields(s, 3), 3 * HOUR).state).thefts).toBeNull();
   });
 
   it("getRevenge has the bonus in the amounts and starts during a rest; null when it's over", () => {

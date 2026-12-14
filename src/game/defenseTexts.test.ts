@@ -19,6 +19,7 @@ import {
   newestOpenRevenge,
   openRevenges,
   raidNewsTexts,
+  raidersText,
   revengeBonusText,
   revengeButtonTexts,
   revengeLevelTexts,
@@ -50,15 +51,29 @@ const entry = (over: Partial<RaidLogView> = {}): RaidLogView => ({
   ...over,
 });
 
-const defense = (log: RaidLogView[], over: Partial<DefenseView> = {}): DefenseView => ({
-  open: true,
-  shields: 1,
-  maxShields: 3,
-  damage: { lineId: "jet", lineName: "Jet", repairCost: 1_200, canRepair: false },
-  log,
-  unseen: log.filter((e) => !e.seen).map((e) => e.id),
-  ...over,
-});
+/** A view like getDefense's for this log (newest first), with its unseen thefts added up the same way. */
+const defense = (log: RaidLogView[], over: Partial<DefenseView> = {}): DefenseView => {
+  const thefts = log.filter((e) => !e.seen && e.outcome === "stolen");
+  return {
+    open: true,
+    shields: 1,
+    maxShields: 3,
+    damage: { lineId: "jet", lineName: "Jet", repairCost: 1_200, canRepair: false },
+    log,
+    unseen: log.filter((e) => !e.seen).map((e) => e.id),
+    thefts:
+      thefts.length === 0
+        ? null
+        : {
+            count: thefts.length,
+            stolen: thefts.reduce((sum, e) => sum + e.stolen, 0),
+            newestId: thefts[0]!.id,
+            raiderNames: [...new Set(thefts.map((e) => e.raiderName))],
+            damagedLineName: thefts.find((e) => e.damagedLineName !== null)?.damagedLineName ?? null,
+          },
+    ...over,
+  };
+};
 
 const raids = (over: Partial<Pick<RaidsView, "raid" | "energy" | "minEnergy">> = {}) => ({
   raid: null,
@@ -109,9 +124,29 @@ describe("Welcome back with raid news (defending.md §2, §7.1)", () => {
     expect(two.blocked?.text).toBe("Your shields stopped 2 raids!");
   });
 
-  it("shows the newest theft not seen yet", () => {
-    const news = raidNewsTexts(defense([entry({ id: 3, raiderName: "Captain Countdown", raiderId: "countdown" }), entry()]))!;
-    expect(news.theft?.entryId).toBe(3);
+  it("shows all unseen thefts as one card: the total, who took it, the damage; revenge and face go to the newest (user, 2026-12-15)", () => {
+    const rex = (id: number, over: Partial<RaidLogView> = {}) => entry({ id, raiderId: "rex", raiderName: "Rex Ratchet", stolen: 1_000, damagedLineName: null, ...over });
+    // Three raiders, the oldest one damaged the Jet; a blocked raid keeps its own row; a seen theft doesn't count.
+    const three = raidNewsTexts(
+      defense([entry({ id: 4, raiderName: "Captain Countdown", raiderId: "countdown", stolen: 600, damagedLineName: null }), rex(3), entry({ id: 2, outcome: "blocked", stolen: 0, damagedLineName: null }), entry({ id: 1 }), rex(0, { seen: true, stolen: 9e9 })]),
+    )!;
+    expect(three.theft).toEqual({ entryId: 4, raiderId: "countdown", line1: "Captain Countdown and 2 others stole $14K", line2: "and damaged your Jet!", line3: "Your Jet earns half until fixed." });
+    expect(three.blocked?.text).toBe("Your shield stopped Rocket Rita!");
+    expect(three.leftAfterRaid).toBe(true);
+    // Two raiders.
+    expect(raidNewsTexts(defense([rex(2), entry()]))!.theft?.line1).toBe("Rex Ratchet and 1 other stole $13.4K");
+    // One raider twice.
+    expect(raidNewsTexts(defense([rex(2), rex(1)]))!.theft?.line1).toBe("Rex Ratchet stole $2K in 2 raids");
+    // Only empty deposits: nothing stolen, nothing left "after the raid".
+    const empty = raidNewsTexts(defense([rex(2, { stolen: 0 }), entry({ stolen: 0 })]))!;
+    expect([empty.theft?.line1, empty.theft?.line2]).toEqual(["Rex Ratchet and 1 other found your deposit empty,", "but damaged your Jet!"]);
+    expect(empty.leftAfterRaid).toBe(false);
+  });
+
+  it("names the raiders: the newest thief, then how many others", () => {
+    expect(raidersText(["Rex Ratchet"])).toBe("Rex Ratchet");
+    expect(raidersText(["Rex Ratchet", "Rocket Rita"])).toBe("Rex Ratchet and 1 other");
+    expect(raidersText(["Rex Ratchet", "Rocket Rita", "Captain Countdown"])).toBe("Rex Ratchet and 2 others");
   });
 
   it("works on the core's view", () => {
@@ -124,6 +159,17 @@ describe("Welcome back with raid news (defending.md §2, §7.1)", () => {
       defense: { ...base.defense, log: [{ id: 1, raiderId: "rita", atSeconds: 9 * HOUR, outcome: "stolen", stolen: 500, damagedLineId: null, revenged: false, seen: false }], nextLogId: 2 },
     };
     expect(raidNewsTexts(getDefense(s))?.theft?.line1).toBe("Rocket Rita stole $500");
+    // Two thefts of one absence, added up by the core.
+    const two: GameState = {
+      ...s,
+      defense: {
+        ...s.defense,
+        log: [{ id: 2, raiderId: "rex", atSeconds: 9.5 * HOUR, outcome: "stolen", stolen: 250, damagedLineId: null, revenged: false, seen: false }, ...s.defense.log],
+        nextLogId: 3,
+      },
+    };
+    expect(getDefense(two).thefts).toMatchObject({ count: 2, stolen: 750, newestId: 2 });
+    expect(raidNewsTexts(getDefense(two))?.theft).toMatchObject({ entryId: 2, raiderId: "rex", line1: `${getDefense(two).thefts!.raiderNames[0]} and 1 other stole $750` });
   });
 });
 

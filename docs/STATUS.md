@@ -10,7 +10,8 @@ Last updated: 2026-12-15 (M6b built, before its brief check). Updated at the end
 **M6b (defending) is built** on `m6-raids-defense` (2026-12-15, steps 1-11 of `docs/milestones/M6b.md`; "As built" there lists the deviations and
 the open decisions). Next: the brief M6b check, then the full M6 check. **Theft rule changed by the user (2026-12-15), after the first report**
 (Idle lost about 30% of its offline income): up to 3 raids per absence and per 24 h (shields included), no separate theft limit, and all thefts of
-one absence take at most 20-30% of the deposit's coins (drawn once per absence). Only the deposit is stolen, never coins held or energy. Simulator
+one absence take at most 20-30% of the deposit's coins (drawn once per absence). Only the deposit is stolen, never coins held or energy. Then
+(user, 2026-12-15): the damage starts at the return, and "Welcome back" shows the whole absence in one theft card. Simulator
 results in M6b "As built", "Rule change after the build"; 15% is no longer a hard target (user).
 
 **M6 started 2026-12-14 on branch `m6-raids-defense`, in two parts (user decision):** M6a = the player's own raid (one at a time, 2×/3× stake, rest);
@@ -105,7 +106,8 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M6, losing too much (user's worry, 2026-12-12):** handled in M6b, rule changed by the user on 2026-12-15: at most 3 raids per absence and per
   24 hours, and all thefts of one absence take at most 20-30% of the deposit's coins.
 - **M9 (user, 2026-12-15):** adjust the theft cap per absence (now 20-30%) and the raids per absence/day; aim: rare players feel they were away,
-  nobody quits. (With today's numbers a theft's own 30-50% draw never binds: the first theft takes the whole cap.)
+  nobody quits. **The 30-50% draw never matters with a 20-30% cap:** the first theft of an absence always takes the whole cap, so either drop the
+  per-theft draw or make the two ranges overlap.
 - **M7 and M10, the bottom bar is full:** Shop, Raid, Turbo, Capsule, Log (user's order, 2026-12-15; only the open ones, without gaps). The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
   (2026-12-12); until then M7 only needs a place that works.
 - **M10, the capsule:** Orbit also has a vehicle called "Space capsule", so one of the two could get another name or a clearly different look.
@@ -135,7 +137,7 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
     case a row's amounts can add up to more than one raid pays. The bag choice clears after every raid (user, 2026-12-15). See how all of it fits on the screen with the rest (M9/M10).
 - **From M6b (`docs/milestones/M6b.md`, "As built"):**
   - **M9:** the limits of being raided (3 per absence and per 24 h), the stolen share (30-50%) and the cap per absence (20-30%), the damage (50%,
-    which can take up to about half of one absence's income when it comes early in a long absence), the fix price (15 minutes of income), the
+    from the return on since 2026-12-15, so its cost is now play income and fix prices, not offline income), the fix price (15 minutes of income), the
     shields at the start (2) and the max (3), the revenge bonus (+50%, coins only, user decision 2026-12-15) and its 24 hours; whether a theft from
     an empty deposit should still damage a line (kept for now, user decision 2026-12-15); the simulated players' choice of revenge.
   - **M10:** the animations of `docs/ui/defending.md` (§2.6 the raider taking the coins, the shield dome and BLOCKED stamp, the count-down of the

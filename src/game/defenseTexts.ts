@@ -122,7 +122,7 @@ export interface BlockedRowTexts {
 }
 
 export interface RaidNewsTexts {
-  /** The newest theft not seen yet. */
+  /** All thefts not seen yet, as one card (its entry and face: the newest one's). */
   theft: TheftCardTexts | null;
   /** The blocked raids not seen yet, as one row. */
   blocked: BlockedRowTexts | null;
@@ -130,25 +130,34 @@ export interface RaidNewsTexts {
   leftAfterRaid: boolean;
 }
 
-/** The raid news of "Welcome back" (§2, §7.1); null when there is nothing unseen. */
+/** Who raided: "Rocket Rita", "Rocket Rita and 1 other", "Rocket Rita and 2 others" (the newest thief named; full names are long). */
+export function raidersText(names: readonly string[]): string {
+  const others = names.length - 1;
+  return others <= 0 ? (names[0] ?? "") : `${names[0]} and ${others} ${others === 1 ? "other" : "others"}`;
+}
+
+/**
+ * The raid news of "Welcome back" (§2, §7.1; one card for the whole absence, user decision 2026-12-15): the total stolen by the unseen thefts,
+ * who took it, the line damaged; blocked raids as their own row. Null when there is nothing unseen.
+ */
 export function raidNewsTexts(defense: DefenseView): RaidNewsTexts | null {
   const unseen = defense.log.filter((e) => defense.unseen.includes(e.id));
   if (unseen.length === 0) return null;
-  const theft = unseen.find((e) => e.outcome === "stolen") ?? null;
+  const thefts = defense.thefts;
+  const newest = thefts && unseen.find((e) => e.id === thefts.newestId);
   const blocked = unseen.filter((e) => e.outcome === "blocked");
   const damagedNow = defense.damage?.lineName ?? null;
   let card: TheftCardTexts | null = null;
-  if (theft) {
+  if (thefts && newest) {
     const line3 = damagedNow === null ? "" : `Your ${damagedNow} earns ${damagedShare()} until fixed.`;
-    const empty = theft.stolen <= 0;
-    const line1 = empty ? `${theft.raiderName} found your deposit empty${theft.damagedLineName === null ? "." : ","}` : `${theft.raiderName} stole ${formatMoney(theft.stolen, "down")}`;
-    const line2 =
-      theft.damagedLineName !== null
-        ? `${empty ? "but" : "and"} damaged your ${theft.damagedLineName}!`
-        : damagedNow !== null
-          ? `Your ${damagedNow} is still damaged.`
-          : "";
-    card = { entryId: theft.id, raiderId: theft.raiderId, line1, line2, line3 };
+    const empty = thefts.stolen <= 0;
+    const who = raidersText(thefts.raiderNames);
+    // One raider several times: say how many raids.
+    const times = thefts.raiderNames.length === 1 && thefts.count > 1 ? ` in ${thefts.count} raids` : "";
+    const damaged = thefts.damagedLineName;
+    const line1 = empty ? `${who} found your deposit empty${damaged === null ? "." : ","}` : `${who} stole ${formatMoney(thefts.stolen, "down")}${times}`;
+    const line2 = damaged !== null ? `${empty ? "but" : "and"} damaged your ${damaged}!` : damagedNow !== null ? `Your ${damagedNow} is still damaged.` : "";
+    card = { entryId: newest.id, raiderId: newest.raiderId, line1, line2, line3 };
   }
   return {
     theft: card,
@@ -160,7 +169,7 @@ export function raidNewsTexts(defense: DefenseView): RaidNewsTexts | null {
             shieldsLeft: defense.shields,
             maxShields: defense.maxShields,
           },
-    leftAfterRaid: theft !== null && theft.stolen > 0,
+    leftAfterRaid: thefts !== null && thefts.stolen > 0,
   };
 }
 

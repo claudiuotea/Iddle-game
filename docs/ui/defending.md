@@ -100,7 +100,7 @@ Blocks are stacked upward from y 776 (24 gu above COLLECT), each with a 16 gu ga
 |---|---|---|
 | Rest line | 56 | The player's raid rest ended while away and energy ≥ 3 now (§2.5) |
 | Blocked row | 72 | Raids stopped by shields in this absence: **one row**, also for several ("Your shields stopped 2 raids!") |
-| Theft card | 232 | A theft in this absence (at most 1, user decision) |
+| Theft card | 232 | One or more thefts in this absence: one card for all of them (user decision 2026-12-15, §7.1) |
 | Deposit block | 168, or 48 when the deposit is 0 (the one line) | Always |
 | Header (title + away line) | 104 | Always |
 
@@ -405,11 +405,16 @@ changes to "Too late for revenge" without animation.
 
 | Where | Text |
 |---|---|
-| Theft line 1 | `{Raider} stole {$X}` |
+| Theft line 1 | `{Raiders} stole {$X}`: the **total** of the unseen thefts. `{Raiders}`: the newest thief's name, then `and 1 other` / `and {n} others` (distinct raiders); one raider several times: `{Raider} stole {$X} in {n} raids` |
 | Theft line 2, new damage | `and damaged your {Line}!` |
 | Theft line 2, a line was already damaged (no new damage) | `Your {Line} is still damaged.` |
 | Theft line 3 | `Your {Line} earns half until repaired.` (the "half" from the view's factor: 50% → `half`, else `{n}%`) |
-| Theft from an empty deposit (if the rule allows it, Q4) | line 1 `{Raider} found your deposit empty,` line 2 `but damaged your {Line}!` |
+| Theft from an empty deposit (if the rule allows it, Q4) | line 1 `{Raiders} found your deposit empty,` line 2 `but damaged your {Line}!` |
+
+**One card for the whole absence (user decision 2026-12-15).** With up to 3 raids per absence, the theft card sums every unseen theft (the core's
+`DefenseView.thefts`: count, total, raiders, the line damaged), so the player sees all that was lost while away. Face, and REVENGE, are the newest
+thief's; the others are avenged from the log. Blocked raids keep their own row. Line 1 can get long ("Captain Countdown and 2 others stole $1.23M");
+`fitWidth` shrinks it to 396 gu. Not checked in a browser yet. The damage starts at the return, so "earns half until fixed" is true from then on.
 | Blocked row, one | `Your shield stopped {Raider first name}!` (e.g. "Rex", "Rita"; the cast gets a `short` name in content) |
 | Blocked row, several | `Your shields stopped {n} raids!` |
 | Blocked row, right side | pips of shields left; at 0: text `none left` (muted, not red) |
