@@ -31,6 +31,10 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
 ### How deep to check (user decision, 2026-12-10)
 **What the next milestone will change anyway waits; what gets more expensive to fix later is checked now.**
 - `qa-tester`: every milestone, in full. Mistakes in money or saves end up under everything built later.
+- **A milestone built in parts** (user decision, 2026-12-14, from M6 on): each part gets only a brief check (tests, typecheck, build, a short
+  `qa-tester` play of what is new, a short `architect` review) and stays on its branch. The full checks above run once on the whole milestone, then it
+  is merged. Most things are refined later (M9, M10), so checks look for what is broken, not for polish.
+- These rules are not rigid: when a better way shows up, the main session proposes it and the user decides.
 - `architect`: plan and final review every milestone; short plans for small milestones.
 - `balance-designer`: rough numbers until M9. Each milestone gets one short simulator check, and only serious problems are fixed: a player
   who gets stuck, a trick that pays, an era or a visit with nothing to do, or a broken rule. Targets missed by a little wait. The fine

@@ -7,6 +7,11 @@ Last updated: 2026-12-12 (M5c merged). Updated at the end of every milestone.
 **M5 is complete:** QA and final review passed (`docs/milestones/M5-review.md`), pushed to GitHub and the website.
 1. **M6, starting with a plan** for the user's approval. It includes the one-raid change (below), moved there from M5 by the user (2026-12-12).
 
+**M6 started 2026-12-14 on branch `m6-raids-defense`, in two parts (user decision):** M6a = the player's own raid (one at a time, 2×/3× stake, rest);
+M6b = defending (incoming raids, shields, damage and repair, raid log, revenge). Each part gets a brief check and stays on the branch; then one full
+check of all of M6 (qa-tester, exploit-hunter, architect), then the merge. First step: the quick simulation, `docs/milestones/M6-sim.md`.
+Packages (checked 2026-12-14): Phaser 4.3.0, Vite 8.4.3, tsx 4.23.16, @types/node 26.6.12 are stable but only days old; look again at the start of M6b.
+
 **For the M6 plan: one raid at a time (decided by the user, 2026-12-12).** Three raids in a row are too much. One raid, with an optional stake of 2× or 3×; without it a plain
 raid. Safe, Bold and Reckless stay; an alarm loses everything; there is a minimum energy.
 - Proposed, **not decided:** every level costs the same, 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot. After a raid a rest of about 1 hour, because
