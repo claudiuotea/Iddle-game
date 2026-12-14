@@ -109,17 +109,21 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M5a playtest, whenever the user has time:** Settings → Test eras → Workshop. Is it clear what is at risk, and is "one more" tempting?
 - **From M6a (`docs/milestones/M6a.md` §3.6, §6, §7):**
   - **M6b:** revenge doesn't wait for the rest (the hook is `kind` in `startRaid`); decide whether a revenge raid starts a rest (recommendation: no).
-    A line on "Welcome back" when the rest ended while away (screen choice C8 B).
+    A line on "Welcome back" when the rest ended while away (screen choice C8 B). From the M6a review (`docs/milestones/M6a-review.md`): a revenge
+    raid must not restart a running rest; a separate `startRevenge` instead of a fifth parameter; store the loot cap in the raid with save version 10.
+  - **Before the full M6 check:** the "not enough energy" message takes the bag's energy from the view, not from the screen code (review finding 5).
   - **M6 full check (exploit-hunter):** bag size and rest tampering, the clock, and the biggest win of one raid (now capped at 15% of the era goal).
   - **M7:** a raid mission may not ask for several raids in one visit or in a row (at most 1 per hour is possible); count over the day, at most 2 raids a day;
     "a raid with a big bag" is allowed. Long visits now have less to do (a 2-hour visit has 2 raids instead of up to 10): the capsule and the missions fill it.
   - **M8:** an ad never skips or shortens the rest; GDD §12.1's "Out of energy: +3" is offered only below 3 energy and when no rest runs.
   - **M9:** the Turbo energy card's value (+1 is worth less now that a raid costs 3; maybe +3), Bold's energy safe (+3, times the bag size), the rest's
     length, the loot cap (15%), and the simulated players' bag sizes per type (all take the biggest today). The user's idea that the energy numbers might
-    make the rest unnecessary. Raids' share of income after M6a: Active 5.9%, Optimizer 9.2% (aim 10-25%).
+    make the rest unnecessary. If levels get different costs, the bag row must stop taking them from the first level (review finding 4). Raids' share of income after M6a: Active 5.9%, Optimizer 9.2% (aim 10-25%).
   - **Playtest (user):** how does a Huge bag alarm on Reckless feel (9 energy lost)? Is "Pick a bag" every time annoying for players who always take the same size?
   - **M10:** the screen polish of `docs/ui/raid-stake-and-rest.md` left out of M6a (amounts that tick to the new size, the note's cross-fade and alarm lamp,
     the chosen bag's pressed-down face, the Zz art, the panel's collapse when the rest ends) and a catchier name for the bag from the game's world (C4).
+    **"Bag full!"** in the running raid when the loot cap is reached (user, 2026-12-15); until then every amount shown is capped, so in the rare capped
+    case a row's amounts can add up to more than one raid pays. The bag choice clears after every raid (user, 2026-12-15). See how all of it fits on the screen with the rest (M9/M10).
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)
