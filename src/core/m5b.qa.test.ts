@@ -70,7 +70,7 @@ describe("AC 1: raids pay what they paid in M5a", () => {
     for (const era of RAID_ERAS) {
       for (let i = 0; i < 400; i++) {
         let s: GameState = { ...inEra(era, seedOf(i)), energy: { amount: 3 + (i % 48), refillSeconds: 0 } };
-        let r: ActionResult = startRaid(s, level, M5A_CONTENT);
+        let r: ActionResult = startRaid(s, level, 1, M5A_CONTENT);
         s = ok(r);
         const picks = [i % 9, (i * 5 + 1) % 9, (i * 7 + 2) % 9].filter((p, k, all) => all.indexOf(p) === k).slice(0, 1 + (i % 3));
         for (const p of picks) if (s.raid) s = ok((r = openSafe(s, p, M5A_CONTENT)));

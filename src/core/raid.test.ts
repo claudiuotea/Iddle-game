@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { CONTENT, type Content, type SafeDef } from "../content";
 import { changeEra, previewEraChange } from "./eraChange";
 import { startState, typicalStart } from "./eraStart";
-import { creditAway } from "./offline";
+import { creditAway, noteWallClock, returnFromAway } from "./offline";
 import { tick } from "./production";
-import { getRaids, openSafe, raidLayout, startRaid, stopRaid } from "./raid";
+import { getRaids, openSafe, raidContents, raidLayout, raidLootCap, startRaid, stopRaid } from "./raid";
 import { parseSave, serializeSave } from "./save";
 import { createInitialState, type GameState } from "./state";
 import { ok } from "./testing";
+import { pickTurboCard } from "./turbo";
 
 const RAIDS = CONTENT.raids;
 const REFILL = RAIDS.energy.refillSeconds;
@@ -100,7 +101,7 @@ describe("raids", () => {
     expect(getRaids(withEnergy).raid).toMatchObject({ energy: 3, picksLeft: 1 });
     const alarm = openSafe(withEnergy, positionOf(withEnergy, isAlarm));
     expect(alarm).toMatchObject({ ok: true, events: [{ type: "safeOpened" }, { type: "raidEnded", outcome: "alarm", coins: 0, units: 0, energy: 0 }] });
-    expect(ok(alarm)).toEqual({ ...withEnergy, raid: null });
+    expect(ok(alarm)).toEqual({ ...withEnergy, raid: null, raidRestSeconds: RAIDS.restSeconds });
   });
 
   it("energy from a safe can go above the maximum of the refill", () => {
@@ -118,7 +119,7 @@ describe("raids", () => {
       let alarms = 0;
       let shownRisk = 0;
       for (let i = 0; i < RAIDS_PLAYED; i++) {
-        s = ok(startRaid({ ...s, ...energy(10) }, level.id));
+        s = ok(startRaid({ ...s, ...energy(10), raidRestSeconds: 0 }, level.id));
         for (let position = 0; s.raid !== null; position++) {
           const { alarmsLeft, closedLeft } = getRaids(s).raid!;
           shownRisk += alarmsLeft / closedLeft;
@@ -274,5 +275,171 @@ describe("M6a saves: bag size, kind and rest (M6a §3.2)", () => {
     expect(reload(withStake)).toEqual(withStake);
     const resting = { ...workshop(), raidRestSeconds: 1234.5 };
     expect(reload(resting)).toEqual(resting);
+  });
+});
+
+describe("M6a rules: bag size, rest and loot cap (M6a §3.3, §5.1)", () => {
+  const REST = RAIDS.restSeconds;
+  const T = 1_700_000_000_000;
+  const coinsAt = (s: GameState) => raidLayout(s.raid!).flatMap((safe, i) => (safe.kind === "coins" ? [i] : []));
+  /** Lines strong enough that the unit is at its limit (0.25% of the goal). */
+  const strong = (s: GameState): GameState => ({
+    ...s,
+    lines: Object.fromEntries(Object.entries(s.lines).map(([id, l]) => [id, { ...l, level: 3000, hasMechanic: true, repairing: true }])),
+  });
+  const ended = (s: GameState) => ok(stopRaid(ok(openSafe(s, coinsAt(s)[0]!))));
+
+  it("costs 3, 6 or 9 energy at every level; other bag sizes fail; too little energy fails and changes nothing (AC 1)", () => {
+    for (const level of RAIDS.levels) {
+      for (const stake of [1, 2, 3]) {
+        const s = workshop(energy(10));
+        expect(ok(startRaid(s, level.id, stake)).energy.amount, `${level.id} ×${stake}`).toBe(10 - 3 * stake);
+        expect(ok(startRaid(s, level.id, stake)).raid).toMatchObject({ stake, kind: "normal" });
+        expect(startRaid(workshop(energy(3 * stake - 1)), level.id, stake)).toEqual({ ok: false, reason: "notEnoughEnergy" });
+      }
+      for (const stake of [0, 4, 1.5, -1, NaN]) expect(startRaid(workshop(energy(50)), level.id, stake)).toEqual({ ok: false, reason: "unknownStake" });
+    }
+    expect(startRaid(workshop(energy(9)), "safe", 3).ok).toBe(true);
+    // The default is a plain raid.
+    expect(ok(startRaid(workshop(energy(10)), "safe")).raid!.stake).toBe(1);
+  });
+
+  it("checks in order: era, open raid, level, bag size, rest, energy", () => {
+    const resting = workshop({ ...energy(0), raidRestSeconds: 10 });
+    expect(startRaid({ ...createInitialState(1), raidRestSeconds: 10 }, "x", 9)).toEqual({ ok: false, reason: "raidsLocked" });
+    expect(startRaid({ ...started("safe"), raidRestSeconds: 10 }, "x", 9)).toEqual({ ok: false, reason: "raidRunning" });
+    expect(startRaid(resting, "x", 9)).toEqual({ ok: false, reason: "unknownId" });
+    expect(startRaid(resting, "safe", 9)).toEqual({ ok: false, reason: "unknownStake" });
+    expect(startRaid(resting, "safe", 1)).toEqual({ ok: false, reason: "raidResting" });
+    expect(startRaid({ ...resting, raidRestSeconds: 0 }, "safe", 1)).toEqual({ ok: false, reason: "notEnoughEnergy" });
+  });
+
+  it("a bag of 2 or 3 pays exactly 2× or 3× the plain raid, coins and energy (AC 2)", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      for (const level of RAIDS.levels) {
+        const s = workshop({ ...energy(10), coins: 0 }, seed);
+        const paid = (stake: number) => {
+          let x = ok(startRaid(s, level.id, stake));
+          for (const position of [seed % 9, (seed + 4) % 9, (seed + 7) % 9]) if (x.raid) x = ok(openSafe(x, position));
+          return { coins: x.coins, energy: x.energy.amount - (10 - 3 * stake) };
+        };
+        const plain = paid(1);
+        for (const stake of [2, 3]) {
+          const big = paid(stake);
+          expect(big.coins, `${level.id} ${seed}`).toBeCloseTo(stake * plain.coins, 6);
+          expect(big.energy).toBe(stake * plain.energy);
+        }
+      }
+    }
+    // Bold's energy safe gives +3 plain, +9 with a bag of 3.
+    const bold = started("bold");
+    const big = ok(startRaid(workshop(energy(10)), "bold", 3));
+    const e = raidLayout(big.raid!).findIndex((x) => x.kind === "energy");
+    expect(ok(stopRaid(ok(openSafe(big, e)))).energy.amount).toBe(1 + 9);
+    expect(ok(stopRaid(ok(openSafe(bold, raidLayout(bold.raid!).findIndex((x) => x.kind === "energy"))))).energy.amount).toBe(7 + 3);
+  });
+
+  it("starts a 3600 s rest after every end; at 3600 s a raid can start again; energy refills as without it (AC 4)", () => {
+    const s = started("bold", { ...energy(4, 0) });
+    const stopped = ended(s);
+    const alarm = ok(openSafe(s, positionOf(s, isAlarm)));
+    let finished = s;
+    for (const p of coinsAt(s).slice(0, 3)) finished = ok(openSafe(finished, p));
+    expect(finished.raid).toBeNull();
+    for (const after of [stopped, alarm, finished]) {
+      expect(after.raidRestSeconds).toBe(REST);
+      const full = { ...after, ...energy(10) };
+      expect(startRaid(full, "safe")).toEqual({ ok: false, reason: "raidResting" });
+      expect(startRaid(tick(full, REST - 0.5), "safe")).toEqual({ ok: false, reason: "raidResting" });
+      expect(tick(full, REST).raidRestSeconds).toBe(0);
+      expect(startRaid(tick(full, REST), "safe").ok).toBe(true);
+      // Energy: the same as if there were no rest.
+      expect(tick(after, REST).energy).toEqual(tick({ ...after, raidRestSeconds: 0 }, REST).energy);
+    }
+    expect(getRaids({ ...stopped, ...energy(10) }).levels.every((l) => !l.canStart)).toBe(true);
+    expect(getRaids(tick({ ...stopped, ...energy(10) }, REST)).levels.every((l) => l.canStart)).toBe(true);
+  });
+
+  it("the rest runs out the same in one step, many steps, in play and away, short and long absences (AC 5)", () => {
+    const resting = noteWallClock({ ...ended(started("safe")), ...energy(2, 0) }, T);
+    for (const seconds of [30, 59, 61, 1800, 3599.5, 3600, 4000, 5 * 3600]) {
+      const expected = Math.max(0, REST - seconds);
+      expect(tick(resting, seconds).raidRestSeconds, `${seconds} in one step`).toBeCloseTo(expected, 6);
+      let small = resting;
+      for (let i = 0; i < 100; i++) small = tick(small, seconds / 100);
+      expect(small.raidRestSeconds, `${seconds} in steps`).toBeCloseTo(expected, 6);
+      expect(returnFromAway(resting, T + seconds * 1000).state.raidRestSeconds, `${seconds} away`).toBeCloseTo(expected, 6);
+      expect(creditAway(resting, seconds).state.raidRestSeconds).toBeCloseTo(expected, 6);
+    }
+    // Float noise of many tiny steps never leaves a sliver of rest.
+    let frames = resting;
+    for (let i = 0; i < 3600 * 60; i++) frames = tick(frames, 1 / 60);
+    expect(frames.raidRestSeconds).toBe(0);
+  });
+
+  it("a raid with any bag size reloads at any point to the same raid and pays the same (AC 6)", () => {
+    for (const stake of [1, 2, 3]) {
+      for (const level of RAIDS.levels) {
+        let s = ok(startRaid(workshop(energy(10), stake * 11), level.id, stake));
+        let plain = s;
+        for (const p of coinsAt(s).slice(0, 2)) {
+          s = reload(ok(openSafe(reload(s), p)));
+          plain = ok(openSafe(plain, p));
+          expect(s.raid).toEqual(plain.raid);
+          expect(getRaids(s).raid).toEqual(getRaids(plain).raid);
+        }
+        expect(reload(ok(stopRaid(s)))).toEqual(ok(stopRaid(plain)));
+      }
+    }
+  });
+
+  it("one raid's coins are capped at 15% of the era goal: a 3× Reckless raid at the unit limit, reloaded halfway (AC 6, decision H)", () => {
+    const s = strong(workshop({ ...energy(10), coins: 0 }));
+    const goal = CONTENT.eras[1]!.goal.cost;
+    const cap = goal * RAIDS.lootMaxGoalShare;
+    let raid = ok(startRaid(s, "reckless", 3));
+    expect(raid.raid!.unit).toBeCloseTo(goal * RAIDS.unitMaxGoalShare, 6);
+    const [a, b] = raidLayout(raid.raid!).flatMap((x, i) => (x.kind === "coins" && x.units === 25 ? [i] : []));
+    raid = reload(ok(openSafe(raid, a!)));
+    // 3 × 25 units = 18.75% of the goal, shown and paid as 15%.
+    expect(getRaids(raid).raid!.coins).toBeCloseTo(cap, 6);
+    expect(getRaids(raid).raid!.safes[a!]!.coins).toBeCloseTo(cap, 6);
+    expect(getRaids(raid).raid!.maxCoins).toBeCloseTo(cap, 6);
+    raid = reload(raid);
+    const end = openSafe(raid, b!);
+    const done = ok(end);
+    // Two picks: the raid goes on; stop with the loot.
+    const paid = done.raid ? ok(stopRaid(done)) : done;
+    expect(paid.coins).toBeCloseTo(cap, 6);
+    expect(paid.stats.coinsEarnedThisRun).toBeCloseTo(cap, 6);
+    expect(raidContents(raid.raid!, raidLootCap(raid)).every((c) => c.coins <= cap * (1 + 1e-12))).toBe(true);
+    // A plain raid at the unit limit isn't cut: its best is 58 units = 14.5%.
+    let plain = ok(startRaid(s, "reckless", 1));
+    for (const p of [a!, b!]) plain = ok(openSafe(plain, p));
+    expect(ok(stopRaid(plain)).coins).toBeCloseTo(50 * goal * RAIDS.unitMaxGoalShare, 6);
+  });
+
+  it("a version 8 raid starts the rest when it ends (AC 7)", () => {
+    const s = started("safe");
+    const { raidRestSeconds: _r, ...raw } = JSON.parse(serializeSave(s)) as Record<string, unknown> & { raid: Record<string, unknown> };
+    const { stake: _s, kind: _k, ...raid } = raw.raid;
+    const loaded = parseSave(JSON.stringify({ ...raw, saveVersion: 8, raid }));
+    if (!loaded.ok) throw new Error(loaded.error);
+    expect(ended(loaded.state).raidRestSeconds).toBe(REST);
+  });
+
+  it("an era change keeps the rest (AC 9, decision E)", () => {
+    const rich = { ...ended(started("safe")), coins: CONTENT.eras[1]!.goal.cost };
+    const moved = ok(changeEra(tick(rich, 100)));
+    expect(moved.raidRestSeconds).toBeCloseTo(REST - 100, 6);
+    expect(startRaid({ ...moved, ...energy(10) }, "safe")).toEqual({ ok: false, reason: "raidResting" });
+  });
+
+  it("the Turbo energy card still gives +1 during the rest and never changes it (AC 10)", () => {
+    const factory = inEra("factory", energy(4));
+    const before: GameState = { ...ended(ok(startRaid(factory, "safe"))), turbo: { ...factory.turbo, charge: 50, cards: ["boost", "bag", "energy"] } };
+    const picked = ok(pickTurboCard(before, "energy"));
+    expect(picked.energy.amount).toBe(before.energy.amount + 1);
+    expect(picked.raidRestSeconds).toBe(REST);
   });
 });

@@ -48,7 +48,7 @@ function replay(s: GameState, action: RecordedAction) {
       return action.step === "collect" ? collectCapsule(s, SLOW) : sendCapsule(s, action.step.send, SLOW);
     case "raid":
       if (action.step === "stop") return stopRaid(s, SLOW);
-      return "start" in action.step ? startRaid(s, action.step.start, SLOW) : openSafe(s, action.step.open, SLOW);
+      return "start" in action.step ? startRaid(s, action.step.start, 1, SLOW) : openSafe(s, action.step.open, SLOW);
   }
 }
 
@@ -248,7 +248,7 @@ describe("raids (M5a)", () => {
   });
 
   it("a player with good nerves stops where going on is worth less", () => {
-    const view = (safes: RunningRaidView["safes"]): RunningRaidView => ({ levelId: "reckless", targetId: "", targetName: "", safes, picksLeft: 3 - safes.filter((x) => x !== null).length, coins: 0, energy: 0, alarmsLeft: 2, closedLeft: 8, canStop: true });
+    const view = (safes: RunningRaidView["safes"]): RunningRaidView => ({ levelId: "reckless", targetId: "", targetName: "", safes, picksLeft: 3 - safes.filter((x) => x !== null).length, coins: 0, energy: 0, alarmsLeft: 2, closedLeft: 8, canStop: true, maxCoins: Infinity });
     const coins = (units: number) => ({ safe: { kind: "coins" as const, units }, coins: 0 });
     // After one 25, going on is worth (50 + 3 × 33 + 2 × 28) / 8 = 25.6; after two, 40.0 against 50.
     expect(stopsRaid(view([coins(25)]), FIXTURE)).toBe(false);

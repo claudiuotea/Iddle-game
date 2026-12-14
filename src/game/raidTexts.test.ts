@@ -26,7 +26,7 @@ describe("the energy and the RAID button", () => {
   });
 
   it("mark a raid that waits", () => {
-    expect(raidBadge(view(ok(startRaid(withEnergy(5), "safe", CONTENT))))).toBe(true);
+    expect(raidBadge(view(ok(startRaid(withEnergy(5), "safe", 1, CONTENT))))).toBe(true);
   });
 });
 
@@ -44,7 +44,7 @@ describe("the levels", () => {
 
 describe("a running raid", () => {
   it("says the loot and the real chance of an alarm, and lets you stop only after the first safe", () => {
-    let s = ok(startRaid(withEnergy(5), "reckless", CONTENT));
+    let s = ok(startRaid(withEnergy(5), "reckless", 1, CONTENT));
     const layout = raidLayout(s.raid!, CONTENT);
     expect(runningRaidTexts(view(s).raid!)).toMatchObject({ note: "Open up to 3 safes", loot: "Loot: nothing yet", risk: "Alarm: 2 of 9. It takes all the loot!", risky: true, stop: null });
     s = { ...s, raid: { ...s.raid!, unit: 1000 } };
@@ -56,7 +56,7 @@ describe("a running raid", () => {
   });
 
   it("doesn't warn of an alarm that isn't there, and knows empty safes and energy", () => {
-    const raid = view(ok(startRaid(withEnergy(5), "safe", CONTENT))).raid!;
+    const raid = view(ok(startRaid(withEnergy(5), "safe", 1, CONTENT))).raid!;
     expect(runningRaidTexts(raid)).toMatchObject({ risk: "No alarm here. Open them all!", risky: false });
     expect(runningRaidTexts({ ...raid, canStop: true, picksLeft: 2 }).stop).toBe("Stop with nothing");
     expect(runningRaidTexts({ ...raid, canStop: true, energy: 2 }).stop).toBe("Stop and keep 2 energy");

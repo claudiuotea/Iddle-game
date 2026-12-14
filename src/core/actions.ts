@@ -35,6 +35,10 @@ export type ActionFailure =
   /** startRaid: before the era of raids. */
   | "raidsLocked"
   | "notEnoughEnergy"
+  /** startRaid: a bag size that isn't offered. */
+  | "unknownStake"
+  /** startRaid: the rest after the last raid still runs. */
+  | "raidResting"
   /** startRaid and changeEra: a raid has to be ended first. */
   | "raidRunning"
   /** openSafe and stopRaid: no raid has started. */

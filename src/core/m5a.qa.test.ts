@@ -42,7 +42,7 @@ const reload = (s: GameState): GameState => {
   if (!r.ok) throw new Error(r.error);
   return r.state;
 };
-const positionsOf = (s: GameState, want: Plan) => raidContents(s.raid!).flatMap(({ safe }, i) => (asPlan(safe) === want ? [i] : []));
+const positionsOf = (s: GameState, want: Plan) => raidContents(s.raid!, Infinity).flatMap(({ safe }, i) => (asPlan(safe) === want ? [i] : []));
 
 /** All ways to play: after `stopAfter` safes, or "well": stop when the average of going on is lower. */
 type Policy = 1 | 2 | 3 | "well";
@@ -185,7 +185,7 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
           const shown = new Map(getRaids(before).levels.find((l) => l.id === id)!.safes.map((s) => [String(asPlan(s.safe)), s.coins]));
           let s = reload(ok(startRaid(before, id)));
           expect(10 - s.energy.amount).toBe(PLAN[id]!.energy);
-          const layout = raidContents(s.raid!).map((c) => asPlan(c.safe));
+          const layout = raidContents(s.raid!, Infinity).map((c) => asPlan(c.safe));
           expect(sorted(layout)).toEqual(sorted(PLAN[id]!.safes));
           let coins = 0;
           let energy = 0;
@@ -198,7 +198,7 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
             expect(openSafe(reload(s), position)).toEqual(opened);
             s = reload(ok(opened));
             if (p === "x") {
-              expect(s).toEqual({ ...last, raid: null });
+              expect(s).toEqual({ ...last, raid: null, raidRestSeconds: 3600 });
               break;
             }
             coins += shown.get(String(p))!;
@@ -213,7 +213,7 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
             }
             expect(s.coins).toBe(last.coins);
             expect(s.energy).toEqual(last.energy);
-            expect(raidContents(s.raid!).map((c) => asPlan(c.safe))).toEqual(layout);
+            expect(raidContents(s.raid!, Infinity).map((c) => asPlan(c.safe))).toEqual(layout);
             if (n === stopAfter) {
               const ended = reload(ok(stopRaid(s)));
               expect((ended.coins - s.coins) / Math.max(1, coins)).toBeCloseTo(coins / Math.max(1, coins), 6);
@@ -238,12 +238,12 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
 
   it("what happens before the raid ends doesn't change the next raid, and the next one is another one", () => {
     const s = ok(startRaid(at("workshop"), "reckless"));
-    const next = (x: GameState) => raidContents(ok(startRaid({ ...x, energy: { amount: 10, refillSeconds: 0 } }, "reckless")).raid!).map((c) => asPlan(c.safe));
+    const next = (x: GameState) => raidContents(ok(startRaid({ ...x, energy: { amount: 10, refillSeconds: 0 }, raidRestSeconds: 0 }, "reckless")).raid!, Infinity).map((c) => asPlan(c.safe));
     const good = positionsOf(s, 8)[0]!;
     const stopped = ok(stopRaid(ok(openSafe(s, good))));
     const alarm = ok(openSafe(s, positionsOf(s, "x")[0]!));
     expect(next(stopped)).toEqual(next(alarm));
-    expect(next(stopped)).not.toEqual(raidContents(s.raid!).map((c) => asPlan(c.safe)));
+    expect(next(stopped)).not.toEqual(raidContents(s.raid!, Infinity).map((c) => asPlan(c.safe)));
   });
 
   it("raid_ended has level, safes opened, outcome, loot, seed and picks", () => {
@@ -279,9 +279,9 @@ describe("M5a QA: AC 5 and 12, averages and the chance of an alarm", () => {
         let value = 0;
         let alarms = 0;
         for (let i = 0; i < N; i++) {
-          s = ok(startRaid({ ...s, coins: 0, energy: { amount: 10, refillSeconds: 0 } }, id));
+          s = ok(startRaid({ ...s, coins: 0, energy: { amount: 10, refillSeconds: 0 }, raidRestSeconds: 0 }, id));
           const { unit } = s.raid!;
-          const layout = raidContents(s.raid!).map((c) => asPlan(c.safe));
+          const layout = raidContents(s.raid!, Infinity).map((c) => asPlan(c.safe));
           const left = s.energy.amount;
           const closed = [...PLAN[id]!.safes];
           let loot = 0;
@@ -325,7 +325,7 @@ describe("M5a QA: AC 5 and 12, averages and the chance of an alarm", () => {
         let s = ok(startRaid(at("workshop", 10, {}, seed), id));
         for (let position = 0; s.raid !== null; position++) {
           const { opened } = s.raid;
-          const closed = raidContents(s.raid).filter((_, i) => !opened.includes(i));
+          const closed = raidContents(s.raid, Infinity).filter((_, i) => !opened.includes(i));
           const view = getRaids(s).raid!;
           expect([view.alarmsLeft, view.closedLeft]).toEqual([closed.filter((c) => c.safe.kind === "alarm").length, closed.length]);
           s = ok(openSafe(s, position));

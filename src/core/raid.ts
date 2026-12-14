@@ -1,6 +1,8 @@
 /**
- * Raids (GDD §8, docs/milestones/M5a.md §3): pay energy, open safes one by one, and after each one stop with the loot or
+ * Raids (GDD §8, docs/milestones/M5a.md §3, M6a.md §3.3): pay energy, open safes one by one, and after each one stop with the loot or
  * risk all of it. What is in the safes is fixed at the start by the saved seed, so closing the game can't roll it again.
+ * A bigger bag (stake) costs more energy and multiplies the loot; one raid's coins are capped at a share of the era goal.
+ * After a raid ends, the next normal one waits for a rest.
  */
 import { CONTENT, type Content, type RaidLevelDef, type SafeDef } from "../content";
 import { eraGoalCost, fail, type ActionResult } from "./actions";
@@ -9,7 +11,7 @@ import type { GameEvent } from "./events";
 import { withoutBoosts } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { createRng, type Rng } from "./rng";
-import { RAID_KINDS, eraReached, type GameState, type RaidState } from "./state";
+import { RAID_KINDS, eraReached, type GameState, type RaidKind, type RaidState } from "./state";
 
 export interface RaidLevelView {
   id: string;
@@ -34,6 +36,8 @@ export interface RunningRaidView {
   alarmsLeft: number;
   closedLeft: number;
   canStop: boolean;
+  /** The most coins this raid can bring home (raidLootCap). */
+  maxCoins: number;
 }
 
 export interface RaidsView {
@@ -67,9 +71,37 @@ export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: C
   return shuffledSafes(findLevel(raid.levelId, content)!, createRng(raid.seed));
 }
 
-/** Everything in a raid's safes with its coins, by position. For the end of the raid: while it runs the screen must not show it. */
-export function raidContents(raid: RaidState): { safe: SafeDef; coins: number }[] {
-  return raid.safes.map((safe) => ({ safe, coins: unitsOf(safe) * raid.unit }));
+/**
+ * Everything in a raid's safes with its coins, by position. For the end of the raid: while it runs the screen must not show it.
+ * `maxCoins`: the raid's loot cap (raidLootCap of the state the raid runs in).
+ */
+export function raidContents(raid: RaidState, maxCoins: number): { safe: SafeDef; coins: number }[] {
+  return raid.safes.map((safe) => ({ safe, coins: safeLoot([safe], raid, maxCoins).coins }));
+}
+
+/** How much a raid's loot is multiplied by: its bag size. M6b adds the revenge bonus here. */
+export function lootFactor(raid: Pick<RaidState, "stake" | "kind">): number {
+  return raid.stake;
+}
+
+/** The most coins one raid can bring home in this state (the era doesn't change while a raid is open). */
+export function raidLootCap(state: Pick<GameState, "eraIndex" | "lastEraRuns">, content: Content = CONTENT): number {
+  return eraGoalCost(state, content) * content.raids.lootMaxGoalShare;
+}
+
+/**
+ * What these safes pay together in this raid: the coins with the bag size, at most `maxCoins`, and the energy with the bag size.
+ * The only place that multiplies by the bag size and applies the cap: the view, the end and a reload all go through here.
+ */
+export function safeLoot(safes: readonly SafeDef[], raid: Pick<RaidState, "unit" | "stake" | "kind">, maxCoins: number): { coins: number; energy: number } {
+  const factor = lootFactor(raid);
+  let units = 0;
+  let energy = 0;
+  for (const safe of safes) {
+    units += unitsOf(safe);
+    if (safe.kind === "energy") energy += safe.energy;
+  }
+  return { coins: Math.min(maxCoins, units * raid.unit * factor), energy: energy * factor };
 }
 
 /** Coins per unit of loot for a raid that starts now. */
@@ -80,15 +112,12 @@ function lootUnit(state: GameState, content: Content): number {
 
 const unitsOf = (safe: SafeDef): number => (safe.kind === "coins" ? safe.units : 0);
 
-function lootOf(raid: RaidState): { units: number; energy: number } {
-  let units = 0;
-  let energy = 0;
-  for (const position of raid.opened) {
-    const safe = raid.safes[position]!;
-    units += unitsOf(safe);
-    if (safe.kind === "energy") energy += safe.energy;
-  }
-  return { units, energy };
+const openedSafes = (raid: RaidState): SafeDef[] => raid.opened.map((position) => raid.safes[position]!);
+
+/** The loot so far: what it pays, and its plain units (for analytics). */
+function lootOf(raid: RaidState, maxCoins: number): { coins: number; units: number; energy: number } {
+  const safes = openedSafes(raid);
+  return { ...safeLoot(safes, raid, maxCoins), units: safes.reduce((sum, safe) => sum + unitsOf(safe), 0) };
 }
 
 export function getRaids(state: GameState, content: Content = CONTENT): RaidsView {
@@ -104,38 +133,44 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
       name: l.name,
       energy: l.energy,
       safes: l.safes.map(({ safe, count }) => ({ safe, coins: unitsOf(safe) * unit, count })),
-      canStart: open && state.raid === null && amount >= l.energy,
+      canStart: open && state.raid === null && state.raidRestSeconds === 0 && amount >= l.energy,
     })),
-    raid: state.raid && runningView(state.raid, content),
+    raid: state.raid && runningView(state.raid, raidLootCap(state, content), content),
   };
 }
 
-function runningView(raid: RaidState, content: Content): RunningRaidView {
+function runningView(raid: RaidState, maxCoins: number, content: Content): RunningRaidView {
   const { safes } = raid;
-  const { units, energy } = lootOf(raid);
+  const { coins, energy } = lootOf(raid, maxCoins);
   const target = content.raids.targets.find((t) => t.id === raid.targetId) ?? content.raids.targets[0]!;
   return {
     levelId: raid.levelId,
     targetId: target.id,
     targetName: target.name,
-    safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, coins: unitsOf(safe) * raid.unit } : null)),
+    safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, coins: safeLoot([safe], raid, maxCoins).coins } : null)),
     picksLeft: content.raids.picks - raid.opened.length,
-    coins: units * raid.unit,
+    coins,
     energy,
     // An opened alarm ends the raid, so all of them are still closed.
     alarmsLeft: safes.filter((s) => s.kind === "alarm").length,
     closedLeft: safes.length - raid.opened.length,
     canStop: raid.opened.length > 0,
+    maxCoins,
   };
 }
 
-/** Pays the energy and fixes the loot's unit and the safes. */
-export function startRaid(state: GameState, levelId: string, content: Content = CONTENT): ActionResult {
+/** Pays the energy (the level's cost × the bag size) and fixes the loot's unit and the safes. */
+export function startRaid(state: GameState, levelId: string, stake = 1, content: Content = CONTENT): ActionResult {
   if (!eraReached(state, content.raids.era, content)) return fail("raidsLocked");
   if (state.raid !== null) return fail("raidRunning");
   const level = findLevel(levelId, content);
   if (!level) return fail("unknownId");
-  if (state.energy.amount < level.energy) return fail("notEnoughEnergy");
+  if (!content.raids.stakes.includes(stake)) return fail("unknownStake");
+  const kind: RaidKind = "normal";
+  // Hook for M6b: only normal raids wait for the rest.
+  if (kind === "normal" && state.raidRestSeconds > 0) return fail("raidResting");
+  const energy = level.energy * stake;
+  if (state.energy.amount < energy) return fail("notEnoughEnergy");
   const seed = state.rngState;
   // Everything random in a raid is rolled here, once.
   const rng = createRng(seed);
@@ -146,8 +181,8 @@ export function startRaid(state: GameState, levelId: string, content: Content = 
     state: {
       ...state,
       rngState: rng.getState(),
-      energy: { ...state.energy, amount: state.energy.amount - level.energy },
-      raid: { levelId, targetId, unit: lootUnit(state, content), stake: 1, kind: "normal", safes, seed, opened: [] },
+      energy: { ...state.energy, amount: state.energy.amount - energy },
+      raid: { levelId, targetId, unit: lootUnit(state, content), stake, kind, safes, seed, opened: [] },
     },
     events: [{ type: "raidStarted", levelId, energy: level.energy }],
   };
@@ -173,13 +208,14 @@ export function stopRaid(state: GameState, content: Content = CONTENT): ActionRe
   return endRaid(state, state.raid, "stopped", [], content);
 }
 
+/** Pays the loot (none after an alarm), and the rest starts, whatever the outcome. */
 function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finished" | "alarm", before: GameEvent[], content: Content): ActionResult {
-  const { units, energy } = outcome === "alarm" ? { units: 0, energy: 0 } : lootOf(raid);
-  const coins = units * raid.unit;
+  const { coins, units, energy } = outcome === "alarm" ? { coins: 0, units: 0, energy: 0 } : lootOf(raid, raidLootCap(state, content));
   const { levelId, seed, opened } = raid;
+  const ended = { ...state, raid: null, raidRestSeconds: content.raids.restSeconds, energy: addEnergy(state.energy, energy, content) };
   return {
     ok: true,
-    state: addEarnings({ ...state, raid: null, energy: addEnergy(state.energy, energy, content) }, coins, content),
+    state: addEarnings(ended, coins, content),
     events: [...before, { type: "raidEnded", levelId, outcome, coins, units, energy, seed, opened }],
   };
 }

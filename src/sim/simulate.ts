@@ -481,7 +481,7 @@ class PlayerRun {
   private wantsRaid(state: GameState): boolean {
     const { level, spends } = this.traits.raids;
     const { era, energy, levels } = this.content.raids;
-    if (!eraReached(state, era, this.content)) return false;
+    if (!eraReached(state, era, this.content) || state.raidRestSeconds > 0) return false;
     const own = this.options.m6?.ownRaids;
     if (own) {
       // One raid, then a rest; with enough energy for a plain raid (or full energy for those who wait for it).
@@ -526,7 +526,7 @@ class PlayerRun {
     const { level, nerves } = this.traits.raids;
     this.raids++;
     const content = this.raidContent(level);
-    act(startRaid(this.state, level, content), { start: level });
+    act(startRaid(this.state, level, 1, content), { start: level });
     for (let position = 0; this.state.raid !== null; position++) {
       if (nerves === "stopsWell" && stopsRaid(getRaids(this.state, content).raid!, content)) act(stopRaid(this.state, content), "stop");
       else act(openSafe(this.state, position, content), { open: position });
@@ -672,7 +672,8 @@ class PlayerRun {
       else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
         wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
       }
-    } else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
+    } else if (!raids && this.state.raidRestSeconds > 0) wait = Math.min(wait, this.state.raidRestSeconds);
+    else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
       wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
     }
     const guess = look + Math.ceil(wait / lookSeconds);
