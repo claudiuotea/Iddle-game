@@ -362,3 +362,10 @@ Display only; the rules and numbers stay in core/content.
 - B. A line on "Welcome back" ("Your crew is rested: time for a raid!"), built with the M6b return screen. Pros: cheap once M6b touches that screen. Cons: the return screen is already getting the raid news.
 - C. A phone notification when the rest is over (Android build). Pros: the real "come back soon" tool. Cons: needs the native build and a notification setting; belongs with M7's daily rewards or later.
 - **Recommendation: A now, B in M6b, C noted for when the Android build exists** (the user's M7 idea of bonuses for coming back fits with it).
+
+## Decisions by the user (2026-12-14) — these override anything above
+- **C2:** nothing is preselected; the player picks a bag size every time; RAID buttons read "Pick a bag" until then. **C3:** no confirmation.
+- **C4:** on screen the stake is called **"Bag size"**: "Small bag ×1", "Big bag ×2", "Huge bag ×3". Replace "stake" in every text above
+  (e.g. "Left behind: $36K (Huge bag)"). A catchier name from the game's world can come in M10.
+- **New rule:** one raid brings home at most 15% of the era goal in coins; amounts shown already respect it.
+- All other choices as recommended.

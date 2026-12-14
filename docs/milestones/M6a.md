@@ -198,3 +198,17 @@ energy sources.**
 
 **G. Ad energy (M8) and the rest:** no ad ever skips the rest, or an ad may skip it once a day. Skipping would give more raids per
 visit, which the user just ruled out. **Recommendation: never skip.** It is recorded for the M8 plan.
+
+## 8. Decisions by the user (2026-12-14) — these override anything above
+The plan is **approved** with these decisions. Numbers are rough and tuned in M9.
+- **A-G:** as recommended in §7 (save version 9 for M6a, 10 for M6b; simulated players take the biggest stake; Bold's energy safe +3, multiplied
+  by the stake; the rest starts when the raid ends, after every outcome; the rest keeps running through an era change; Turbo energy card stays +1;
+  ad energy in M8 never skips the rest).
+- **H, a cap on one raid's loot (new rule):** 43% of an era's goal from one raid is too much. **The coins one raid can bring home are capped at 15% of
+  the current era goal** (a content constant, rough). Apply it in core, in the one place that multiplies the stake, so the view, `raidContents`, `endRaid`
+  and a reload all agree; the screens never show more than can be paid. Energy loot is not capped. Test: a 3× Reckless raid at the unit limit, reloaded halfway.
+- **C1-C8 (screens):** as recommended in `docs/ui/raid-stake-and-rest.md`, except:
+  - **C2: nothing is preselected.** The player picks the bag size themselves every time the sheet opens; the RAID buttons stay unavailable ("Pick a bag")
+    until a size is picked. Because the player chooses, **there is no confirmation (C3)**.
+  - **C4: the word is "Bag size", never "stake"** on screen: "Small bag ×1", "Big bag ×2", "Huge bag ×3" (shortened labels are fine where space is
+    tight, keeping the ×1/×2/×3). No betting words anywhere ("stake", "bet", "gamble", "double or nothing"). Code and save field names may stay `stake`.
