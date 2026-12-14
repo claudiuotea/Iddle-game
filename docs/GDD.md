@@ -189,48 +189,58 @@ From Orbit on, the player can send a capsule away before leaving. It is back aft
 - Opens with the raids in the **Workshop** and stays through every era change. The player starts with **5**.
 - **+1 energy every 20 minutes**, also while away, refilling up to **10**.
 - Rewards can take energy above 10 (overflow, up to 50). Automatic refill stops while you are at 10 or more.
-- Costs: raid or revenge at Safe = 1, Bold = 2, Reckless = 3.
-- Other sources: an energy safe in Bold raids; later rewarded ad (+3, limited per day), Turbo cards, daily login, missions.
+- Costs (M6a): every risk level costs **3** for a small bag; a big bag (×2) costs **6** and a huge bag (×3) **9** (§8.1). Revenge (M6b) uses the same costs.
+- Energy keeps refilling during the rest after a raid (§8.1). Nothing shortens the rest: not the Turbo energy card (+1), and not an ad (M8).
+- Other sources: an energy safe in Bold raids (+3, times the bag size); later rewarded ad (+3, limited per day, offered only below 3 energy and
+  when no rest runs), Turbo cards, daily login, missions.
 - **Energy is never sold** (user decision, 2026-12-10): not alone, not in a bundle or the starter pack, and not through the ad-free pass.
   Raids have random rewards, so paid energy would be close to a paid loot box (`docs/legal/legal-research.md` §2.1).
 
 ## 8. Raids (attacking)
 
-Raids open in the **Workshop** (era 2). Loot is based on the raider's own income. Built in M5a (`docs/milestones/M5a.md`); M5b made it a show (`docs/milestones/M5b.md`).
+Raids open in the **Workshop** (era 2). Loot is based on the raider's own income. Built in M5a (`docs/milestones/M5a.md`); M5b made it a show (`docs/milestones/M5b.md`);
+M6a made it one raid at a time, with a bag size and a rest (`docs/milestones/M6a.md`).
 
 ### 8.1 Flow
 
-1. Tap **Raid** and choose a risk level: **Safe / Bold / Reckless**. Each one's contents and number of alarms are shown before paying.
-2. Pay the energy. The game picks a target (a computer-controlled one; real players later) and fixes what is in the 9 safes.
+1. Tap **Raid**, pick a **bag size** and a risk level: **Safe / Bold / Reckless**. Each one's contents and number of alarms are shown before paying,
+   with the amounts of the chosen bag. **Nothing is preselected:** the player picks the bag size every time the sheet opens, and there is no extra
+   confirmation (user decisions C2, C3, 2026-12-14). On screen it is always "bag size" ("Small bag ×1", "Big bag ×2", "Huge bag ×3"); no betting words
+   ("stake", "bet", "gamble", "double or nothing") anywhere (user decision C4).
+2. Pay the energy: 3 × the bag size. The game picks a target (a computer-controlled one; real players later) and fixes what is in the 9 safes.
    **The cast grows** (user decision, 2026-12-12): 4 characters in the Workshop and 2 more in each later era, 12 in the Galaxy. Each has a face and its own lines.
 3. Open up to 3 safes. Each takes about a second to open, whatever is inside; a tap skips it. **After the first and the second the player chooses: stop and keep the loot, or open one more and risk all of it** (user decision,
    2026-12-12). The chance that the next safe is an alarm is on screen.
 4. The loot is added to your coins and the other safes are shown.
+5. **Then a rest of 1 hour** (game time, also while away) before the next raid, after every outcome, an alarm included. Energy keeps
+   refilling during the rest. The rest goes on through an era change. Revenge (M6b) won't wait for it.
 
-Closing the game never changes a raid: it waits at the same point, with the same safes. The era can't change while a raid is open.
+Closing the game never changes a raid: it waits at the same point, with the same safes and bag size. The era can't change while a raid is open.
 
 ### 8.2 Safe contents
 
 Loot is measured in **U = 1 minute of the raider's normal income** (without temporary boosts) at the start of the raid, and at most **0.25% of the era goal**.
-That is about **5 minutes of income per energy** (user decision, 2026-12-12).
+That is about **5 minutes of income per energy** (user decision, 2026-12-12). The table is for a small bag (×1); a bigger bag multiplies every safe,
+coins and energy alike.
 
-| Risk level | Energy | The 9 safes | Alarm, if all 3 are opened | Average per energy |
+| Risk level | Energy (×1 / ×2 / ×3) | The 9 safes | Alarm, if all 3 are opened | Average per energy |
 |---|---|---|---|---|
-| Safe | 1 | 6 × 2.5U, 3 empty | never | 5U |
-| Bold | 2 | 3 × 7U, 3 × 3U, 1 × +2 energy, 1 empty, 1 alarm | 33% | 5U |
-| Reckless | 3 | 2 × 25U, 3 × 8U, 2 × 3U, **2 alarms** | 58% | 5U |
+| Safe | 3 / 6 / 9 | 6 × 7.5U, 3 empty | never | 5U |
+| Bold | 3 / 6 / 9 | 3 × 10.5U, 3 × 4.5U, 1 × +3 energy, 1 empty, 1 alarm | 33% | 5U |
+| Reckless | 3 / 6 / 9 | 2 × 25U, 3 × 8U, 2 × 3U, **2 alarms** | 58% | 5U |
 
-- **Alarm:** the raid ends right away and **all loot from this raid is lost**. You only lose the energy, as agreed.
-- Coins per energy are equal on purpose. Higher risk means bigger swings, not a better average. Shields join the safes in M6.
+- **Alarm:** the raid ends right away and **all loot from this raid is lost**, also a big bag's. You only lose the energy, as agreed.
+- **Loot cap (user decision H, 2026-12-14):** the coins one raid brings home are at most **15% of the current era goal**, the bag size included.
+  The screens never show more than can be paid. Energy loot isn't capped. A small bag never reaches the cap (its best is 58U = 14.5%).
+- Coins per energy are equal on purpose, at every level and bag size. Higher risk means bigger swings, not a better average. Shields join the safes in M6b.
 - The odds are always shown, so players know what they risk. Energy can't be bought (§7).
-
-**Changes in M6** (decided by the user, 2026-12-12): one raid at a time instead of several in a row, with an optional stake of 2× or 3×. The risk levels stay, and an alarm
-still loses everything. Costs and the rest between raids come with the M6 plan; until then the rules above hold.
+- All numbers are rough and get tuned in M9.
 
 ### 8.3 Revenge (M6)
 
 - After you are raided, the raider is shown in your **Raid log** with a **Revenge** button for **24 hours**.
 - Revenge uses the same risk levels and safe-cracking minigame, but **gets past the raider's shields** and gives **+50% loot**.
+- Revenge doesn't wait for the rest after the player's own raid (§8.1); whether it starts one is decided in M6b (recommendation: no).
 
 ## 9. Being raided (defending)
 

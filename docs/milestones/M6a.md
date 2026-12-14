@@ -212,3 +212,42 @@ The plan is **approved** with these decisions. Numbers are rough and tuned in M9
     until a size is picked. Because the player chooses, **there is no confirmation (C3)**.
   - **C4: the word is "Bag size", never "stake"** on screen: "Small bag ×1", "Big bag ×2", "Huge bag ×3" (shortened labels are fine where space is
     tight, keeping the ×1/×2/×3). No betting words anywhere ("stake", "bet", "gamble", "double or nothing"). Code and save field names may stay `stake`.
+
+## 9. As built (2026-12-14, implementer)
+
+Steps 1-7 as planned, one commit each on `m6-raids-defense`. §8 (the user's decisions) is built: the loot cap of 15% of the era goal, nothing
+preselected, "Bag size" on screen.
+
+**Different from the plan, or added**
+- **Loot cap (decision H):** one helper, `safeLoot(safes, raid, maxCoins)` in `raid.ts`, multiplies by `lootFactor` and caps the coins; the view,
+  `raidContents`, `endRaid` and a reload all go through it. `raidLootCap(state)` = era goal × `raids.lootMaxGoalShare` (new content constant, 0.15).
+  `raidContents(raid, maxCoins)` takes the cap, and `RunningRaidView.maxCoins` carries it to the screen. A single safe's shown amount is capped too, so
+  no number on screen is more than can be paid. A plain raid never reaches the cap (best 58U = 14.5%), so v8 raids pay exactly what they paid.
+- **Validation (§3.2 against AC 8):** a stake that isn't a number, or a missing one, or a kind that isn't a string, drops only the raid (it is read as
+  NaN / "" and `normalizeRaid` drops it), as AC 8 asks; the plan's "must be a number" would have refused the whole save. `raidRestSeconds` that isn't a
+  number still refuses the save, like every other number.
+- **View additions** (for the screens, `docs/ui/raid-stake-and-rest.md` §8): `rest` also has `length` and `energyAtEnd`; each `RaidStakeView` has
+  `secondsToEnergy` (0, the refill time, or null), from a new `secondsUntilEnergy` in `energy.ts`. `RaidLevelView.safes` are the plain bag's.
+- **Events:** `raidEnded.units` stays the plain units (without bag size or cap); `coins` and `energy` are what was paid. Analytics `raid_started` also has
+  `energy` (paid).
+- **Simulator:** a start that core refuses is recorded as a broken rule instead of stopping the run. `--m6-study own` is gone (`all` and `incoming`
+  now run the same). The study's per-era counters `raids` and `energyWasted` stay.
+- **Screens:** the bag sizes' costs come from the first level (all levels cost the same). A chosen bag that can no longer be paid for falls back to
+  *none* (not ×1, since nothing is preselected), and the choice is cleared when a raid starts, so after the rest the player picks again. Before a pick the
+  RAID buttons read "Pick a bag" and a tap says "Pick a bag size first." The bag names are the full ones, fitted to the button. The end page's rest line
+  reads "Lying low for 1h." `raidBadge` is replaced by `raidButtonTexts` (the five button states of §7 of the UI file). New sound hook `sfx.restOver`.
+- **Left for M10 (polish):** amounts that tick to the new size, the note's cross-fade and alarm lamp icon, the chosen bag's pressed-down face, the Zz art,
+  the panel's collapse. Listed in `docs/STATUS.md`.
+- **Checkers' tests updated** to the new rules (costs 3, scaled safes, the rest between raids, save version 9, the new `startRaid` and `raidContents`
+  parameters): `m1/m2/m3/m4a/m5a/m5b.qa.test.ts`, `raid.exploit.test.ts` (core and game), `game/m5a.qa.test.ts`. The M5b checksum of AC 1 now
+  runs on a copy of the M5a levels, so it still proves that the code pays as in M5a.
+- **Not checked in a browser** (the implementer doesn't use one): the layout at 320×568, 360×640 and 390×844 and the console are for the qa-tester.
+
+**Numbers check** (step 5, seed 1): `--compare` passes in the Garage, the Workshop and Orbit. Until Galaxy, 100 players per type: no serious problem,
+no broken rule. Raids' share of income: Active 5.9%, Optimizer 9.2%, Impulsive 7.4%, Casual 2.9%, Slow 3.2%, Idle 3.4% (the study's "rest 1h, stakes":
+about 6% and 9%). Saving energy for the end of an era is 2.7% *slower* than using it (limit: at most 5% faster).
+
+**Open questions (for the user; simplest safe option built)**
+- A capped safe on screen: at the cap, two jackpots of a Huge bag show the same amount each, and the level row's "2 × $X" adds up to more than one raid
+  can bring home. Built: each amount capped. Alternative: show the amounts uncapped with a line "At most $Y per raid". Decide in M9/M10.
+- Clearing the chosen bag when a raid starts (built) or keeping it while the sheet stays open through the rest.
