@@ -508,6 +508,19 @@ describe("M6a view, events and analytics (M6a §3.4, §3.5)", () => {
     expect(view.safes[p]!.coins).toBeCloseTo(view.coins, 6);
   });
 
+  it("an opened energy safe carries its energy with the bag size, in the running view and in raidContents", () => {
+    let s = ok(startRaid(workshop(energy(10)), "bold", 3));
+    const p = raidLayout(s.raid!).findIndex((x) => x.kind === "energy");
+    const plain = (raidLayout(s.raid!)[p] as { energy: number }).energy;
+    s = ok(openSafe(s, p));
+    const view = getRaids(s).raid!;
+    expect(view.safes[p]).toMatchObject({ coins: 0, energy: 3 * plain });
+    expect(view.energy).toBe(3 * plain);
+    expect(raidContents(s.raid!, view.maxCoins)[p]).toMatchObject({ coins: 0, energy: 3 * plain });
+    // Coin safes and alarms carry no energy.
+    expect(raidContents(s.raid!, view.maxCoins).filter((c) => c.safe.kind !== "energy").every((c) => c.energy === 0)).toBe(true);
+  });
+
   it("events and analytics carry the bag size and the kind; raid_started has the energy paid", () => {
     const started3 = startRaid(workshop(energy(10)), "bold", 3);
     expect(started3).toMatchObject({ ok: true, events: [{ type: "raidStarted", levelId: "bold", stake: 3, kind: "normal", energy: 9 }] });

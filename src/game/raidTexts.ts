@@ -3,7 +3,7 @@
  * unit-tested. The stake is called "bag size" on screen; no betting words (user decision C4, 2026-12-14).
  */
 import type { SafeDef } from "../content";
-import type { RaidLevelView, RaidsView, RaidStakeView, RunningRaidView } from "../core/raid";
+import type { OpenedSafe, RaidLevelView, RaidsView, RaidStakeView, RunningRaidView } from "../core/raid";
 import { formatHours, formatMoney, formatTime, formatTimeMinutes } from "./format";
 import { formatClock } from "./turboTexts";
 
@@ -71,12 +71,19 @@ export function stakeTexts(view: RaidsView): StakeTexts[] {
   });
 }
 
-/** The line under the bag sizes (§2.5): it always speaks of the chosen size. `danger`: red, with the alarm lamp. */
+/**
+ * The line under the bag sizes (§2.5): it always speaks of the chosen size. `danger`: red, with the alarm lamp. With a big bag the risk is
+ * said only of the levels with an alarm (a level without one can't lose the loot); each such row also says "you lose it all".
+ */
 export function stakeNote(view: RaidsView, chosen: number | null): { text: string; danger: boolean } {
   const bags = bagsOf(view);
   const bag = bags.find((b) => b.stake === chosen);
   if (!bag) return { text: "Pick a bag size. A bigger bag holds more loot.", danger: false };
-  if (bag.stake > 1) return { text: `×${bag.stake} loot for ${bag.energy} energy. An alarm takes it all.`, danger: true };
+  if (bag.stake > 1) {
+    const alarms = view.levels.some((l) => l.safes.some((s) => s.safe.kind === "alarm"));
+    const loot = `×${bag.stake} loot for ${bag.energy} energy.`;
+    return alarms ? { text: `${loot} Where there is an alarm, it takes it all.`, danger: true } : { text: loot, danger: false };
+  }
   const next = bags.find((b) => view.energy.amount < b.energy && b.secondsToEnergy !== null);
   if (next) return { text: `Enough for a ${bagName(next.stake)} in ${formatTimeMinutes(next.secondsToEnergy!)}`, danger: false };
   return { text: "Small bag: an alarm takes this raid's loot.", danger: false };
@@ -138,12 +145,13 @@ export interface SafeText {
   text: string;
 }
 
-export function safeText({ safe, coins }: { safe: SafeDef; coins: number }): SafeText {
+/** An opened safe: its amounts come from core, already with the bag size. */
+export function safeText({ safe, coins, energy }: OpenedSafe): SafeText {
   switch (safe.kind) {
     case "coins":
       return { kind: "coins", text: formatMoney(coins, "down") };
     case "energy":
-      return { kind: "energy", text: `+${safe.energy} energy` };
+      return { kind: "energy", text: `+${energy} energy` };
     case "empty":
       return { kind: "empty", text: "Empty" };
     case "alarm":

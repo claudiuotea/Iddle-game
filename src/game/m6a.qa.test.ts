@@ -172,7 +172,7 @@ describe("AC 6: the game killed in the middle of a Huge bag raid", () => {
 
 describe("§3.4/§3.7: an opened energy safe shows what it pays with the bag size", () => {
   // Bug: safeText uses safe.energy (the plain +3), while the level row says "1 with 9 energy" and the loot says "9 energy".
-  it.fails("a Huge bag's energy safe reads +9 energy, in the running raid and on the end page", () => {
+  it("a Huge bag's energy safe reads +9 energy, in the running raid and on the end page", () => {
     let s = ok(startRaid(at(10), "bold", 3));
     const p = s.raid!.safes.findIndex((x) => x.kind === "energy");
     s = ok(openSafe(s, p));

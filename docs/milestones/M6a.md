@@ -251,3 +251,11 @@ about 6% and 9%). Saving energy for the end of an era is 2.7% *slower* than usin
 - A capped safe on screen: at the cap, two jackpots of a Huge bag show the same amount each, and the level row's "2 × $X" adds up to more than one raid
   can bring home. Built: each amount capped. Alternative: show the amounts uncapped with a line "At most $Y per raid". Decide in M9/M10.
 - Clearing the chosen bag when a raid starts (built) or keeping it while the sheet stays open through the rest.
+
+**Fixes after the brief check (2026-12-15)**
+- An opened energy safe now carries its energy with the bag size: `raidContents` and `RunningRaidView.safes` give `{ safe, coins, energy }` (new type
+  `OpenedSafe`, both from `safeLoot`), and `safeText` shows that `energy`, so a Huge bag's energy safe reads "+9 energy" (was the plain "+3").
+- "Not enough energy" uses the bag's energy from the view (`stakes[].energy`) instead of multiplying on screen (review finding 5).
+- The line under the bags for ×2/×3 reads "×2 loot for 6 energy. Where there is an alarm, it takes it all." (red), and just "×2 loot for 6 energy."
+  (not red) when no level on the list has an alarm. The rows with an alarm still say "Alarm in N of M safes: you lose it all"; the rows without one say
+  "No alarm". So the risk is still stated before the RAID tap wherever there is an alarm.

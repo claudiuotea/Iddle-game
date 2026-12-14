@@ -99,8 +99,21 @@ describe("bag sizes (never called a stake or a bet on screen)", () => {
     expect(stakeNote(some, null)).toEqual({ text: "Pick a bag size. A bigger bag holds more loot.", danger: false });
     expect(stakeNote(some, 1)).toEqual({ text: "Enough for a Huge bag ×3 in 15m", danger: false });
     expect(stakeNote(view(withEnergy(5)), 1)).toEqual({ text: "Small bag: an alarm takes this raid's loot.", danger: false });
-    expect(stakeNote(some, 2)).toEqual({ text: "×2 loot for 2 energy. An alarm takes it all.", danger: true });
+    expect(stakeNote(some, 2)).toEqual({ text: "×2 loot for 2 energy. Where there is an alarm, it takes it all.", danger: true });
     for (const stake of [null, 1, 2, 3]) expect(stakeNote(view(withEnergy(9)), stake).text).not.toMatch(/stake|bet|gamble|double or nothing/i);
+  });
+
+  it("speak of an alarm only where there is one: on its rows, and not at all when no level has one", () => {
+    const some = view(withEnergy(9));
+    const quiet = { ...some, levels: some.levels.filter((l) => l.safes.every((x) => x.safe.kind !== "alarm")) };
+    expect(quiet.levels.length).toBeGreaterThan(0);
+    expect(stakeNote(quiet, 3)).toEqual({ text: "×3 loot for 3 energy.", danger: false });
+    for (const l of some.levels) {
+      const row = raidLevelTexts(l, 3);
+      const hasAlarm = l.safes.some((x) => x.safe.kind === "alarm");
+      expect(row.alarms.endsWith(": you lose it all")).toBe(hasAlarm);
+      if (!hasAlarm) expect(row.alarms).toBe("No alarm");
+    }
   });
 });
 
@@ -161,7 +174,19 @@ describe("a running raid", () => {
     expect(runningRaidTexts(raid)).toMatchObject({ risk: "No alarm here. Open them all!", risky: false });
     expect(runningRaidTexts({ ...raid, canStop: true, picksLeft: 2 }).stop).toBe("Stop with nothing");
     expect(runningRaidTexts({ ...raid, canStop: true, energy: 2 }).stop).toBe("Stop and keep 2 energy");
-    expect(safeText({ safe: { kind: "energy", energy: 2 }, coins: 0 }).text).toBe("+2 energy");
+    expect(safeText({ safe: { kind: "energy", energy: 2 }, coins: 0, energy: 2 }).text).toBe("+2 energy");
+  });
+});
+
+describe("an opened energy safe", () => {
+  it("shows the energy with the bag size, as core gives it, in the running raid and on the end page", () => {
+    // The screen never multiplies: the text is the amount core passes.
+    expect(safeText({ safe: { kind: "energy", energy: 3 }, coins: 0, energy: 9 }).text).toBe("+9 energy");
+    // Bold has an energy safe of 2.
+    let s = ok(startRaid(withEnergy(9), "bold", 3, CONTENT));
+    const p = raidLayout(s.raid!, CONTENT).findIndex((x) => x.kind === "energy");
+    s = ok(openSafe(s, p, CONTENT));
+    expect(safeText(view(s).raid!.safes[p]!).text).toBe("+6 energy");
   });
 });
 

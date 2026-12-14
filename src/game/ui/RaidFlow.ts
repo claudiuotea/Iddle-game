@@ -190,7 +190,8 @@ export class RaidFlow {
     // Anything else is a tap that came too late: a raid runs already, or the sheet is closing.
     if (result.reason === "raidResting") refuse(restingMessage(this.parts.view()));
     if (result.reason !== "notEnoughEnergy") return;
-    refuse(notEnoughEnergy(level.energy * stake, this.view));
+    const bag = level.stakes.find((b) => b.stake === stake);
+    if (bag) refuse(notEnoughEnergy(bag.energy, this.view));
   }
 
   private onSafe(position: number): void {

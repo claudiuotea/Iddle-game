@@ -21,6 +21,13 @@ export interface SafeView {
   count: number;
 }
 
+/** One safe of a running raid and what it pays in it: coins and energy with the bag size (coins at most the raid's cap). */
+export interface OpenedSafe {
+  safe: SafeDef;
+  coins: number;
+  energy: number;
+}
+
 /** A level with one bag size: its energy and what its safes pay, already multiplied (and capped). The screen never multiplies. */
 export interface RaidStakeView {
   stake: number;
@@ -52,7 +59,7 @@ export interface RunningRaidView {
   targetId: string;
   targetName: string;
   /** By position; null = closed. A closed safe's content is never in the view. */
-  safes: ({ safe: SafeDef; coins: number } | null)[];
+  safes: (OpenedSafe | null)[];
   picksLeft: number;
   /** The loot so far, with the bag size (and at most maxCoins). */
   coins: number;
@@ -101,11 +108,11 @@ export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: C
 }
 
 /**
- * Everything in a raid's safes with its coins, by position. For the end of the raid: while it runs the screen must not show it.
+ * Everything in a raid's safes with its coins and energy (with the bag size), by position. For the end of the raid: while it runs the screen must not show it.
  * `maxCoins`: the raid's loot cap (raidLootCap of the state the raid runs in).
  */
-export function raidContents(raid: RaidState, maxCoins: number): { safe: SafeDef; coins: number }[] {
-  return raid.safes.map((safe) => ({ safe, coins: safeLoot([safe], raid, maxCoins).coins }));
+export function raidContents(raid: RaidState, maxCoins: number): OpenedSafe[] {
+  return raid.safes.map((safe) => ({ safe, ...safeLoot([safe], raid, maxCoins) }));
 }
 
 /** How much a raid's loot is multiplied by: its bag size. M6b adds the revenge bonus here. */
@@ -193,7 +200,7 @@ function runningView(raid: RaidState, maxCoins: number, content: Content): Runni
     kind: raid.kind,
     targetId: target.id,
     targetName: target.name,
-    safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, coins: safeLoot([safe], raid, maxCoins).coins } : null)),
+    safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, ...safeLoot([safe], raid, maxCoins) } : null)),
     picksLeft: content.raids.picks - raid.opened.length,
     coins,
     energy,
