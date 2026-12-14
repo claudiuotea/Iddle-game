@@ -227,3 +227,38 @@ describe("raids (M6a §3.1)", () => {
     expect(bestSafe * raids.unitMaxGoalShare).toBeLessThan(raids.lootMaxGoalShare);
   });
 });
+
+describe("defending (M6b §3.1)", () => {
+  const { defense, shields, raids, saveLimits } = CONTENT;
+
+  it("opens in the Launch Pad with the decided limits (rough until M9)", () => {
+    expect(defense.era).toBe("launchPad");
+    expect(CONTENT.eras.some((e) => e.id === defense.era)).toBe(true);
+    expect(defense.graceSeconds).toBeLessThan(defense.raidEverySeconds);
+    expect(defense.maxTheftsPerWindow).toBeLessThanOrEqual(defense.maxRaidsPerWindow);
+    const [low, high] = defense.stealShare;
+    expect(0 < low && low <= high && high < 1).toBe(true);
+    expect(defense.damagedPay).toBeGreaterThan(0);
+    expect(defense.damagedPay).toBeLessThan(1);
+    expect(defense.revengeBonus).toBeGreaterThan(1);
+    expect(defense.logSize).toBeLessThanOrEqual(saveLimits.maxRaidLog);
+    expect(shields.atUnlock).toBeLessThanOrEqual(shields.max);
+  });
+
+  it("gives Bold one shield safe in place of its empty one: still 5 units per energy", () => {
+    const bold = raids.levels.find((l) => l.id === "bold")!;
+    expect(bold.safes.filter((s) => s.safe.kind === "shield")).toEqual([{ safe: { kind: "shield" }, count: 1 }]);
+    expect(bold.safes.some((s) => s.safe.kind === "empty")).toBe(false);
+  });
+
+  it("keeps every level's safes within the save limits", () => {
+    for (const level of raids.levels) {
+      expect(level.safes.reduce((n, s) => n + s.count, 0), level.id).toBeLessThanOrEqual(saveLimits.maxRaidSafes);
+      expect(level.safes.reduce((n, s) => n + s.count, 0), level.id).toBeGreaterThanOrEqual(raids.picks);
+      for (const { safe } of level.safes) {
+        if (safe.kind === "coins") expect(safe.units).toBeLessThanOrEqual(saveLimits.maxSafeUnits);
+        if (safe.kind === "energy") expect(safe.energy * Math.max(...raids.stakes)).toBeLessThanOrEqual(raids.energy.maxWithRewards);
+      }
+    }
+  });
+});

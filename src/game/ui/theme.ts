@@ -58,6 +58,7 @@ export const MEANING = {
   turbo: { fill: 0xff4fa3, edge: 0xb8246b },
   energy: { fill: 0x2fd6e0, edge: 0x16919a },
   safe: { fill: 0x7486b8, edge: 0x47557f },
+  shield: { fill: 0x6c8ef5, edge: 0x3a57b8 },
 } as const satisfies Record<string, ColorPair>;
 
 /** CSS color strings for text. */

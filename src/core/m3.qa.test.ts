@@ -220,6 +220,7 @@ describe("AC 23: only the values of §5.2 differ from the fixture", () => {
       /^capsule\.era$/, // M5c
       /^raids\.levels\.\d\.(energy|safes\.\d\.safe\.(units|energy))$/, // M6a: every level costs 3, the safes scaled
       /^turbo\.era$/, // M4b: the fixture has its own later eras
+      /^defense\.era$/, // M6b: the same
     ];
     const differences: string[] = [];
     const walk = (a: unknown, b: unknown, path: string): void => {

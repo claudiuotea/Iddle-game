@@ -48,6 +48,7 @@ const NOT_TAKEN_ALPHA = 0.5;
 const SAFE_LOOK: Record<SafeText["kind"], { colors: ColorPair; dark: boolean }> = {
   coins: { colors: MEANING.coin, dark: true },
   energy: { colors: MEANING.energy, dark: true },
+  shield: { colors: MEANING.shield, dark: true },
   empty: { colors: MEANING.disabled, dark: true },
   alarm: { colors: MEANING.danger, dark: false },
 };

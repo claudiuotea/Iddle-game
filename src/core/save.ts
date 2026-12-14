@@ -275,7 +275,7 @@ function raidSafes(raid: Raw): SafeDef[] {
     const kind = str(safe, "kind");
     if (kind === "coins") return { kind, units: num(safe, "units") };
     if (kind === "energy") return { kind, energy: num(safe, "energy") };
-    if (kind === "empty" || kind === "alarm") return { kind };
+    if (kind === "empty" || kind === "alarm" || kind === "shield") return { kind };
     throw new SaveError(`unknown kind of safe "${kind}"`);
   });
 }

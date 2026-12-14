@@ -30,8 +30,25 @@ export const ECONOMY = {
     /** How far the last-seen stamp may stay ahead of the wall clock after a clock change (24 h). */
     maxClockDebtSeconds: 24 * 3600,
   },
+  /** Being raided while away (docs/milestones/M6b.md §3.1, decisions A-J). Rough until M9. */
+  defense: {
+    era: "launchPad",
+    graceSeconds: 1800,
+    raidEverySeconds: 7200,
+    windowSeconds: 86400,
+    maxRaidsPerWindow: 2,
+    maxTheftsPerWindow: 1,
+    stealShare: [0.3, 0.5],
+    damagedPay: 0.5,
+    repairIncomeSeconds: 900,
+    revengeSeconds: 86400,
+    revengeBonus: 1.5,
+    logSize: 10,
+  },
+  /** Shields block a raid while away (GDD §9.3). Sources in M6b: `atUnlock` when the era of defending opens, and Bold's shield safe. */
   shields: {
     max: 3,
+    atUnlock: 2,
   },
   /** Vehicle lines (GDD §4.1). */
   lines: {
@@ -109,7 +126,8 @@ export const ECONOMY = {
           { safe: { kind: "coins", units: 10.5 }, count: 3 },
           { safe: { kind: "coins", units: 4.5 }, count: 3 },
           { safe: { kind: "energy", energy: 3 }, count: 1 },
-          { safe: { kind: "empty" }, count: 1 },
+          /** +1 shield from the era of defending on, empty before (M6b decision D). */
+          { safe: { kind: "shield" }, count: 1 },
           { safe: { kind: "alarm" }, count: 1 },
         ],
       },
@@ -184,5 +202,6 @@ export const ECONOMY = {
     maxRaidSafes: 9,
     maxSafeUnits: 100,
     maxRaidStake: 3,
+    maxRaidLog: 10,
   },
 } as const;

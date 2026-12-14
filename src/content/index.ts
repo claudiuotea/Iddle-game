@@ -24,6 +24,8 @@ export const CONTENT: Content = {
   turbo: { ...ECONOMY.turbo },
   raids: ECONOMY.raids,
   capsule: ECONOMY.capsule,
+  defense: ECONOMY.defense,
+  shields: { ...ECONOMY.shields },
   offline: { ...ECONOMY.offline },
   saveLimits: { ...ECONOMY.saveLimits },
 };

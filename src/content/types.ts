@@ -55,8 +55,16 @@ export interface Milestone {
   multiplier: number;
 }
 
-/** What is in a safe. An alarm ends the raid and takes its loot. */
-export type SafeDef = { kind: "coins"; units: number } | { kind: "energy"; energy: number } | { kind: "empty" } | { kind: "alarm" };
+/**
+ * What is in a safe. An alarm ends the raid and takes its loot. A shield safe gives one shield (never multiplied by the bag size);
+ * before the era of defending it is rolled and shown as empty.
+ */
+export type SafeDef =
+  | { kind: "coins"; units: number }
+  | { kind: "energy"; energy: number }
+  | { kind: "shield" }
+  | { kind: "empty" }
+  | { kind: "alarm" };
 
 export interface RaidLevelDef {
   id: string;
@@ -145,6 +153,38 @@ export interface Content {
     /** Computer-controlled targets and the era from which each can be raided. Loot never depends on them. */
     targets: readonly { id: string; name: string; era: string }[];
   };
+  /** Being raided while away (docs/milestones/M6b.md §3.1). Times are game seconds. */
+  defense: {
+    /** Id of the era from which the player is raided. */
+    era: string;
+    /** No raid in the first seconds of each absence; only time after it counts towards the next raid. */
+    graceSeconds: number;
+    /** A raid is due once this much counted time away has added up. */
+    raidEverySeconds: number;
+    /** The rolling "day" of the two limits below. */
+    windowSeconds: number;
+    /** Most raids in one window, shielded ones included. */
+    maxRaidsPerWindow: number;
+    /** Most thefts in one window (and never more than one per absence). */
+    maxTheftsPerWindow: number;
+    /** A theft takes a share of the deposit, uniform in [min, max]. */
+    stealShare: readonly [number, number];
+    /** A damaged line makes this share until it is repaired. */
+    damagedPay: number;
+    /** The repair costs so many seconds of normal income. */
+    repairIncomeSeconds: number;
+    /** Revenge is possible so long after a raid, and pays this much more loot. */
+    revengeSeconds: number;
+    revengeBonus: number;
+    /** Entries kept in the raid log. */
+    logSize: number;
+  };
+  shields: {
+    /** Most shields a player can hold. */
+    max: number;
+    /** Shields given when the era of defending is reached. */
+    atUnlock: number;
+  };
   /** The capsule (docs/milestones/M5c.md). */
   capsule: {
     /** Id of the era from which it is open. */
@@ -200,5 +240,7 @@ export interface Content {
     maxSafeUnits: number;
     /** Highest bag size of a loaded raid, so that a raid stays valid if an update removes a size from raids.stakes. */
     maxRaidStake: number;
+    /** Most entries of a loaded raid log. */
+    maxRaidLog: number;
   };
 }

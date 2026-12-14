@@ -88,9 +88,17 @@ export interface RaidsView {
 
 const findLevel = (levelId: string, content: Content): RaidLevelDef | undefined => content.raids.levels.find((l) => l.id === levelId);
 
-/** The level's safes in a random order. */
-function shuffledSafes(level: RaidLevelDef, rng: Rng): SafeDef[] {
-  const safes = level.safes.flatMap(({ safe, count }) => Array.from({ length: count }, () => safe));
+const EMPTY: SafeDef = { kind: "empty" };
+
+/** The level's safes as they are in this state: a shield safe is empty before the era of defending. */
+export function levelSafes(level: RaidLevelDef, state: Pick<GameState, "eraIndex">, content: Content = CONTENT): RaidLevelDef["safes"] {
+  if (eraReached(state, content.defense.era, content)) return level.safes;
+  return level.safes.map(({ safe, count }) => ({ safe: safe.kind === "shield" ? EMPTY : safe, count }));
+}
+
+/** The level's safes (as levelSafes gives them) in a random order. */
+function shuffledSafes(level: RaidLevelDef, state: Pick<GameState, "eraIndex">, rng: Rng, content: Content): SafeDef[] {
+  const safes = levelSafes(level, state, content).flatMap(({ safe, count }) => Array.from({ length: count }, () => safe));
   for (let i = safes.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
     [safes[i], safes[j]] = [safes[j]!, safes[i]!];
@@ -104,9 +112,12 @@ function pickTarget(state: GameState, rng: Rng, content: Content): string {
   return targets[rng.int(0, targets.length - 1)]!.id;
 }
 
-/** The safes that a seed gives with this content, by position (to replay a raid from its event). A running raid has its own in `raid.safes`. */
-export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: Content = CONTENT): SafeDef[] {
-  return shuffledSafes(findLevel(raid.levelId, content)!, createRng(raid.seed));
+/**
+ * The safes that a seed gives with this content, by position (to replay a raid from its event). A running raid has its own in `raid.safes`.
+ * `state`: the era the raid ran in (a shield safe is empty before the era of defending); without it, the safes are as in content.
+ */
+export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: Content = CONTENT, state?: Pick<GameState, "eraIndex">): SafeDef[] {
+  return shuffledSafes(findLevel(raid.levelId, content)!, state ?? { eraIndex: content.eras.length - 1 }, createRng(raid.seed), content);
 }
 
 /**
@@ -178,7 +189,7 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
       energy,
       canStart: free && amount >= energy,
       secondsToEnergy: secondsUntilEnergy(state, energy, content),
-      safes: level.safes.map(({ safe, count }) => ({ safe, ...safeLoot([safe], raid, maxCoins), count })),
+      safes: levelSafes(level, state, content).map(({ safe, count }) => ({ safe, ...safeLoot([safe], raid, maxCoins), count })),
     };
   };
   const levels = content.raids.levels.map((l): RaidLevelView => {
@@ -235,7 +246,7 @@ export function startRaid(state: GameState, levelId: string, stake = 1, content:
   const seed = state.rngState;
   // Everything random in a raid is rolled here, once.
   const rng = createRng(seed);
-  const safes = shuffledSafes(level, rng);
+  const safes = shuffledSafes(level, state, rng, content);
   const targetId = pickTarget(state, rng, content);
   return {
     ok: true,

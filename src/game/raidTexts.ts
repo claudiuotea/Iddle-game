@@ -152,6 +152,8 @@ export function safeText({ safe, coins, energy }: OpenedSafe): SafeText {
       return { kind: "coins", text: formatMoney(coins, "down") };
     case "energy":
       return { kind: "energy", text: `+${energy} energy` };
+    case "shield":
+      return { kind: "shield", text: "+1 shield" };
     case "empty":
       return { kind: "empty", text: "Empty" };
     case "alarm":
@@ -219,8 +221,8 @@ export function raidLevelTexts(level: RaidLevelView, chosen: number | null = 1, 
     money: list(["coins"])
       .map((s) => `${s.count} × ${formatMoney(s.coins, "down")}`)
       .join("   "),
-    others: list(["energy", "empty"])
-      .map((s) => (s.safe.kind === "energy" ? `${s.count} with ${s.energy} energy` : `${s.count} empty`))
+    others: list(["energy", "shield", "empty"])
+      .map((s) => (s.safe.kind === "energy" ? `${s.count} with ${s.energy} energy` : s.safe.kind === "shield" ? `${s.count} with a shield` : `${s.count} empty`))
       .join("   "),
   };
 }
