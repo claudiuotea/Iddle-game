@@ -4,7 +4,9 @@ import { buyLevels, buyShopItem, eraGoalCost, hireMechanic, tapLine, unlockLine 
 import { changeEra } from "./eraChange";
 import { creditAway, noteWallClock, returnFromAway } from "./offline";
 import { lineStats, tick } from "./production";
+import { openSafe, raidLootCap, startRaid, stopRaid } from "./raid";
 import { SaveWriteError, parseSave, serializeSave } from "./save";
+import { startState, typicalStart } from "./eraStart";
 import { SAVE_VERSION, createInitialState, eraReached, freshLines, type GameState } from "./state";
 import { ok } from "./testing";
 
@@ -32,7 +34,7 @@ describe("save", () => {
   it("round-trips a played state exactly (AC 16)", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(9);
+    expect(JSON.parse(json).saveVersion).toBe(10);
     const loaded = parseSave(json);
     expect(loaded).toEqual({ ok: true, state: s });
   });
@@ -200,7 +202,7 @@ describe("save", () => {
     const { deposit: _d, wallClock: _w, help: _h, turbo: _t, ...v2 } = s;
     const loaded = parseSave(JSON.stringify({ ...v2, saveVersion: 2 }));
     expect(loaded).toEqual({ ok: true, state: { ...s, ...EMPTY_M4B }, migratedFrom: 2 });
-    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(9);
+    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(10);
     expect(s.deposit).toEqual({ amount: 0, filledSeconds: 0, capLevel: 0 });
     expect(s.wallClock).toEqual({ lastSeenMs: null, firstSeenMs: null });
   });
@@ -255,6 +257,7 @@ describe("save", () => {
     const era = LIVE.eras[eraIndex]!;
     const last = eraIndex === LIVE.eras.length - 1;
     const capsuleOpen = eraReached({ eraIndex }, LIVE.capsule.era, LIVE);
+    const defenseOpen = eraReached({ eraIndex }, LIVE.defense.era, LIVE);
     const s: GameState = {
       saveVersion: SAVE_VERSION,
       rngState: 77,
@@ -273,14 +276,27 @@ describe("save", () => {
       turbo: { charge: 50, cards: ["energy", "bag"], restSeconds: 700.5, boostSeconds: 61.25, sale: { savingLeft: 99.5, secondsLeft: 20.25, started: true } },
       energy: { amount: 7, refillSeconds: 900.5 },
       // No raids in the Garage: a raid there would be dropped.
-      raid: eraIndex === 0 ? null : { levelId: "safe", targetId: "rex", unit: 123.5, stake: 2, kind: "normal", seed: 99, safes: [{ kind: "coins", units: 2 }, { kind: "empty" }, { kind: "alarm" }, { kind: "energy", energy: 2 }, { kind: "empty" }], opened: [4, 0] },
+      raid: eraIndex === 0 ? null : { levelId: "safe", targetId: "rex", unit: 123.5, stake: 2, kind: "normal", seed: 99, safes: [{ kind: "coins", units: 2 }, { kind: "empty" }, { kind: "alarm" }, { kind: "energy", energy: 2 }, { kind: "shield" }], opened: [4, 0], maxCoins: 9876.5 },
       raidRestSeconds: eraIndex === 0 ? 0 : 1234.5,
       capsule: capsuleOpen ? { flightSeconds: 7200, secondsLeft: 1800.5, pays: 4321.5 } : null,
+      // Nobody is raided before the Launch Pad.
+      defense: defenseOpen
+        ? {
+            shields: 1,
+            countedSeconds: 3600.5,
+            damagedLineId: era.lines[0]!.id,
+            log: [
+              { id: 4, raiderId: "rita", atSeconds: 90.5, outcome: "stolen", stolen: 1234.5, damagedLineId: era.lines[0]!.id, revenged: true, seen: false },
+              { id: 3, raiderId: "rex", atSeconds: 10.25, outcome: "blocked", stolen: 0, damagedLineId: null, revenged: false, seen: true },
+            ],
+            nextLogId: 5,
+          }
+        : createInitialState(0, LIVE).defense,
     };
     const start = createInitialState(0, LIVE);
     for (const key of Object.keys(start) as (keyof GameState)[]) {
       // Nothing is left at its start value, so a field that isn't read back would show.
-      const same = key === "saveVersion" || (key === "eraIndex" && eraIndex === 0) || (key === "lastEraRuns" && !last) || ((key === "raid" || key === "raidRestSeconds") && eraIndex === 0) || (key === "capsule" && !capsuleOpen);
+      const same = key === "saveVersion" || (key === "eraIndex" && eraIndex === 0) || (key === "lastEraRuns" && !last) || ((key === "raid" || key === "raidRestSeconds") && eraIndex === 0) || (key === "capsule" && !capsuleOpen) || (key === "defense" && !defenseOpen);
       if (!same) expect(s[key], key).not.toEqual(start[key]);
     }
     expect(parseSave(serializeSave(s), LIVE)).toEqual({ ok: true, state: s });
@@ -371,5 +387,151 @@ describe("save", () => {
 
   it("writes the current version", () => {
     expect(JSON.parse(serializeSave(createInitialState(1))).saveVersion).toBe(SAVE_VERSION);
+  });
+});
+
+describe("save version 10: defending (M6b §3.2, AC 12)", () => {
+  /** A Launch Pad (or any era) start with a raid open on the first line's income. */
+  const inEra = (era: string, seed = 1): GameState => {
+    const s = startState(seed, typicalStart(era, LIVE), LIVE);
+    const first = LIVE.eras[s.eraIndex]!.lines[0]!.id;
+    return { ...s, energy: { amount: 30, refillSeconds: 0 }, lines: { ...s.lines, [first]: { ...s.lines[first]!, level: 30, hasMechanic: true, repairing: true } } };
+  };
+  const load = (raw: unknown): GameState => {
+    const r = parseSave(JSON.stringify(raw), LIVE);
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+  /** The same state written by M6a (version 9): no defense, and an open raid without its loot cap. */
+  const asV9 = (s: GameState): Record<string, unknown> => {
+    const { defense: _d, ...raw } = JSON.parse(serializeSave(s)) as Record<string, unknown>;
+    const raid = raw.raid as Record<string, unknown> | null;
+    if (raid) delete raid.maxCoins;
+    return { ...raw, saveVersion: 9 };
+  };
+  const withEntry = (s: GameState, entry: Partial<GameState["defense"]["log"][number]> = {}): GameState => ({
+    ...s,
+    elapsedSeconds: 5000,
+    defense: {
+      ...s.defense,
+      log: [{ id: 1, raiderId: "rita", atSeconds: 4000, outcome: "stolen", stolen: 500, damagedLineId: null, revenged: false, seen: false, ...entry }],
+      nextLogId: 2,
+    },
+  });
+
+  it("loads v9 saves before and in the Launch Pad, with and without an open raid", () => {
+    for (const era of ["workshop", "factory", "launchPad", "orbit", "galaxy"]) {
+      const s = inEra(era);
+      const raided = ok(startRaid(s, "bold", 2, LIVE));
+      const reached = eraReached(s, LIVE.defense.era, LIVE);
+      const shields = reached ? LIVE.shields.atUnlock : 0;
+      expect(load(asV9(s)), era).toEqual({ ...s, defense: { ...s.defense, shields } });
+      expect(load(asV9(raided)), era).toEqual({ ...raided, defense: { ...raided.defense, shields } });
+      expect(load(asV9(raided)).raid!.maxCoins).toBe(raidLootCap(s, LIVE));
+    }
+  });
+
+  it("an open v9 raid pays exactly what it paid before (the cap of its era)", () => {
+    for (const level of ["safe", "bold", "reckless"]) {
+      for (let seed = 1; seed <= 20; seed++) {
+        const raided = ok(startRaid(inEra("launchPad", seed), level, 3, LIVE));
+        const loaded = load(asV9(raided));
+        const play = (s: GameState): GameState => {
+          for (let p = 0; s.raid !== null; p++) {
+            const opened = openSafe(s, p, LIVE);
+            s = opened.ok ? opened.state : ok(stopRaid(s, LIVE));
+          }
+          return s;
+        };
+        const a = play(raided);
+        const b = play(loaded);
+        expect(b.coins, `${level} ${seed}`).toBe(a.coins);
+        expect(b.energy, `${level} ${seed}`).toEqual(a.energy);
+      }
+    }
+  });
+
+  it("goes from v8 to v10 in one load", () => {
+    const s = ok(startRaid(inEra("launchPad"), "safe", 1, LIVE));
+    const { raidRestSeconds: _r, ...v8 } = asV9(s);
+    const raid = { ...(v8.raid as Record<string, unknown>) };
+    delete raid.stake;
+    delete raid.kind;
+    const r = parseSave(JSON.stringify({ ...v8, raid, saveVersion: 8 }), LIVE);
+    expect(r).toEqual({ ok: true, migratedFrom: 8, state: { ...s, defense: { ...s.defense, shields: 2 } } });
+  });
+
+  it("rebases the log's stamps with game time", () => {
+    const s = withEntry(inEra("launchPad"));
+    const loaded = load({ ...JSON.parse(serializeSave(s)), elapsedSeconds: 1e13 + 5000, defense: { ...s.defense, log: [{ ...s.defense.log[0]!, atSeconds: 1e13 + 4000 }] } });
+    expect(loaded.elapsedSeconds).toBe(LIVE.saveLimits.maxElapsedSeconds);
+    expect(loaded.defense.log[0]!.atSeconds).toBe(LIVE.saveLimits.maxElapsedSeconds - 1000);
+  });
+
+  it("clamps tampered shields, counter and damaged line", () => {
+    const s = inEra("launchPad");
+    const raw = JSON.parse(serializeSave(s));
+    const defense = (d: object) => load({ ...raw, defense: { ...raw.defense, ...d } }).defense;
+    expect(defense({ shields: 1e300 }).shields).toBe(3);
+    expect(defense({ shields: -4 }).shields).toBe(0);
+    expect(defense({ shields: 2.9 }).shields).toBe(2);
+    expect(defense({ countedSeconds: 1e9 }).countedSeconds).toBe(LIVE.defense.raidEverySeconds);
+    expect(defense({ countedSeconds: -1 }).countedSeconds).toBe(0);
+    const first = LIVE.eras[s.eraIndex]!.lines[0]!.id;
+    const second = LIVE.eras[s.eraIndex]!.lines[1]!.id;
+    expect(defense({ damagedLineId: first }).damagedLineId).toBe(first);
+    // Only a line of this era with a mechanic can be damaged.
+    for (const id of [second, "bicycle", "nope", 5, {}]) expect(defense({ damagedLineId: id }).damagedLineId, String(id)).toBeNull();
+    expect(defense({ nextLogId: -5 }).nextLogId).toBe(1);
+    // Structure: the defense, its numbers and its list must be there.
+    for (const broken of [{ defense: undefined }, { defense: { ...raw.defense, shields: "3" } }, { defense: { ...raw.defense, log: "x" } }, { defense: { ...raw.defense, nextLogId: null } }]) {
+      expect(parseSave(JSON.stringify({ ...raw, ...broken }), LIVE).ok, JSON.stringify(broken)).toBe(false);
+    }
+  });
+
+  it("drops log entries the game can't have written and clamps the rest", () => {
+    const s = withEntry(inEra("launchPad"));
+    const raw = JSON.parse(serializeSave(s));
+    const good = raw.defense.log[0];
+    const log = (entries: unknown[], nextLogId = 2) => load({ ...raw, defense: { ...raw.defense, log: entries, nextLogId } }).defense;
+    for (const bad of [null, 5, { ...good, raiderId: "nobody" }, { ...good, outcome: "won" }, { ...good, stolen: "5" }, { ...good, atSeconds: null }, { ...good, id: 0 }, { ...good, id: 1.5 }, { ...good, revenged: 1 }, { ...good, seen: "no" }, { ...good, damagedLineId: 7 }]) {
+      expect(log([bad]).log, JSON.stringify(bad)).toEqual([]);
+    }
+    const clamped = log([{ ...good, stolen: 1e305, atSeconds: 9e9 }]).log[0]!;
+    expect(clamped.stolen).toBe(LIVE.saveLimits.maxCoins);
+    expect(clamped.atSeconds).toBe(5000);
+    expect(log([{ ...good, outcome: "blocked", stolen: 99, damagedLineId: "jet" }]).log[0]).toMatchObject({ stolen: 0, damagedLineId: null });
+    // A repeated id is kept once; the list is cut to its limit; the next id is above every id.
+    const many = Array.from({ length: 15 }, (_, i) => ({ ...good, id: 20 - i }));
+    const cut = log([...many, { ...good, id: 20 }], 1);
+    expect(cut.log.map((e) => e.id)).toEqual([20, 19, 18, 17, 16, 15, 14, 13, 12, 11]);
+    expect(cut.nextLogId).toBe(21);
+  });
+
+  it("clamps a tampered loot cap and drops a raid without a usable one", () => {
+    const s = ok(startRaid(inEra("launchPad"), "reckless", 3, LIVE));
+    const raw = JSON.parse(serializeSave(s));
+    const raid = (fields: object) => load({ ...raw, raid: { ...raw.raid, ...fields } }).raid;
+    const cap = raidLootCap(s, LIVE);
+    expect(raid({ maxCoins: 1e300 })!.maxCoins).toBe(cap);
+    expect(raid({ maxCoins: -5 })!.maxCoins).toBe(0);
+    expect(raid({ maxCoins: cap / 2 })!.maxCoins).toBe(cap / 2);
+    for (const maxCoins of [undefined, null, "5"]) expect(raid({ maxCoins }), String(maxCoins)).toBeNull();
+  });
+
+  it("keeps a revenge raid only with its avenged log entry (M6a review, finding 2)", () => {
+    const s = withEntry(ok(startRaid(inEra("launchPad"), "safe", 1, LIVE)), { raiderId: "rita", revenged: true });
+    const revenge = { ...s, raid: { ...s.raid!, kind: "revenge" as const, targetId: "rita" } };
+    expect(load(JSON.parse(serializeSave(revenge)))).toEqual(revenge);
+    const notAvenged = { ...revenge, defense: { ...revenge.defense, log: [{ ...revenge.defense.log[0]!, revenged: false }] } };
+    expect(load(JSON.parse(serializeSave(notAvenged))).raid).toBeNull();
+    expect(load(JSON.parse(serializeSave({ ...revenge, raid: { ...revenge.raid, targetId: "rex" } }))).raid).toBeNull();
+  });
+
+  it("has no defense before the Launch Pad, whatever the save says", () => {
+    const s = inEra("factory");
+    const raw = JSON.parse(serializeSave(withEntry(s)));
+    const loaded = load({ ...raw, defense: { ...raw.defense, shields: 3, countedSeconds: 100 } });
+    expect(loaded.defense).toEqual(createInitialState(0, LIVE).defense);
   });
 });

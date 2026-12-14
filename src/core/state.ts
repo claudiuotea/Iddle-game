@@ -9,7 +9,7 @@ import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type Saf
 import type { TurboCard } from "./turboDraw";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export interface LineState {
   /** 0 = locked, >= 1 = unlocked. */
@@ -74,9 +74,9 @@ export interface EnergyState {
   refillSeconds: number;
 }
 
-/** What started a raid: the player's own choice ("normal"). M6b adds revenge. */
-export type RaidKind = "normal";
-export const RAID_KINDS: readonly RaidKind[] = ["normal"];
+/** What started a raid: the player's own choice ("normal"), or revenge on a raider from the raid log (no rest, more loot). */
+export type RaidKind = "normal" | "revenge";
+export const RAID_KINDS: readonly RaidKind[] = ["normal", "revenge"];
 
 /**
  * A raid that has started and not ended (raid.ts). Its energy is paid and everything about it is fixed and saved, so neither
@@ -96,6 +96,41 @@ export interface RaidState {
   seed: number;
   /** Positions of the opened safes, in order. */
   opened: number[];
+  /** The most coins this raid can bring home, fixed when it starts (raidLootCap then). */
+  maxCoins: number;
+}
+
+/** A raid on the player while away (defense.ts), as the raid log keeps it. */
+export interface RaidLogEntry {
+  id: number;
+  raiderId: string;
+  /** Game time of the raid (a game-time stamp: rebaseGameTime maps it). */
+  atSeconds: number;
+  outcome: "stolen" | "blocked";
+  /** Coins taken from the deposit; 0 when blocked. */
+  stolen: number;
+  /** The line it damaged, if any. */
+  damagedLineId: LineId | null;
+  /** Revenge was taken on it (once per entry). */
+  revenged: boolean;
+  /** The player has seen it on "Welcome back". */
+  seen: boolean;
+}
+
+export const RAID_OUTCOMES: readonly RaidLogEntry["outcome"][] = ["stolen", "blocked"];
+
+/** Being raided while away (defense.ts). */
+export interface DefenseState {
+  /** Whole number in [0, shields.max]. Each one blocks a raid. */
+  shields: number;
+  /** Time away counted towards the next raid, in [0, defense.raidEverySeconds]. */
+  countedSeconds: number;
+  /** The one damaged line of the era (it pays less until repaired), or null. */
+  damagedLineId: LineId | null;
+  /** Newest first, at most defense.logSize entries. */
+  log: RaidLogEntry[];
+  /** Id of the next log entry; above every id in the log. */
+  nextLogId: number;
 }
 
 /** The capsule on a flight or landed (capsule.ts). The reward is fixed when it starts. */
@@ -135,6 +170,7 @@ export interface GameState {
   /** Game seconds until the next normal raid may start (also while away); 0 = no rest. */
   raidRestSeconds: number;
   capsule: CapsuleState | null;
+  defense: DefenseState;
 }
 
 /**
@@ -177,6 +213,13 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   help: "reset",
   "turbo.boostSeconds": "reset",
   "turbo.sale": "reset",
+  /** Shields, the counter towards the next raid and the log (with its revenges) go on in the next era. */
+  "defense.shields": "kept",
+  "defense.countedSeconds": "kept",
+  "defense.log": "kept",
+  "defense.nextLogId": "kept",
+  /** The lines start over. */
+  "defense.damagedLineId": "reset",
 };
 
 export function lockedLine(): LineState {
@@ -213,6 +256,7 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
     raid: null,
     raidRestSeconds: 0,
     capsule: null,
+    defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1 },
   };
 }
 
@@ -230,14 +274,21 @@ export function byPrestigeRules(path: string, kept: unknown, fresh: unknown): un
   );
 }
 
-/** A new run: everything PRESTIGE_RULES calls "reset" starts over, the rest is kept. `next` sets what the era change decides. */
+/**
+ * A new run: everything PRESTIGE_RULES calls "reset" starts over, the rest is kept. `next` sets what the era change decides.
+ * Reaching the era of defending gives its first shields (content.shields.atUnlock, up to the max).
+ */
 export function startEra(
   state: GameState,
   next: Pick<GameState, "eraIndex" | "lastEraRuns" | "blueprints" | "coins">,
   content: Content = CONTENT,
 ): GameState {
   const fresh: GameState = { ...createInitialState(state.rngState, content), lines: freshLines(next.eraIndex, content) };
-  return { ...(byPrestigeRules("", state, fresh) as GameState), ...next };
+  const started = { ...(byPrestigeRules("", state, fresh) as GameState), ...next };
+  const { era } = content.defense;
+  if (eraReached(state, era, content) || !eraReached(next, era, content)) return started;
+  const shields = Math.min(content.shields.max, started.defense.shields + content.shields.atUnlock);
+  return { ...started, defense: { ...started.defense, shields } };
 }
 
 /**
@@ -250,7 +301,12 @@ export function startEra(
  */
 export function rebaseGameTime(state: GameState, toSeconds: number): GameState {
   const rebase = (t: number) => toSeconds - (state.elapsedSeconds - t);
-  return { ...state, elapsedSeconds: rebase(state.elapsedSeconds), recentTapTimes: state.recentTapTimes.map(rebase) };
+  return {
+    ...state,
+    elapsedSeconds: rebase(state.elapsedSeconds),
+    recentTapTimes: state.recentTapTimes.map(rebase),
+    defense: { ...state.defense, log: state.defense.log.map((e) => ({ ...e, atSeconds: rebase(e.atSeconds) })) },
+  };
 }
 
 export function currentEra(state: Pick<GameState, "eraIndex">, content: Content = CONTENT): EraDef {

@@ -254,7 +254,7 @@ export function startRaid(state: GameState, levelId: string, stake = 1, content:
       ...state,
       rngState: rng.getState(),
       energy: { ...state.energy, amount: state.energy.amount - energy },
-      raid: { levelId, targetId, unit: lootUnit(state, content), stake, kind, safes, seed, opened: [] },
+      raid: { levelId, targetId, unit: lootUnit(state, content), stake, kind, safes, seed, opened: [], maxCoins: raidLootCap(state, content) },
     },
     events: [{ type: "raidStarted", levelId, stake, kind, energy }],
   };
@@ -294,7 +294,7 @@ function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finish
 }
 
 /**
- * The raid of a loaded save, or null if the game could never have saved it. Its unit is never above what a raid can pay. Its
+ * The raid of a loaded save, or null if the game could never have saved it. Its unit and loot cap are never above what a raid can pay. Its
  * safes needn't match today's content (an update may have changed the level); they only have to be within saveLimits.
  */
 export function normalizeRaid(state: GameState, content: Content): RaidState | null {
@@ -302,14 +302,19 @@ export function normalizeRaid(state: GameState, content: Content): RaidState | n
   if (raid === null || !eraReached(state, content.raids.era, content) || !findLevel(raid.levelId, content)) return null;
   const { safes, opened, stake } = raid;
   if (!Number.isInteger(stake) || stake < 1 || stake > content.saveLimits.maxRaidStake || !RAID_KINDS.includes(raid.kind)) return null;
+  if (!Number.isFinite(raid.maxCoins)) return null;
   const { picks } = content.raids;
   const { maxRaidSafes, maxSafeUnits } = content.saveLimits;
   // With fewer safes than picks the raid would never end by itself.
   const safesPossible = safes.length >= picks && safes.length <= maxRaidSafes && safes.every((s) => safeWithin(s, maxSafeUnits, content.raids.energy.maxWithRewards));
   const openedPossible = opened.length < picks && new Set(opened).size === opened.length && opened.every((p) => safes[p] !== undefined && safes[p].kind !== "alarm");
   if (!safesPossible || !openedPossible) return null;
+  // A revenge raid needs its log entry, marked as avenged (M6a review, finding 2).
+  if (raid.kind === "revenge" && !state.defense.log.some((e) => e.raiderId === raid.targetId && e.revenged)) return null;
   const maxUnit = eraGoalCost(state, content) * content.raids.unitMaxGoalShare;
-  return { ...raid, unit: Math.min(maxUnit, Math.max(0, raid.unit)), seed: raid.seed >>> 0 };
+  // Like the unit: an edit can lower the cap but never raise it above what a raid started now could bring home.
+  const maxCoins = Math.min(raidLootCap(state, content), Math.max(0, raid.maxCoins));
+  return { ...raid, unit: Math.min(maxUnit, Math.max(0, raid.unit)), seed: raid.seed >>> 0, maxCoins };
 }
 
 /** The rest of a loaded save: within [0, the rest's length], and none before the era of raids. */
