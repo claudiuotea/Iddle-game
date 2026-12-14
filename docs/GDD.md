@@ -174,7 +174,10 @@ a higher goal alone only adds visits with nothing to do. Simulated medians (`doc
 - Collecting moves the deposit into your coins. After 30 minutes or more away, the game shows "Collect" and (from M8)
   "Watch ad: collect ×2". Every way out of that screen collects.
 - On an era change the deposit is collected automatically and counts like coins: for Blueprints, and for the money that moves along up to its limit (section 5).
-- **Raids steal from the deposit only.** Coins you have already collected are never at risk.
+- **Raids steal from the deposit only.** Coins you have already collected are never at risk. A theft (§9.2) takes part of the amount but
+  doesn't free fill time: the cap still counts from the last Collect (M6b decision H).
+- **Raid news opens "Welcome back"** by itself (M6b): after a raid while away it opens even with an empty deposit (then the button says "OK"),
+  also at the next load if the game was closed before it was dismissed. A raid rest that ended while away only adds a line when it opens anyway.
 - Open question: a paid "Vault" upgrade for +2 h (cap 10 h).
 
 ### 6.1 The capsule (Orbit, M5c)
@@ -191,6 +194,7 @@ From Orbit on, the player can send a capsule away before leaving. It is back aft
 - Rewards can take energy above 10 (overflow, up to 50). Automatic refill stops while you are at 10 or more.
 - Costs (M6a): every risk level costs **3** for a small bag; a big bag (×2) costs **6** and a huge bag (×3) **9** (§8.1). Revenge (M6b) uses the same costs.
 - Energy keeps refilling during the rest after a raid (§8.1). Nothing shortens the rest: not the Turbo energy card (+1), and not an ad (M8).
+  Revenge (§8.3) doesn't wait for the rest and never starts, restarts or shortens it.
 - Other sources: an energy safe in Bold raids (+3, times the bag size); later rewarded ad (+3, limited per day, offered only below 3 energy and
   when no rest runs), Turbo cards, daily login, missions.
 - **Energy is never sold** (user decision, 2026-12-10): not alone, not in a bundle or the starter pack, and not through the ad-free pass.
@@ -226,49 +230,72 @@ coins and energy alike.
 | Risk level | Energy (×1 / ×2 / ×3) | The 9 safes | Alarm, if all 3 are opened | Average per energy |
 |---|---|---|---|---|
 | Safe | 3 / 6 / 9 | 6 × 7.5U, 3 empty | never | 5U |
-| Bold | 3 / 6 / 9 | 3 × 10.5U, 3 × 4.5U, 1 × +3 energy, 1 empty, 1 alarm | 33% | 5U |
+| Bold | 3 / 6 / 9 | 3 × 10.5U, 3 × 4.5U, 1 × +3 energy, 1 × +1 shield (empty before the Launch Pad), 1 alarm | 33% | 5U |
 | Reckless | 3 / 6 / 9 | 2 × 25U, 3 × 8U, 2 × 3U, **2 alarms** | 58% | 5U |
 
 - **Alarm:** the raid ends right away and **all loot from this raid is lost**, also a big bag's. You only lose the energy, as agreed.
 - **Loot cap (user decision H, 2026-12-14):** the coins one raid brings home are at most **15% of the current era goal**, the bag size included.
   The screens never show more than can be paid. Energy loot isn't capped. A small bag never reaches the cap (its best is 58U = 14.5%).
-- Coins per energy are equal on purpose, at every level and bag size. Higher risk means bigger swings, not a better average. Shields join the safes in M6b.
+  The cap is **fixed when the raid starts** (M6b): changing the goal or the content later doesn't change what an open raid pays, and "Bag full!"
+  uses the same number.
+- **Shield safe (M6b):** +1 shield whatever the bag size (shields are never multiplied), only from the Launch Pad on; before that the safe is empty.
+  With the most shields (3) it gives nothing, and the level list and the safe say "Shields full" before it is opened.
+- Coins per energy are equal on purpose, at every level and bag size. Higher risk means bigger swings, not a better average.
 - The odds are always shown, so players know what they risk. Energy can't be bought (§7).
 - All numbers are rough and get tuned in M9.
 
-### 8.3 Revenge (M6)
+### 8.3 Revenge (built in M6b)
 
-- After you are raided, the raider is shown in your **Raid log** with a **Revenge** button for **24 hours**.
-- Revenge uses the same risk levels and safe-cracking minigame, but **gets past the raider's shields** and gives **+50% loot**.
-- Revenge doesn't wait for the rest after the player's own raid (§8.1); whether it starts one is decided in M6b (recommendation: no).
+- Every raid on you goes into the **Raid log** (LOG in the bottom bar) with a **Revenge** button for **24 hours** of game time, also after a raid a
+  shield blocked (decision G). Each raid can be avenged **once**; it counts as taken when the revenge raid starts.
+- Revenge is a raid on that raider with the same risk levels, bag sizes, odds and minigame, and **+50% coins** (energy loot isn't raised), within
+  the same loot cap. An alarm loses the loot like any raid. It "gets past the raider's shields": the bots have none, so there is nothing to show yet.
+- Revenge **doesn't wait for the rest** after the player's own raid, and **never starts, restarts or shortens it** (decision F). So a player can avenge
+  and raid in one visit; with 2 raids a day that is at most 2 extra raids.
+- It starts from "Welcome back", the log, or a link in the rest panel. On screen it uses a soft red (not the alarm red) and a bold comic title
+  (user decision D7).
 
 ## 9. Being raided (defending)
 
 Begins in the **Launch Pad** (era 4), together with shields and revenge. Before that nobody can be raided.
 
-### 9.1 How often (controlled by the game while raiders are bots)
+### 9.1 How often (controlled by the game while raiders are bots; built in M6b)
 
-- You can only be raided while offline, and only after a **30-minute grace period**.
-- At most **1 raid per 2 hours away**, and at most **2 raids per absence**.
-- These limits are the main tool against frustration, and stay in place when real players are added.
-- Open until the M6 plan: at most 1 or 2 raids that steal per absence. A quick simulation compares them, then the user chooses.
+- You can only be raided **while away**, never while playing, and only after a **30-minute grace period** in each absence.
+- **A counter of time away:** a raid is due after **2 hours** of counted time away (the grace period doesn't count). The counter adds up over
+  absences, so many short absences bring the same raids as one long one; it starts again at 0 after each raid.
+- **Daily limits** (any 24 hours of game time): at most **2 raids**, blocked ones included, and at most **1 theft**. And at most 1 theft per absence:
+  after a theft the absence has no more raids. A raid that the limits don't allow yet waits for a later moment of the same absence (see the M6b
+  "As built" notes: this makes long absences lose more; an open decision for M9).
+- The raider is one of the era's cast, picked at random (seeded, so the same save and return always give the same raids).
+- These limits are the main tool against frustration, and stay in place when real players are added. **They are not shown on screen** (user
+  decision D9): at most "Shields protect you while you're away".
+- Numbers: `defense` in `src/content/constants.ts`, rough until M9.
 
 ### 9.2 What happens
 
 | You have… | Result |
 |---|---|
 | 1 or more shields | The raid uses up 1 shield. Nothing else happens. |
-| 0 shields | The raider steals **30–50% of your current deposit** and **damages one business** (if none is damaged already). |
+| 0 shields | The raider steals **30–50% of the deposit at that moment** and **damages one line** with a mechanic, chosen at random (if none is damaged already). |
 
-- **Damaged business:** produces at **50%** until repaired.
-- **Repair:** costs about **15% of that line's last level-up cost**, or one rewarded ad.
-- Only one business can be damaged at a time.
-- **Return screen:** "Rex the Raider stole $12.4K and damaged your Scooter line! [Repair] [Revenge]"
+- A theft from an empty deposit still damages a line (it steals nothing).
+- **Damaged line:** pays **50%**, in play and away, until fixed. Rewards measured in income (raid loot, capsule, Turbo coin bag, rush order) and the
+  fix price use the normal income, so the damage doesn't lower them; the deposit and waiting times show the damaged rate.
+- **Fix** (the word on screen, decision D1; "repair" already names the vehicle jobs): costs **15 minutes of normal income**, whichever line it is.
+  From M8 also one rewarded ad ("Fix later" opens "Pay or watch an ad"). An era change ends the damage (the lines start over).
+- Only one line can be damaged at a time.
+- **"Welcome back"** shows the deposit first, then the news: "Rocket Rita stole $12.4K / and damaged your Jet! / Your Jet earns half until fixed."
+  with **Fix** and **Revenge**; blocked raids as one row ("Your shield stopped Rocket Rita!", "Your shields stopped 2 raids!") with the shields left.
+  Every button collects first.
+- **Raid log:** the newest raids (10 are kept, 4 shown until M10) with time ago, outcome, amount, damaged line and Revenge (time left), "Avenged" or
+  "too late".
 
 ### 9.3 Shields
 
-- Hold at most **3**. Each blocks one raid.
-- Sources: 1 free per day (daily login), sometimes found in Bold or Reckless safes, 1 rewarded ad per day, and bundles (never sold one at a time).
+- Hold at most **3**. Each blocks one raid. Shown as three pips under the energy in the HUD, from the Launch Pad on.
+- **Sources in M6b:** 2 on first reaching the Launch Pad (also for saves that were already there), and the shield safe in Bold raids (§8.2).
+- Later sources: daily login (M7), 1 rewarded ad per day (M8), bundles (never sold one at a time). A Reckless shield is not planned.
 - Later: the VIP pass raises the limit to 4.
 
 ## 10. Tapping and the Turbo meter

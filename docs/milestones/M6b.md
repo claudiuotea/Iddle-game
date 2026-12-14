@@ -292,3 +292,80 @@ The plan is **approved**. Numbers are rough and tuned in M9.
   - **D7, revenge style:** a **red that is not too intense** (not the alarm/danger red) with a **bold, angry comic font**. No blood, no gore (age rating, cartoon tone). Flames/fist art can come in M10.
   - **D9: the limits are not shown on screen** (engagement: players shouldn't know when they are safe). At most a line like "Shields protect you while you're away", with no numbers.
   - **Bottom bar ordered by priority:** Shop, Raid, Turbo, Capsule, Log (only the unlocked ones, in this order). Final placement may be tuned in M10.
+
+## As built (implementer, 2026-12-15)
+Steps 1-11 are built on `m6-raids-defense`, one commit per step. Tests: 1052 before the work, 1125 after (plus the 1 expected fail, the known
+clock-rollback trick). `npm test`, `npm run typecheck`, `npm run build` and `npm run build:test` pass after every step.
+
+### Deviations from the plan (each the simplest safe option; the brief check may disagree)
+1. **A raid's `maxCoins` that isn't a number** (a v10 save edited by hand) drops only the open raid, like other broken raid fields, instead of refusing
+   the whole save. A missing one in a v9 save is filled by the migration with `raidLootCap` (an open v9 raid pays exactly as before).
+2. **Shields at unlock live in `startEra`,** so the era change, the test saves (`startState`) and the v9 migration all give the same 2 shields; the
+   `shieldsGained` event with source `unlock` comes from `changeEra`.
+3. **Raid helpers got optional parameters instead of new functions:** `raidLayout(raid, content, state?)` (without a state: the last era's safes),
+   `raidContents(raid, maxCoins = raid.maxCoins, content)`, and the private `beginRaid(…, targetId | null, …)`. `pickTarget` is exported as `pickRaider`.
+4. **The revenge bonus is on coins only.** Energy loot keeps the plain bag size (×1.5 would give 4.5 energy). Open decision 2.
+5. **Analytics:** a revenge sends `revenge_started` instead of `raid_started` (with `kind`); `raided` sends the stolen amount as minutes of normal income
+   (one decimal), the shields left and whether a line was damaged.
+6. **Simulator:** the damage cost is measured exactly (the same return without raids and damage, against the real one) instead of `lineShare`;
+   `SimOptions.m6` is a plain on/off. The study's variants are content settings (`withoutIncomingRaids` and edited `defense` numbers).
+7. **Screens (step 10), function first:** everything in §3.8 is there, without the animations of `docs/ui/defending.md` §2.6, §2.8, §3 (crack,
+   smoke, sparks), §4.2 (fly-in) and the face in the revenge title; the found shield only pops the chip. The log shows 4 entries (10 are kept);
+   the blocked row of "Welcome back" has no REVENGE button (revenge on a blocked raid is in the log); there are no short raider names yet, so the
+   blocked row says "Your shield stopped Rocket Rita!"; the one-time hint after the first theft is left out (its text named the limits, which D9
+   removes; the first arrival note teaches shields instead). All listed in STATUS "Put off" for M10. Nothing was checked in a browser (the
+   implementer doesn't use one): the layouts at 320×568, 360×640 and 390×844 are unverified.
+8. **Bottom bar:** the buttons after the Shop take the places in the user's order (Raid, Turbo, Capsule, Log) with no gaps (`navPlaces`), so a
+   button moves one place to the right when an earlier one opens (Log is third in the Launch Pad, fourth from Orbit on).
+9. **Era news** on the moving screen for the Launch Pad: "New here: shields and revenge, deposit up to 6h". The first arrival there shows
+   "New: raiders may visit while you're away. Your 2 shields stop them, and collected coins are safe."
+10. **The fixture content** (`src/content/fixture.ts`) got the defense block (era "moon") and Bold's shield safe, so core tests cover them.
+
+### Checker test files changed (only what the new rules require)
+- `src/core/m1.qa.test.ts` (2 places), `src/core/m2.qa.test.ts`, `src/core/m3.qa.test.ts`, `src/core/m4a.qa.test.ts`: save version 9 → 10;
+  `m3.qa.test.ts` also expects the new `defense` default in a migrated M2 save, and allows `defense.era` as a fixture difference (AC 23 list).
+- `src/core/m4a.qa.test.ts`: the "absence of years" test runs with incoming raids off (`maxRaidsPerWindow: 0`), since a theft is now meant to take
+  part of a long absence's deposit.
+- `src/core/m5b.qa.test.ts`: a migrated v6 raid now has `maxCoins: raidLootCap(old)` and the `defense` default; the raid targets test includes `maxCoins`.
+- `src/core/raid.exploit.test.ts`: the fuzzed raw raid gets a `maxCoins` field (without it every fuzzed raid was dropped).
+- `src/core/eraChange.exploit.test.ts`: a `raided` event's stolen coins count as money that left the player.
+- `src/sim/m3.qa.test.ts`: the "no first-era actions" list includes `repair`.
+
+### Simulator (criterion 15), `npm run sim -- --until galaxy --runs 100` and `--m6-study incoming --runs 100`
+- `--compare --era launchPad`: every limit holds. Until Galaxy: **no S1-S4 problem** (stuck 0, broken rules 0; S3 visits without a purchase
+  24.5% at most, Impulsive in Galaxy, limit 40%).
+- Offline income lost to raids (as built), Launch Pad / Orbit / Galaxy:
+
+  | Type | Launch Pad | Orbit | Galaxy |
+  |---|---|---|---|
+  | Active | 0% | 0.3% | 0.3% |
+  | Optimizer | 0% | 0% | 1.1% |
+  | Casual | 4.3% | 7.3% | 7.2% |
+  | Impulsive | 4.4% | 3.0% | 2.5% |
+  | Slow and steady | 7.1% | **22.1%** | 13.5% |
+  | Idle | **30.1%** | **30.8%** | **29.0%** |
+
+  Returns with a loss: Idle 72-98%. Era time: Idle +19% / +6% / +16%, Slow and steady +11.7% in Galaxy. Frequent types lose the least (the principle holds).
+- **Serious by criterion 15: Idle (and Slow and steady in Orbit) lose more than 15%.** Cause: when the daily window doesn't allow a raid at its due
+  moment, the raid waits **inside the same absence** until the window frees, and then steals from a much fuller deposit. The plan's "about 2.5 h of
+  filling" holds only for raids that come on time.
+- Variants (study, same seeds): "no daily limits" gives Active about 22% and Impulsive about 26% (frequent players punished: worse); "2 thefts a day"
+  gives Slow and steady 22-26% and Casual about 15%; "no shields at the start" is close to as built.
+- **Tried and reverted** (not committed): "a raid comes only at its due moment; if the window doesn't allow it then, it waits for a later absence"
+  (one line in `creditAwayWithRaids`). Every type then loses at most about 12%: Idle 10.9 / 12.2 / 10.6%, Slow and steady 6.8 / 7.7 / 7.8%,
+  Casual 7.5 / 3.0 / 5.2%, the frequent types 2.3% or less.
+
+### Open decisions (for the user; the rule is a choice, so nothing was changed)
+1. **When the window holds a raid back** (criterion 15).
+   - *As built, it waits inside the absence:* the raid still comes in a long absence. Pro: long absences "cost a little" for sure. Con: Idle loses
+     about 30% of its offline income (aim ≤ 15%), Slow and steady up to 22%.
+   - *It waits for a later absence (tried, one line):* Pro: every type at about 12% or less, still the least for frequent players; simpler to explain
+     ("a raid comes 2 h into your counted time away"). Con: a long absence right after two raids is safe, so long absences lose a little less often.
+   - *Keep it and lower the stolen share for late raids, or cap a theft at so many hours of filling:* Pro: keeps the raid. Con: one more rule and number.
+   - **Recommendation: the later absence** (fixes the serious finding with the smallest change; M9 can raise the share if defending gets too mild).
+2. **Revenge bonus on energy loot:** coins only (as built: energy stays a whole number, energy can't be bought, so less pressure) or energy too
+   (rounded down; consistent "+50% loot" text). **Recommendation: coins only**, and the screens say "+50% loot", which M10 may make "+50% coins".
+3. **A theft from an empty deposit still damages a line** (as built, the plan's rule). Alternative: the raider skips a player with an empty deposit
+   (kinder, needs no text). **Recommendation: keep it for now** (it is rare once a mechanic works) and decide in M9.
+4. **Short raider names** ("Rex", "Rita") for the blocked row and messages need a content field per character. **Recommendation: add them in M10**
+   with the final cast art.

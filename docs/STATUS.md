@@ -1,11 +1,16 @@
 # Status and next steps
 
-Last updated: 2026-12-12 (M5c merged). Updated at the end of every milestone.
+Last updated: 2026-12-15 (M6b built, before its brief check). Updated at the end of every milestone.
 
 ## Resume here
 **M5c (the Orbit capsule) is done and merged into `main`** (2026-12-12). Next:
 **M5 is complete:** QA and final review passed (`docs/milestones/M5-review.md`), pushed to GitHub and the website.
 1. **M6, starting with a plan** for the user's approval. It includes the one-raid change (below), moved there from M5 by the user (2026-12-12).
+
+**M6b (defending) is built** on `m6-raids-defense` (2026-12-15, steps 1-11 of `docs/milestones/M6b.md`; "As built" there lists the deviations and
+the open decisions). Next: the brief M6b check, then the full M6 check. **One serious simulator finding waits for the user:** the Idle type loses
+about 30% of its offline income to raids (aim ≤ 15%), because a raid that waits for the daily window comes late in a long absence and steals from a
+fuller deposit. A one-line rule change brings every type to about 12% or less (M6b "As built", open decision 1).
 
 **M6 started 2026-12-14 on branch `m6-raids-defense`, in two parts (user decision):** M6a = the player's own raid (one at a time, 2×/3× stake, rest);
 M6b = defending (incoming raids, shields, damage and repair, raid log, revenge). Each part gets a brief check and stays on the branch; then one full
@@ -96,9 +101,9 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
-- **M6, losing too much (user's worry, 2026-12-12):** without shields, GDD §9 allows 2 raids per absence at 30-50% of the deposit each, so up to 75% of it in the worst case.
-  Proposed, not decided: at most 1 raid that steals per absence; a quick simulation compares both first. The rest between the player's own raids has nothing to do with how often they are raided.
-- **M7 and M10, the bottom bar is full:** Shop, Turbo, Raid, Capsule, and the raid log from M6. The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
+- **M6, losing too much (user's worry, 2026-12-12):** handled in M6b: at most 1 theft per absence and per 24 hours, 2 raids a day. Still open: long
+  absences lose more than the aim (M6b "As built", open decision 1).
+- **M7 and M10, the bottom bar is full:** Shop, Raid, Turbo, Capsule, Log (user's order, 2026-12-15; only the open ones, without gaps). The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
   (2026-12-12); until then M7 only needs a place that works.
 - **M10, the capsule:** Orbit also has a vehicle called "Space capsule", so one of the two could get another name or a clearly different look.
   Its landing message can be gone before "Welcome back" is closed, and the moving screen doesn't say that the rest of a flight's reward is given up.
@@ -125,6 +130,20 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
     **"Bag full!"** in the running raid when the loot cap is reached (user, 2026-12-15): the rule and a plain screen (text, faded safes, only the stop
     button) are built in M6a; its art and animation wait for M10. Every amount shown is capped, so in the rare capped
     case a row's amounts can add up to more than one raid pays. The bag choice clears after every raid (user, 2026-12-15). See how all of it fits on the screen with the rest (M9/M10).
+- **From M6b (`docs/milestones/M6b.md`, "As built"):**
+  - **M9:** the limits of being raided (2 a day, 1 theft), the stolen share (30-50%), the damage (50%), the fix price (15 minutes of income), the
+    shields at the start (2) and the max (3), the revenge bonus (+50%, coins only; whether energy loot gets it too) and its 24 hours; whether a raid
+    that the window holds back may still come later in the same absence (today it may, and the Idle type loses about 30%); whether a theft from an
+    empty deposit should still damage a line; the simulated players' choice of revenge.
+  - **M10:** the animations of `docs/ui/defending.md` (§2.6 the raider taking the coins, the shield dome and BLOCKED stamp, the count-down of the
+    deposit and the "−$" float; §2.8 the damaged card's shake and smoke after "Welcome back", the pips emptying; §3 the crack, tint and smoke on the
+    stage, the sparks after a fix; §4.2 a found shield flying to the chip; §8 #11 the face in the revenge title); the revenge art (flames or a
+    fist, user decision D7); a scrolling raid log (4 entries shown, 10 kept); short raider names ("Rex", "Rita") for the blocked row; a REVENGE button
+    on the blocked row of "Welcome back" (revenge on a blocked raid is allowed, from the log); the one-time hint after the first theft; the "Fix" price
+    in the modal assumes the deposit is collected first (it is). Check every new screen at 320×568, 360×640 and 390×844 (not checked in a browser
+    by the implementer).
+  - **M8:** "Fix later" opens "Pay or watch an ad" (decision D5); shields from a rewarded ad.
+  - **M7:** a daily shield from the login.
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)
