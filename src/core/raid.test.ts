@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT, type Content, type SafeDef } from "../content";
+import { toAnalytics } from "./analytics";
 import { changeEra, previewEraChange } from "./eraChange";
 import { startState, typicalStart } from "./eraStart";
 import { creditAway, noteWallClock, returnFromAway } from "./offline";
@@ -443,3 +444,83 @@ describe("M6a rules: bag size, rest and loot cap (M6a §3.3, §5.1)", () => {
     expect(picked.raidRestSeconds).toBe(REST);
   });
 });
+
+describe("M6a view, events and analytics (M6a §3.4, §3.5)", () => {
+  const coinsAt = (s: GameState) => raidLayout(s.raid!).flatMap((safe, i) => (safe.kind === "coins" ? [i] : []));
+
+  it("shows each level's bag sizes with their energy and the safes' amounts, already multiplied", () => {
+    const s = workshop(energy(7, 200));
+    const view = getRaids(s);
+    expect(view.minEnergy).toBe(3);
+    expect(view.rest).toBeNull();
+    for (const level of view.levels) {
+      expect(level.energy).toBe(3);
+      expect(level.stakes.map((x) => [x.stake, x.energy, x.canStart])).toEqual([[1, 3, true], [2, 6, true], [3, 9, false]]);
+      expect(level.stakes.map((x) => x.secondsToEnergy)).toEqual([0, 0, 2 * REFILL - 200]);
+      expect(level.safes).toEqual(level.stakes[0]!.safes);
+      expect(level.canStart).toBe(true);
+      for (const { stake, safes } of level.stakes) {
+        safes.forEach((x, i) => {
+          expect(x.coins).toBeCloseTo(stake * level.safes[i]!.coins, 6);
+          expect(x.energy).toBe(stake * (x.safe.kind === "energy" ? x.safe.energy : 0));
+        });
+      }
+    }
+    expect(getRaids(workshop(energy(10))).levels[0]!.stakes.map((x) => x.secondsToEnergy)).toEqual([0, 0, 0]);
+    // Before the Workshop nothing starts or refills.
+    const garage = getRaids(createInitialState(1)).levels[0]!.stakes;
+    expect(garage.map((x) => [x.canStart, x.secondsToEnergy])).toEqual([[false, 0], [false, null], [false, null]]);
+  });
+
+  it("what the view shows for a level and bag size is exactly what the opened safes pay (AC 3)", () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      for (const level of RAIDS.levels) {
+        for (const stake of [1, 2, 3]) {
+          for (const s of [workshop({ ...energy(10), coins: 0 }, seed), { ...workshop({ ...energy(10), coins: 0 }, seed), lines: strongLines(workshop()) }]) {
+            const shown = getRaids(s).levels.find((l) => l.id === level.id)!.stakes.find((x) => x.stake === stake)!.safes;
+            let x = ok(startRaid(s, level.id, stake));
+            const position = coinsAt(x)[seed % 3]!;
+            const safe = raidLayout(x.raid!)[position]!;
+            x = ok(stopRaid(ok(openSafe(x, position))));
+            expect(x.coins).toBeCloseTo(shown.find((v) => v.safe.kind === "coins" && safe.kind === "coins" && v.safe.units === safe.units)!.coins, 6);
+          }
+        }
+      }
+    }
+  });
+
+  it("during the rest no bag size can start, and the rest says what is left and the energy by then", () => {
+    const s = { ...workshop(energy(4, 100)), raidRestSeconds: 1500 };
+    const view = getRaids(s);
+    expect(view.rest).toEqual({ secondsLeft: 1500, length: RAIDS.restSeconds, energyAtEnd: 5 });
+    expect(view.levels.flatMap((l) => l.stakes).every((x) => !x.canStart)).toBe(true);
+    expect(view.levels.every((l) => !l.canStart)).toBe(true);
+    expect(getRaids({ ...s, raidRestSeconds: 3600 }).rest!.energyAtEnd).toBe(7);
+  });
+
+  it("a running raid shows its bag size and kind; its loot includes the bag size", () => {
+    let s = ok(startRaid(workshop(energy(10)), "safe", 2));
+    const p = coinsAt(s)[0]!;
+    s = ok(openSafe(s, p));
+    const view = getRaids(s).raid!;
+    expect(view).toMatchObject({ stake: 2, kind: "normal" });
+    expect(view.coins).toBeCloseTo(2 * 7.5 * s.raid!.unit, 6);
+    expect(view.safes[p]!.coins).toBeCloseTo(view.coins, 6);
+  });
+
+  it("events and analytics carry the bag size and the kind; raid_started has the energy paid", () => {
+    const started3 = startRaid(workshop(energy(10)), "bold", 3);
+    expect(started3).toMatchObject({ ok: true, events: [{ type: "raidStarted", levelId: "bold", stake: 3, kind: "normal", energy: 9 }] });
+    const s = ok(started3);
+    const p = coinsAt(s)[0]!;
+    const ended = stopRaid(ok(openSafe(s, p)));
+    expect(ended).toMatchObject({ ok: true, events: [{ type: "raidEnded", stake: 3, kind: "normal", outcome: "stopped" }] });
+    const analytics = toAnalytics([...(started3.ok ? started3.events : []), ...(ended.ok ? ended.events : [])], ok(ended));
+    expect(analytics.find((e) => e.name === "raid_started")?.params).toMatchObject({ level: "bold", stake: 3, kind: "normal", energy: 9 });
+    expect(analytics.find((e) => e.name === "raid_ended")?.params).toMatchObject({ level: "bold", stake: 3, kind: "normal", outcome: "stopped", opened: 1 });
+  });
+});
+
+function strongLines(s: GameState): GameState["lines"] {
+  return Object.fromEntries(Object.entries(s.lines).map(([id, l]) => [id, { ...l, level: 3000, hasMechanic: true, repairing: true }]));
+}

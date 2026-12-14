@@ -99,10 +99,10 @@ export function toAnalytics(events: GameEvent[], state: GameState, _content: Con
         add("turbo_card_picked", { card: e.card });
         break;
       case "raidStarted":
-        add("raid_started", { level: e.levelId });
+        add("raid_started", { level: e.levelId, stake: e.stake, kind: e.kind, energy: e.energy });
         break;
       case "raidEnded":
-        add("raid_ended", { level: e.levelId, outcome: e.outcome, opened: e.opened.length, loot_units: e.units, loot_energy: e.energy, seed: e.seed, picks: e.opened.join(",") });
+        add("raid_ended", { level: e.levelId, stake: e.stake, kind: e.kind, outcome: e.outcome, opened: e.opened.length, loot_units: e.units, loot_energy: e.energy, seed: e.seed, picks: e.opened.join(",") });
         break;
       case "capsuleSent":
         add("capsule_sent", { hours: e.hours });

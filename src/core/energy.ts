@@ -16,6 +16,18 @@ export function refillEnergy(state: Pick<GameState, "energy" | "eraIndex">, seco
   return { amount, refillSeconds: Math.max(0, total - (amount - energy.amount) * refillSeconds) };
 }
 
+/**
+ * Seconds of game time until the refill brings energy to `amount`: 0 if it is there already, null if the refill can't reach it
+ * (above the maximum, or before the era of raids).
+ */
+export function secondsUntilEnergy(state: Pick<GameState, "energy" | "eraIndex">, amount: number, content: Content): number | null {
+  const { energy } = state;
+  if (energy.amount >= amount) return 0;
+  const { max, refillSeconds } = content.raids.energy;
+  if (amount > max || !eraReached(state, content.raids.era, content)) return null;
+  return (amount - energy.amount) * refillSeconds - energy.refillSeconds;
+}
+
 /** Energy from a reward: can go above the refill's maximum, but not above what rewards may reach. */
 export function addEnergy(energy: EnergyState, reward: number, content: Content): EnergyState {
   if (reward === 0) return energy;

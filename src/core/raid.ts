@@ -6,30 +6,55 @@
  */
 import { CONTENT, type Content, type RaidLevelDef, type SafeDef } from "../content";
 import { eraGoalCost, fail, type ActionResult } from "./actions";
-import { addEnergy } from "./energy";
+import { addEnergy, refillEnergy, secondsUntilEnergy } from "./energy";
 import type { GameEvent } from "./events";
 import { withoutBoosts } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { createRng, type Rng } from "./rng";
 import { RAID_KINDS, eraReached, type GameState, type RaidKind, type RaidState } from "./state";
 
+/** What one kind of safe of a level pays, for a raid started now with one bag size. */
+export interface SafeView {
+  safe: SafeDef;
+  coins: number;
+  energy: number;
+  count: number;
+}
+
+/** A level with one bag size: its energy and what its safes pay, already multiplied (and capped). The screen never multiplies. */
+export interface RaidStakeView {
+  stake: number;
+  energy: number;
+  /** False during the rest, with too little energy, or while a raid is open. */
+  canStart: boolean;
+  /** Seconds until the refill brings enough energy for it: 0 if there is enough, null if the refill can't reach it. */
+  secondsToEnergy: number | null;
+  safes: SafeView[];
+}
+
 export interface RaidLevelView {
   id: string;
   name: string;
+  /** The plain cost (bag size 1). */
   energy: number;
-  /** What is in the safes, with the coins a raid started now would pay. */
-  safes: { safe: SafeDef; coins: number; count: number }[];
+  /** What is in the safes, with the coins a plain raid started now would pay. */
+  safes: SafeView[];
+  /** A plain raid can start. */
   canStart: boolean;
+  /** One per bag size, the plain one first. */
+  stakes: RaidStakeView[];
 }
 
 export interface RunningRaidView {
   levelId: string;
+  stake: number;
+  kind: RaidKind;
   targetId: string;
   targetName: string;
   /** By position; null = closed. A closed safe's content is never in the view. */
   safes: ({ safe: SafeDef; coins: number } | null)[];
   picksLeft: number;
-  /** The loot so far. */
+  /** The loot so far, with the bag size (and at most maxCoins). */
   coins: number;
   energy: number;
   /** The next safe is an alarm in `alarmsLeft` of `closedLeft` cases. */
@@ -46,6 +71,10 @@ export interface RaidsView {
   energy: { amount: number; max: number; /** null: nothing refills. */ secondsToNext: number | null };
   levels: RaidLevelView[];
   raid: RunningRaidView | null;
+  /** The rest after the last raid: what is left, its length, and the energy there will be when it ends. Null: no rest. */
+  rest: { secondsLeft: number; length: number; energyAtEnd: number } | null;
+  /** Energy the cheapest plain raid needs. */
+  minEnergy: number;
 }
 
 const findLevel = (levelId: string, content: Content): RaidLevelDef | undefined => content.raids.levels.find((l) => l.id === levelId);
@@ -125,17 +154,32 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
   const { amount, refillSeconds } = state.energy;
   const { max, refillSeconds: perEnergy } = content.raids.energy;
   const unit = lootUnit(state, content);
+  const maxCoins = raidLootCap(state, content);
+  const free = open && state.raid === null && state.raidRestSeconds === 0;
+  const stakeView = (level: RaidLevelDef, stake: number): RaidStakeView => {
+    const raid = { unit, stake, kind: "normal" as const };
+    const energy = level.energy * stake;
+    return {
+      stake,
+      energy,
+      canStart: free && amount >= energy,
+      secondsToEnergy: secondsUntilEnergy(state, energy, content),
+      safes: level.safes.map(({ safe, count }) => ({ safe, ...safeLoot([safe], raid, maxCoins), count })),
+    };
+  };
+  const levels = content.raids.levels.map((l): RaidLevelView => {
+    const stakes = content.raids.stakes.map((s) => stakeView(l, s));
+    const plain = stakes.find((s) => s.stake === 1) ?? stakeView(l, 1);
+    return { id: l.id, name: l.name, energy: l.energy, safes: plain.safes, canStart: plain.canStart, stakes };
+  });
+  const rest = open && state.raidRestSeconds > 0 ? state.raidRestSeconds : 0;
   return {
     open,
     energy: { amount, max, secondsToNext: open && amount < max ? perEnergy - refillSeconds : null },
-    levels: content.raids.levels.map((l) => ({
-      id: l.id,
-      name: l.name,
-      energy: l.energy,
-      safes: l.safes.map(({ safe, count }) => ({ safe, coins: unitsOf(safe) * unit, count })),
-      canStart: open && state.raid === null && state.raidRestSeconds === 0 && amount >= l.energy,
-    })),
-    raid: state.raid && runningView(state.raid, raidLootCap(state, content), content),
+    levels,
+    raid: state.raid && runningView(state.raid, maxCoins, content),
+    rest: rest > 0 ? { secondsLeft: rest, length: content.raids.restSeconds, energyAtEnd: refillEnergy(state, rest, content).amount } : null,
+    minEnergy: Math.min(...content.raids.levels.map((l) => l.energy)),
   };
 }
 
@@ -145,6 +189,8 @@ function runningView(raid: RaidState, maxCoins: number, content: Content): Runni
   const target = content.raids.targets.find((t) => t.id === raid.targetId) ?? content.raids.targets[0]!;
   return {
     levelId: raid.levelId,
+    stake: raid.stake,
+    kind: raid.kind,
     targetId: target.id,
     targetName: target.name,
     safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, coins: safeLoot([safe], raid, maxCoins).coins } : null)),
@@ -184,7 +230,7 @@ export function startRaid(state: GameState, levelId: string, stake = 1, content:
       energy: { ...state.energy, amount: state.energy.amount - energy },
       raid: { levelId, targetId, unit: lootUnit(state, content), stake, kind, safes, seed, opened: [] },
     },
-    events: [{ type: "raidStarted", levelId, energy: level.energy }],
+    events: [{ type: "raidStarted", levelId, stake, kind, energy }],
   };
 }
 
@@ -216,7 +262,7 @@ function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finish
   return {
     ok: true,
     state: addEarnings(ended, coins, content),
-    events: [...before, { type: "raidEnded", levelId, outcome, coins, units, energy, seed, opened }],
+    events: [...before, { type: "raidEnded", levelId, outcome, stake: raid.stake, kind: raid.kind, coins, units, energy, seed, opened }],
   };
 }
 
