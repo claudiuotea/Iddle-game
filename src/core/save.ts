@@ -10,9 +10,9 @@ import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
 import { normalizeCapsule } from "./capsule";
 import { normalizeEnergy } from "./energy";
-import { normalizeRaid } from "./raid";
+import { normalizeRaid, normalizeRaidRest } from "./raid";
 import { TURBO_CARDS, drawCards, type TurboCard } from "./turboDraw";
-import { SAVE_VERSION, freshLines, isLastEra, lockedLine, rebaseGameTime, type GameState, type LineState } from "./state";
+import { SAVE_VERSION, freshLines, isLastEra, lockedLine, rebaseGameTime, type GameState, type LineState, type RaidKind } from "./state";
 
 /** Thrown by serializeSave for a state that can't be saved faithfully. */
 export class SaveWriteError extends Error {}
@@ -79,6 +79,8 @@ const MIGRATIONS: Record<number, (raw: Raw, content: Content) => Raw> = {
   6: (raw) => ({ ...raw, saveVersion: 7, turbo: isObject(raw.turbo) ? { ...raw.turbo, cards: [] } : raw.turbo }),
   // v7 (M5b) -> v8 (M5c): the capsule is at home.
   7: (raw) => ({ ...raw, saveVersion: 8, capsule: null }),
+  // v8 (M5c) -> v9 (M6a): an open raid was a plain one; nobody rests.
+  8: (raw) => ({ ...raw, saveVersion: 9, raid: isObject(raw.raid) ? { ...raw.raid, stake: 1, kind: "normal" } : raw.raid, raidRestSeconds: 0 }),
 };
 
 class SaveError extends Error {
@@ -246,7 +248,11 @@ function validate(raw: Raw, content: Content): GameState {
       safes: raidSafes(raid),
       seed: num(raid, "seed"),
       opened: numbers(raid, "opened"),
+      // A stake or kind the game can't have written drops only the raid (normalizeRaid), not the whole save.
+      stake: typeof raid.stake === "number" ? raid.stake : NaN,
+      kind: (typeof raid.kind === "string" ? raid.kind : "") as RaidKind,
     },
+    raidRestSeconds: num(raw, "raidRestSeconds"),
     capsule: capsule && { flightSeconds: num(capsule, "flightSeconds"), secondsLeft: num(capsule, "secondsLeft"), pays: num(capsule, "pays") },
   };
 }
@@ -361,7 +367,7 @@ function normalize(raw: GameState, content: Content): GameState {
   const recentTapTimes = state.recentTapTimes
     .filter((t) => t > now - content.taps.windowSeconds && t <= now)
     .slice(-content.taps.maxPerSecond);
-  const fitted: GameState = { ...withLines, shopOwned, recentTapTimes, help, turbo, energy: normalizeEnergy(state.energy, content), raid: normalizeRaid({ ...withLines, shopOwned }, content), capsule: normalizeCapsule(state, content) };
+  const fitted: GameState = { ...withLines, shopOwned, recentTapTimes, help, turbo, energy: normalizeEnergy(state.energy, content), raid: normalizeRaid({ ...withLines, shopOwned }, content), raidRestSeconds: normalizeRaidRest(state, content), capsule: normalizeCapsule(state, content) };
   return turbo.charge >= content.turbo.tapsToFill ? withCards(fitted, state.turbo.cards, content) : fitted;
 }
 

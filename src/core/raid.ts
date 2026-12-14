@@ -9,7 +9,7 @@ import type { GameEvent } from "./events";
 import { withoutBoosts } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { createRng, type Rng } from "./rng";
-import { eraReached, type GameState, type RaidState } from "./state";
+import { RAID_KINDS, eraReached, type GameState, type RaidState } from "./state";
 
 export interface RaidLevelView {
   id: string;
@@ -147,7 +147,7 @@ export function startRaid(state: GameState, levelId: string, content: Content = 
       ...state,
       rngState: rng.getState(),
       energy: { ...state.energy, amount: state.energy.amount - level.energy },
-      raid: { levelId, targetId, unit: lootUnit(state, content), safes, seed, opened: [] },
+      raid: { levelId, targetId, unit: lootUnit(state, content), stake: 1, kind: "normal", safes, seed, opened: [] },
     },
     events: [{ type: "raidStarted", levelId, energy: level.energy }],
   };
@@ -191,7 +191,8 @@ function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finish
 export function normalizeRaid(state: GameState, content: Content): RaidState | null {
   const { raid } = state;
   if (raid === null || !eraReached(state, content.raids.era, content) || !findLevel(raid.levelId, content)) return null;
-  const { safes, opened } = raid;
+  const { safes, opened, stake } = raid;
+  if (!Number.isInteger(stake) || stake < 1 || stake > content.saveLimits.maxRaidStake || !RAID_KINDS.includes(raid.kind)) return null;
   const { picks } = content.raids;
   const { maxRaidSafes, maxSafeUnits } = content.saveLimits;
   // With fewer safes than picks the raid would never end by itself.
@@ -200,6 +201,12 @@ export function normalizeRaid(state: GameState, content: Content): RaidState | n
   if (!safesPossible || !openedPossible) return null;
   const maxUnit = eraGoalCost(state, content) * content.raids.unitMaxGoalShare;
   return { ...raid, unit: Math.min(maxUnit, Math.max(0, raid.unit)), seed: raid.seed >>> 0 };
+}
+
+/** The rest of a loaded save: within [0, the rest's length], and none before the era of raids. */
+export function normalizeRaidRest(state: Pick<GameState, "raidRestSeconds" | "eraIndex">, content: Content): number {
+  if (!eraReached(state, content.raids.era, content)) return 0;
+  return Math.min(content.raids.restSeconds, Math.max(0, state.raidRestSeconds));
 }
 
 function safeWithin(safe: SafeDef, maxUnits: number, maxEnergy: number): boolean {

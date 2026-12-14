@@ -282,15 +282,16 @@ describe("AC 26: saves from M2", () => {
     '{"saveVersion":3,"rngState":42,"elapsedSeconds":3900.1,"coins":19969.83942014104,"eraIndex":0,"lines":{"bicycle":{"level":12,"hasMechanic":true,"repairing":true,"progress":0.5166666666664241,"repairsCompleted":5440},"scooter":{"level":12,"hasMechanic":true,"repairing":true,"progress":0.5,"repairsCompleted":1912},"motorbike":{"level":12,"hasMechanic":true,"repairing":true,"progress":0.20000000000004547,"repairsCompleted":738}},"shopOwned":["proWrench","tapGloves"],"recentTapTimes":[],"stats":{"coinsEarnedThisRun":190140,"totalTaps":2814},"deposit":{"amount":5414400,"filledSeconds":3600,"capLevel":3},"wallClock":{"lastSeenMs":1765003900000,"firstSeenMs":1765000000000}}';
 
   it("loads into the current version and loses nothing", () => {
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(9);
     const loaded = parseSave(M2_SAVE);
     if (!loaded.ok) throw new Error(loaded.error);
     expect(loaded.migratedFrom).toBe(3);
     expect(JSON.parse(serializeSave(loaded.state))).toEqual({
       ...JSON.parse(M2_SAVE),
-      saveVersion: 8,
+      saveVersion: 9,
       energy: { amount: 5, refillSeconds: 0 },
       raid: null,
+      raidRestSeconds: 0,
       capsule: null,
       blueprints: 0,
       lastEraRuns: 0,

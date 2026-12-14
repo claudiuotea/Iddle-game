@@ -202,3 +202,77 @@ describe("raids", () => {
     expect(stopRaid(s, updated)).toEqual(stopRaid(s));
   });
 });
+
+describe("M6a saves: bag size, kind and rest (M6a §3.2)", () => {
+  /** The same state as a version 8 save: no bag size, no kind, no rest. */
+  const asV8 = (s: GameState): string => {
+    const { raidRestSeconds: _r, ...raw } = JSON.parse(serializeSave(s)) as Record<string, unknown> & { raid: Record<string, unknown> | null };
+    const raid = raw.raid && Object.fromEntries(Object.entries(raw.raid).filter(([key]) => key !== "stake" && key !== "kind"));
+    return JSON.stringify({ ...raw, saveVersion: 8, raid });
+  };
+  const coinsAt = (s: GameState) => raidLayout(s.raid!).flatMap((safe, i) => (safe.kind === "coins" ? [i] : []));
+
+  it("a version 8 raid at 0, 1 or 2 opened safes loads as a plain normal raid and pays what v8 paid", () => {
+    for (const levelId of ["safe", "bold", "reckless"]) {
+      for (let opened = 0; opened <= 2; opened++) {
+        let s = started(levelId, { coins: 1000 });
+        const picks = coinsAt(s).slice(0, 3);
+        for (const p of picks.slice(0, opened)) s = ok(openSafe(s, p));
+        const loaded = parseSave(asV8(s));
+        if (!loaded.ok) throw new Error(loaded.error);
+        expect(loaded.migratedFrom).toBe(8);
+        const v9 = loaded.state;
+        expect(v9.raid).toEqual({ ...s.raid, stake: 1, kind: "normal" });
+        expect(v9.raidRestSeconds).toBe(0);
+        // v8 paid the units of the opened safes times the unit.
+        let end = v9;
+        for (const p of picks.slice(opened)) end = end.raid ? ok(openSafe(end, p)) : end;
+        const units = picks.reduce((sum, p) => sum + (raidLayout(s.raid!)[p] as { units: number }).units, 0);
+        expect(end.raid).toBeNull();
+        expect(end.coins - 1000, `${levelId} ${opened}`).toBeCloseTo(units * s.raid!.unit, 6);
+      }
+    }
+  });
+
+  it("a version 8 save without a raid loads with no rest", () => {
+    const loaded = parseSave(asV8(workshop(energy(4))));
+    expect(loaded.ok && [loaded.state.raid, loaded.state.raidRestSeconds]).toEqual([null, 0]);
+  });
+
+  it("an edited bag size or kind drops the raid, not the save", () => {
+    const s = started("reckless");
+    const raw = JSON.parse(serializeSave(s)) as { raid: Record<string, unknown> };
+    const raidWith = (change: Record<string, unknown>) => {
+      const loaded = parseSave(JSON.stringify({ ...raw, raid: { ...raw.raid, ...change } }));
+      if (!loaded.ok) throw new Error(loaded.error);
+      return loaded.state.raid;
+    };
+    for (const stake of [0, 4, 2.5, -1, 1e300, "x", "2", null, true, [2], undefined]) expect(raidWith({ stake }), String(stake)).toBeNull();
+    for (const kind of ["revenge", "", 5, null, undefined, "Normal"]) expect(raidWith({ kind }), String(kind)).toBeNull();
+    for (const stake of [1, 2, 3]) expect(raidWith({ stake })).toEqual({ ...s.raid, stake });
+  });
+
+  it("the rest is clamped to [0, 3600] and is 0 before the Workshop; a rest that isn't a number breaks the save", () => {
+    const load = (s: GameState, raidRestSeconds: unknown) => parseSave(JSON.stringify({ ...JSON.parse(serializeSave(s)), raidRestSeconds }));
+    const rest = (s: GameState, value: unknown) => {
+      const loaded = load(s, value);
+      return loaded.ok ? loaded.state.raidRestSeconds : "broken";
+    };
+    const s = workshop();
+    expect(rest(s, -5)).toBe(0);
+    expect(rest(s, 1e300)).toBe(RAIDS.restSeconds);
+    expect(rest(s, 3600.5)).toBe(3600);
+    expect(rest(s, 1800.25)).toBe(1800.25);
+    expect(rest(createInitialState(1), 1800)).toBe(0);
+    for (const bad of ["x", null, undefined, {}]) expect(rest(s, bad), String(bad)).toBe("broken");
+  });
+
+  it("round-trips a raid with a bag size and a rest", () => {
+    const bold = started("bold");
+    const s = ok(openSafe(bold, coinsAt(bold)[0]!));
+    const withStake: GameState = { ...s, raid: { ...s.raid!, stake: 3 } };
+    expect(reload(withStake)).toEqual(withStake);
+    const resting = { ...workshop(), raidRestSeconds: 1234.5 };
+    expect(reload(resting)).toEqual(resting);
+  });
+});

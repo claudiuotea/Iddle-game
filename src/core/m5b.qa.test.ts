@@ -202,7 +202,7 @@ describe("AC 9: version 6 saves", () => {
     const old = JSON.parse(V6) as GameState;
     const s = load(V6);
     // The sale runs, so it isn't drawn and the offer is certain.
-    expect(s).toEqual({ ...old, saveVersion: 8, capsule: null, turbo: { ...old.turbo, cards: ["boost", "bag", "energy"] } });
+    expect(s).toEqual({ ...old, saveVersion: 9, capsule: null, raid: { ...old.raid!, stake: 1, kind: "normal" }, raidRestSeconds: 0, turbo: { ...old.turbo, cards: ["boost", "bag", "energy"] } });
     expect(load(V6)).toEqual(s);
     expect(reload(s)).toEqual(s);
     const end = ok(openSafe(ok(openSafe(s, 1)), 2));
@@ -218,7 +218,7 @@ describe("AC 9: version 6 saves", () => {
       const first = CONTENT.eras.find((e) => e.id === "workshop")!.lines;
       const lines = Object.fromEntries(first.map((l, i) => [l.id, { level: i === 0 ? 5 : 0, hasMechanic: false, repairing: false, progress: 0, repairsCompleted: 0 }]));
       const s = load(JSON.stringify({ ...old, eraIndex: 1, lines, raid: { ...raid, unit: 1 } }));
-      expect(s.raid).toEqual({ ...raid, unit: 1 });
+      expect(s.raid).toEqual({ ...raid, unit: 1, stake: 1, kind: "normal" });
     }
   });
 

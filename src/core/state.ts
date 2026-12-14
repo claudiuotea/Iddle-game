@@ -9,7 +9,7 @@ import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type Saf
 import type { TurboCard } from "./turboDraw";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export interface LineState {
   /** 0 = locked, >= 1 = unlocked. */
@@ -74,6 +74,10 @@ export interface EnergyState {
   refillSeconds: number;
 }
 
+/** What started a raid: the player's own choice ("normal"). M6b adds revenge. */
+export type RaidKind = "normal";
+export const RAID_KINDS: readonly RaidKind[] = ["normal"];
+
 /**
  * A raid that has started and not ended (raid.ts). Its energy is paid and everything about it is fixed and saved, so neither
  * a reload nor an update of the game can change it.
@@ -81,8 +85,11 @@ export interface EnergyState {
 export interface RaidState {
   levelId: string;
   targetId: string;
-  /** Coins per unit of loot. */
+  /** Coins per unit of loot, for a plain raid: the bag size is never multiplied in here (raid.ts, lootFactor). */
   unit: number;
+  /** Bag size: the energy paid was stake × the level's cost, and all loot is multiplied by it. */
+  stake: number;
+  kind: RaidKind;
   /** What is in the safes, by position. */
   safes: SafeDef[];
   /** What the safes were rolled from, for replays (highlight log). */
@@ -125,6 +132,8 @@ export interface GameState {
   turbo: TurboState;
   energy: EnergyState;
   raid: RaidState | null;
+  /** Game seconds until the next normal raid may start (also while away); 0 = no rest. */
+  raidRestSeconds: number;
   capsule: CapsuleState | null;
 }
 
@@ -148,6 +157,8 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   energy: "kept",
   /** An era change isn't possible during a raid. */
   raid: "reset",
+  /** The rest after a raid goes on in the next era (M6a, decision E). */
+  raidRestSeconds: "kept",
   /** Its flown part counts like the deposit (eraChange.ts). */
   capsule: "reset",
   /** The era change sets these two to their new values. */
@@ -200,6 +211,7 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
     turbo: { charge: 0, cards: [], restSeconds: 0, boostSeconds: 0, sale: null },
     energy: { amount: content.raids.energy.start, refillSeconds: 0 },
     raid: null,
+    raidRestSeconds: 0,
     capsule: null,
   };
 }
