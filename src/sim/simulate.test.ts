@@ -6,7 +6,8 @@ import { tick } from "../core/production";
 import { applyPurchase } from "../core/purchases";
 import { collectCapsule, sendCapsule } from "../core/capsule";
 import { typicalStart } from "../core/eraStart";
-import { openSafe, startRaid, stopRaid, type RunningRaidView } from "../core/raid";
+import { repairLine } from "../core/defense";
+import { openSafe, startRaid, startRevenge, stopRaid, type RunningRaidView } from "../core/raid";
 import { createInitialState, type GameState } from "../core/state";
 import { ok } from "../core/testing";
 import { pickTurboCard } from "../core/turbo";
@@ -48,7 +49,10 @@ function replay(s: GameState, action: RecordedAction) {
       return action.step === "collect" ? collectCapsule(s, SLOW) : sendCapsule(s, action.step.send, SLOW);
     case "raid":
       if (action.step === "stop") return stopRaid(s, SLOW);
+      if ("revenge" in action.step) return startRevenge(s, { entryId: action.step.revenge, levelId: action.step.start, stake: action.step.stake }, SLOW);
       return "start" in action.step ? startRaid(s, action.step.start, action.step.stake, SLOW) : openSafe(s, action.step.open, SLOW);
+    case "repair":
+      return repairLine(s, SLOW);
   }
 }
 
@@ -256,10 +260,12 @@ describe("raids (M5a)", () => {
         const { total, brokenRules } = simulatePlayer(findPreset(id), { content, seed: 5, mode, until: { kind: "days", days: 4 } }, record);
         expect(brokenRules, id).toEqual([]);
         if (mode === "fast") continue;
-        const starts = record.flatMap((a) => (a.kind === "raid" && typeof a.step === "object" && "start" in a.step ? [{ at: a.atSeconds, stake: a.step.stake }] : []));
-        expect(starts.length, id).toBe(total.raids);
+        const all = record.flatMap((a) => (a.kind === "raid" && typeof a.step === "object" && "start" in a.step ? [{ at: a.atSeconds, stake: a.step.stake, revenge: "revenge" in a.step }] : []));
+        expect(all.length, id).toBe(total.raids);
+        // Revenge (M6b) doesn't wait for the rest and doesn't change it: normal raids keep their distance.
+        const starts = all.filter((x) => !x.revenge);
         starts.slice(1).forEach((x, i) => expect(x.at - starts[i]!.at, id).toBeGreaterThanOrEqual(content.raids.restSeconds));
-        expect(starts.every((x) => content.raids.stakes.includes(x.stake))).toBe(true);
+        expect(all.every((x) => content.raids.stakes.includes(x.stake))).toBe(true);
         if (starts.length > 2) expect(starts.some((x) => x.stake > 1), id).toBe(true);
       }
     }

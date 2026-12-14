@@ -2,61 +2,55 @@ import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { typicalStart } from "../core/eraStart";
 import { presetJobs, runJob } from "./crowd";
-import { incomingRaidTimes, type M6Rules } from "./m6";
-import type { SimOptions } from "./simulate";
+import { withoutIncomingRaids } from "./m6";
+import type { RecordedAction, SimOptions } from "./simulate";
+import { simulatePlayer } from "./simulate";
+import { findPreset } from "./players";
 
-const HOUR = 3600;
-const INCOMING: NonNullable<M6Rules["incoming"]> = {
-  era: "launchPad",
-  graceSeconds: 1800,
-  everySeconds: 2 * HOUR,
-  maxThefts: 2,
-  chance: 1,
-  stealShare: [0.3, 0.5],
-  damageOutput: 0.5,
-  repairShare: 0.15,
-};
-const options = (m6?: M6Rules, era = "launchPad"): SimOptions => ({
-  content: CONTENT,
+const options = (m6: boolean, content = CONTENT): SimOptions => ({
+  content,
   seed: 7,
   mode: "fast",
   until: { kind: "era", era: "orbit" },
-  start: typicalStart(era, CONTENT),
-  ...(m6 ? { m6 } : {}),
+  start: typicalStart("launchPad", content),
+  m6,
 });
 const play = (preset: string, o: SimOptions, count = 5) => presetJobs(preset, count, o).map(runJob);
 
-describe("M6 study rules (simulator only)", () => {
-  it("raids come after the grace, at most one per block and at most maxThefts", () => {
-    let n = 0;
-    const random = () => [0, 0.9, 0.5, 0.2, 0.7, 0.1][n++ % 6]!;
-    const times = incomingRaidTimes(10 * HOUR, { ...INCOMING, maxThefts: 4 }, random);
-    expect(times.length).toBe(4);
-    expect(times[0]).toBe(1800);
-    times.forEach((t, k) => expect(t).toBeGreaterThanOrEqual(k * 2 * HOUR));
-    expect(incomingRaidTimes(1700, INCOMING, () => 0.5)).toEqual([]);
-    expect(incomingRaidTimes(10 * HOUR, { ...INCOMING, maxThefts: 1 }, () => 0.5)).toHaveLength(1);
-  });
-
-  it("without the option nothing is measured, and with it the money still adds up", () => {
-    const off = play("casual", options());
+describe("being raided in the simulator (M6b §3.9: the game's rules, measured)", () => {
+  it("measures only with the option, and with it the money still adds up and the losses fit the income", () => {
+    const off = play("casual", options(false));
     expect(off.every((r) => r.eras.every((e) => e.m6 === undefined))).toBe(true);
-    const on = play("casual", options({ incoming: INCOMING }));
+    const on = play("casual", options(true));
+    // The measurement doesn't change the game: the same players, the same results.
+    expect(on.map((r) => r.total)).toEqual(off.map((r) => r.total));
     for (const run of on) {
       expect(run.brokenRules).toEqual([]);
       for (const e of run.eras) {
         const m = e.m6!;
-        expect(m.thefts).toBeGreaterThan(0);
+        expect(m.thefts + m.blocked).toBeGreaterThan(0);
         expect(m.stolen + m.damageLost).toBeLessThanOrEqual(m.offlineGross);
-        // Two thefts of at most 50% each, plus damage of at most half the absence's income.
         expect(m.worstShare).toBeLessThan(1);
       }
     }
   });
 
-  it("is deterministic, and a shield blocks raids", () => {
-    const rules = { incoming: { ...INCOMING, maxThefts: 1, shields: { perDay: 1, max: 3 } } };
-    expect(play("idle", options(rules), 2)).toEqual(play("idle", options(rules), 2));
-    expect(play("idle", options(rules), 2).some((r) => r.eras.some((e) => e.m6!.blocked > 0))).toBe(true);
+  it("nobody is raided without the rules, and the deposit then earns what offlineGross says", () => {
+    const none = play("idle", options(true, withoutIncomingRaids(CONTENT)), 2);
+    for (const e of none.flatMap((r) => r.eras)) {
+      expect(e.m6!).toMatchObject({ thefts: 0, blocked: 0, stolen: 0, damageLost: 0, repairs: 0, revenges: 0 });
+      expect(e.m6!.offlineGross).toBeCloseTo(e.depositEarned, -Math.floor(Math.log10(e.depositEarned)) + 6);
+    }
+  });
+
+  it("players repair, take revenge with their bag rule, and are deterministic", () => {
+    const record: RecordedAction[] = [];
+    const run = simulatePlayer(findPreset("idle"), { ...options(true), seed: 3 }, record);
+    expect(run.brokenRules).toEqual([]);
+    expect(record.some((a) => a.kind === "repair")).toBe(true);
+    expect(record.some((a) => a.kind === "raid" && typeof a.step === "object" && "revenge" in a.step)).toBe(true);
+    const m = run.eras.map((e) => e.m6!);
+    expect(m.reduce((n, x) => n + x.repairs, 0)).toBe(record.filter((a) => a.kind === "repair").length);
+    expect(simulatePlayer(findPreset("idle"), { ...options(true), seed: 3 })).toEqual(run);
   });
 });

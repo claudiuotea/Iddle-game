@@ -1,38 +1,26 @@
 /**
- * The M6 study (docs/milestones/M6-sim.md): being raided (1 or 2 thefts per absence). The study of the player's own raids with a rest
- * and stakes ended with M6a, which put those rules in the game; its results stay in M6-sim.md.
- * Run: `npm run sim -- --m6-study all|incoming [--runs 1000] [--seed 1] [--set path=value ...]`. Deterministic for the same arguments. The rules it tries are
- * assumptions in src/sim/m6.ts, not game rules.
+ * The M6 study (docs/milestones/M6-sim.md), part "being raided". Since M6b the rules are the game's (src/core/defense.ts): the study compares
+ * settings of the content (defense, shields) against nobody raiding. The study of the player's own raids ended with M6a; its results stay in M6-sim.md.
+ * Run: `npm run sim -- --m6-study all|incoming [--runs 1000] [--seed 1] [--set path=value ...]`. Deterministic for the same arguments.
+ * `--set defense.…` changes the "as built" row and the base of the others.
  */
 import type { Content } from "../content";
 import { typicalStart } from "../core/eraStart";
 import { presetJobs, runCrowd } from "./crowd";
-import type { M6Rules } from "./m6";
+import { withoutIncomingRaids } from "./m6";
 import type { CrowdRun, EraMetrics } from "./metrics";
 import { PRESETS, PRESET_NAMES } from "./players";
 import type { SimOptions } from "./simulate";
 
 const DAY = 86400;
-const HOUR = 3600;
-
-const INCOMING: NonNullable<M6Rules["incoming"]> = {
-  era: "launchPad",
-  graceSeconds: 1800,
-  everySeconds: 2 * HOUR,
-  maxThefts: 2,
-  chance: 1,
-  stealShare: [0.3, 0.5],
-  damageOutput: 0.5,
-  repairShare: 0.15,
-};
 
 /** Set by m6Study for one run. */
 let content: Content;
 let runs = 0;
 let seed = 0;
 
-async function crowd(era: string, until: string, m6: M6Rules): Promise<Map<string, CrowdRun[]>> {
-  const options: SimOptions = { content, seed, mode: "fast", until: { kind: "era", era: until }, start: typicalStart(era, content), m6 };
+async function crowd(era: string, until: string, withContent: Content): Promise<Map<string, CrowdRun[]>> {
+  const options: SimOptions = { content: withContent, seed, mode: "fast", until: { kind: "era", era: until }, start: typicalStart(era, withContent), m6: true };
   const jobs = PRESETS.flatMap((p) => presetJobs(p.id, runs, options));
   const results = await runCrowd(jobs);
   const broken = results.flatMap((r) => r.brokenRules);
@@ -59,20 +47,23 @@ function table(title: string, header: string[], rows: string[][]): void {
   for (const r of rows) console.log(r.map((c, i) => c.padEnd(widths[i]!)).join("  "));
 }
 
-/** Question 1: thefts while away, at most 1 or 2 per absence, against nobody raiding. */
+/** Settings of the content to compare. */
+function variants(): { name: string; content: Content }[] {
+  const defense = (d: Partial<Content["defense"]>): Content => ({ ...content, defense: { ...content.defense, ...d } });
+  return [
+    { name: "as built (M6b)", content },
+    { name: "no shields at the start of the Launch Pad", content: { ...content, shields: { ...content.shields, atUnlock: 0 } } },
+    { name: "no daily limits (still 1 theft per absence)", content: defense({ maxRaidsPerWindow: 1e9, maxTheftsPerWindow: 1e9 }) },
+    { name: "2 thefts a day, at most 3 raids a day", content: defense({ maxTheftsPerWindow: 2, maxRaidsPerWindow: 3 }) },
+  ];
+}
+
+/** Being raided while away under each setting, against nobody raiding. */
 async function incoming(): Promise<void> {
   const eras = ["launchPad", "orbit", "galaxy"];
-  const base = await crowd("launchPad", "galaxy", {});
-  const variants = [
-    { name: "at most 1", rules: { incoming: { ...INCOMING, maxThefts: 1 } } },
-    { name: "at most 2", rules: { incoming: { ...INCOMING, maxThefts: 2 } } },
-    { name: "at most 1 (only half of the allowed raids come)", rules: { incoming: { ...INCOMING, maxThefts: 1, chance: 0.5 } } },
-    { name: "at most 1, with 1 free shield a day (max 3)", rules: { incoming: { ...INCOMING, maxThefts: 1, shields: { perDay: 1, max: 3 } } } },
-    { name: "at most 1, with 1 free shield a day (max 3), at most 2 raids a day", rules: { incoming: { ...INCOMING, maxThefts: 1, shields: { perDay: 1, max: 3 }, maxPerDay: 2 } } },
-    { name: "at most 2, with 1 free shield a day (max 3)", rules: { incoming: { ...INCOMING, maxThefts: 2, shields: { perDay: 1, max: 3 } } } },
-  ];
-  for (const v of variants) {
-    const result = await crowd("launchPad", "galaxy", v.rules);
+  const base = await crowd("launchPad", "galaxy", withoutIncomingRaids(content));
+  for (const v of variants()) {
+    const result = await crowd("launchPad", "galaxy", v.content);
     const rows: string[][] = [];
     for (const p of PRESETS) {
       for (const era of eras) {
@@ -96,7 +87,8 @@ async function incoming(): Promise<void> {
           pct(mean(damage)),
           `${pct(q(worst, 0.9))} / ${pct(Math.max(...worst))}`,
           pct(mean(raidedReturns)),
-          `${f1(mean(ms.map((e) => e.m6!.thefts)))}${v.rules.incoming?.shields ? ` (+${f1(mean(ms.map((e) => e.m6!.blocked)))} blocked)` : ""}`,
+          `${f1(mean(ms.map((e) => e.m6!.thefts)))} (+${f1(mean(ms.map((e) => e.m6!.blocked)))} blocked)`,
+          f1(mean(ms.map((e) => e.m6!.revenges))),
           `${pct(mean(repairShare))}`,
           `${f1(60 * mean(repairHours))} min`,
           String(unaffordable),
@@ -106,8 +98,8 @@ async function incoming(): Promise<void> {
       }
     }
     table(
-      `BEING RAIDED, ${v.name} theft(s) per absence (${runs} players per type)`,
-      ["Type", "era", "offline share of income", "offline income lost, mean", "of it damage", "worst absence p90 / max", "returns with a loss", "thefts", "repairs / income", "repair = minutes of damage", "unaffordable", "era time median", "era time"],
+      `BEING RAIDED, ${v.name} (${runs} players per type)`,
+      ["Type", "era", "offline share of income", "offline income lost, mean", "of it damage", "worst absence p90 / max", "returns with a loss", "thefts", "revenges", "repairs / income", "repair = minutes of damage", "unaffordable", "era time median", "era time"],
       rows,
     );
   }
