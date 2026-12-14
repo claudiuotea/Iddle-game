@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { typicalStart } from "../core/eraStart";
 import { presetJobs, runJob } from "./crowd";
-import { incomingRaidTimes, stakedContent, type M6Rules } from "./m6";
+import { incomingRaidTimes, type M6Rules } from "./m6";
 import type { SimOptions } from "./simulate";
 
 const HOUR = 3600;
@@ -38,13 +38,6 @@ describe("M6 study rules (simulator only)", () => {
     expect(incomingRaidTimes(10 * HOUR, { ...INCOMING, maxThefts: 1 }, () => 0.5)).toHaveLength(1);
   });
 
-  it("a stake costs its energy and keeps 5 units per energy", () => {
-    const safe = stakedContent(CONTENT, "safe", 9);
-    expect(safe.raids.levels.find((l) => l.id === "safe")!.energy).toBe(9);
-    expect(safe.raids.unitIncomeSeconds).toBe(CONTENT.raids.unitIncomeSeconds * 3);
-    expect(CONTENT.raids.levels.find((l) => l.id === "safe")!.energy).toBe(3);
-  });
-
   it("without the option nothing is measured, and with it the money still adds up", () => {
     const off = play("casual", options());
     expect(off.every((r) => r.eras.every((e) => e.m6 === undefined))).toBe(true);
@@ -65,14 +58,5 @@ describe("M6 study rules (simulator only)", () => {
     const rules = { incoming: { ...INCOMING, maxThefts: 1, shields: { perDay: 1, max: 3 } } };
     expect(play("idle", options(rules), 2)).toEqual(play("idle", options(rules), 2));
     expect(play("idle", options(rules), 2).some((r) => r.eras.some((e) => e.m6!.blocked > 0))).toBe(true);
-  });
-
-  it("with a rest, at most one raid per rest", () => {
-    const rest = 3600;
-    const runs = play("optimizer", options({ ownRaids: { restSeconds: rest, energyPerRaid: 3, stakes: [1, 2, 3], stakeChoice: "biggest" } }, "workshop"), 3);
-    for (const run of runs) {
-      expect(run.brokenRules).toEqual([]);
-      for (const e of run.eras) expect(e.m6!.raids).toBeLessThanOrEqual(Math.ceil(e.elapsed / rest) + 1);
-    }
   });
 });

@@ -48,7 +48,7 @@ function replay(s: GameState, action: RecordedAction) {
       return action.step === "collect" ? collectCapsule(s, SLOW) : sendCapsule(s, action.step.send, SLOW);
     case "raid":
       if (action.step === "stop") return stopRaid(s, SLOW);
-      return "start" in action.step ? startRaid(s, action.step.start, 1, SLOW) : openSafe(s, action.step.open, SLOW);
+      return "start" in action.step ? startRaid(s, action.step.start, action.step.stake, SLOW) : openSafe(s, action.step.open, SLOW);
   }
 }
 
@@ -243,6 +243,24 @@ describe("raids (M5a)", () => {
         expect(eras[0]!.raidsEarned, id).toBe(0);
         if (eras.length > 1) expect(total.raids, id).toBeGreaterThan(0);
         expect(Math.abs(total.coins + total.spent + total.leftBehind - total.earned)).toBeLessThanOrEqual(1e-6 * total.earned);
+      }
+    }
+  });
+
+  it("one raid, then the rest; the biggest bag the energy pays for; never a refused start (M6a §3.8, AC 12)", () => {
+    const content = slowedEras(FIXTURE);
+    for (const { id } of PRESETS) {
+      for (const mode of MODES) {
+        if (mode === "exact" && id === "optimizer") continue;
+        const record: RecordedAction[] = [];
+        const { total, brokenRules } = simulatePlayer(findPreset(id), { content, seed: 5, mode, until: { kind: "days", days: 4 } }, record);
+        expect(brokenRules, id).toEqual([]);
+        if (mode === "fast") continue;
+        const starts = record.flatMap((a) => (a.kind === "raid" && typeof a.step === "object" && "start" in a.step ? [{ at: a.atSeconds, stake: a.step.stake }] : []));
+        expect(starts.length, id).toBe(total.raids);
+        starts.slice(1).forEach((x, i) => expect(x.at - starts[i]!.at, id).toBeGreaterThanOrEqual(content.raids.restSeconds));
+        expect(starts.every((x) => content.raids.stakes.includes(x.stake))).toBe(true);
+        if (starts.length > 2) expect(starts.some((x) => x.stake > 1), id).toBe(true);
       }
     }
   });

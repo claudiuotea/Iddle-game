@@ -1,6 +1,7 @@
 /**
- * The M6 study (docs/milestones/M6-sim.md): being raided (1 or 2 thefts per absence) and the player's own raids with a rest.
- * Run: `npm run sim -- --m6-study all|incoming|own [--runs 1000] [--seed 1] [--set path=value ...]`. Deterministic for the same arguments. The rules it tries are
+ * The M6 study (docs/milestones/M6-sim.md): being raided (1 or 2 thefts per absence). The study of the player's own raids with a rest
+ * and stakes ended with M6a, which put those rules in the game; its results stay in M6-sim.md.
+ * Run: `npm run sim -- --m6-study all|incoming [--runs 1000] [--seed 1] [--set path=value ...]`. Deterministic for the same arguments. The rules it tries are
  * assumptions in src/sim/m6.ts, not game rules.
  */
 import type { Content } from "../content";
@@ -24,13 +25,6 @@ const INCOMING: NonNullable<M6Rules["incoming"]> = {
   damageOutput: 0.5,
   repairShare: 0.15,
 };
-
-const own = (restSeconds: number, stakeChoice: "plain" | "biggest"): NonNullable<M6Rules["ownRaids"]> => ({
-  restSeconds,
-  energyPerRaid: 3,
-  stakes: [1, 2, 3],
-  stakeChoice,
-});
 
 /** Set by m6Study for one run. */
 let content: Content;
@@ -119,53 +113,9 @@ async function incoming(): Promise<void> {
   }
 }
 
-/** Question 2: one raid, then a rest, with stakes; against today's raids in a row. */
-async function ownRaids(): Promise<void> {
-  const eras = ["workshop", "factory", "launchPad", "orbit", "galaxy"];
-  const variants: { name: string; rules: M6Rules }[] = [
-    { name: "today", rules: {} },
-    { name: "rest 30m, stakes", rules: { ownRaids: own(1800, "biggest") } },
-    { name: "rest 1h, stakes", rules: { ownRaids: own(3600, "biggest") } },
-    { name: "rest 2h, stakes", rules: { ownRaids: own(7200, "biggest") } },
-    { name: "rest 1h, plain only", rules: { ownRaids: own(3600, "plain") } },
-  ];
-  const summary: string[][] = [];
-  for (const v of variants) {
-    const result = await crowd("workshop", "galaxy", v.rules);
-    const perEra: string[][] = [];
-    for (const p of PRESETS) {
-      const players = result.get(p.id)!;
-      const all = players.flatMap((r) => eras.map((era) => eraOf(r, era)!));
-      const perDay = (e: EraMetrics, x: number) => x / Math.max(e.elapsed / DAY, 1e-9);
-      const share = all.map((e) => (e.earned > 0 ? e.raidsEarned / e.earned : 0));
-      const firstGalaxy = players.map((r) => eras.reduce((s, era) => s + eraOf(r, era)!.elapsed, 0));
-      summary.push([
-        v.name,
-        PRESET_NAMES[p.id]!,
-        f1(mean(all.map((e) => perDay(e, e.m6!.raids)))),
-        `${pct(mean(share))} (p10 ${pct(q(share, 0.1))}, p90 ${pct(q(share, 0.9))})`,
-        f1(mean(all.map((e) => perDay(e, e.m6!.energyWasted)))),
-        `${days(q(firstGalaxy, 0.1))} / ${days(q(firstGalaxy, 0.5))} / ${days(q(firstGalaxy, 0.9))}`,
-      ]);
-      for (const era of eras) {
-        const ms = players.map((r) => eraOf(r, era)!);
-        const sh = ms.map((e) => (e.earned > 0 ? e.raidsEarned / e.earned : 0));
-        perEra.push([PRESET_NAMES[p.id]!, era, f1(mean(ms.map((e) => perDay(e, e.m6!.raids)))), pct(mean(sh)), f1(mean(ms.map((e) => perDay(e, e.m6!.energyWasted))))]);
-      }
-    }
-    table(`OWN RAIDS per era: ${v.name}`, ["Type", "era", "raids/day", "share of income", "energy wasted/day"], perEra);
-  }
-  table(
-    `OWN RAIDS, all eras from the Workshop to the first Galaxy (${runs} players per type)`,
-    ["Variant", "Type", "raids/day", "share of income (mean over eras)", "energy wasted/day", "Workshop to first Galaxy p10 / median / p90"],
-    summary,
-  );
-}
-
-/** Prints the study's tables. `only`: one of the two questions. */
-export async function m6Study(withContent: Content, settings: { runs: number; seed: number; only: "all" | "incoming" | "own" }): Promise<void> {
+/** Prints the study's tables. The question of the player's own raids left with M6a (the rules are in the game now). */
+export async function m6Study(withContent: Content, settings: { runs: number; seed: number }): Promise<void> {
   content = withContent;
   ({ runs, seed } = settings);
-  if (settings.only !== "own") await incoming();
-  if (settings.only !== "incoming") await ownRaids();
+  await incoming();
 }

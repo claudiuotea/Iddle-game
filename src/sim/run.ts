@@ -51,7 +51,7 @@ const HELP = `Usage: npm run sim -- [options]
   --workers <n>            worker threads (default: half the processor threads, at most 8)
   --save-eras <dir>        only write one save file per era, at its beginning (see README.md)
   --json <file>            also write the results as JSON, e.g. sim-reports/x.json
-  --m6-study <part>        the M6 study (docs/milestones/M6-sim.md): all, incoming or own; with --runs, --seed and --set only
+  --m6-study <part>        the M6 study (docs/milestones/M6-sim.md): all or incoming (the same since M6a); with --runs, --seed and --set only
 `;
 
 const DEFAULT_RUNS = 1000;
@@ -226,9 +226,9 @@ async function main(): Promise<void> {
   if (args["save-eras"] !== undefined) return writeEraSaves(args["save-eras"], seed, content);
   const study = args["m6-study"];
   if (study !== undefined) {
-    if (study !== "all" && study !== "incoming" && study !== "own") throw new UsageError(`--m6-study must be all, incoming or own, got "${study}"`);
+    if (study !== "all" && study !== "incoming") throw new UsageError(`--m6-study must be all or incoming, got "${study}"`);
     if (args.set) console.log(`content changed: ${args.set.join(", ")}`);
-    return m6Study(content, { runs: args.runs === undefined ? DEFAULT_RUNS : integer("runs", args.runs, 1), seed, only: study });
+    return m6Study(content, { runs: args.runs === undefined ? DEFAULT_RUNS : integer("runs", args.runs, 1), seed });
   }
 
   const firstEra = content.eras[0]!.id;

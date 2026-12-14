@@ -40,8 +40,13 @@ export interface PlayerTraits {
     level: string;
     /** stopsWell: stops when going on is worth less on average; goesOn: always opens everything. */
     nerves: "stopsWell" | "goesOn";
-    /** atOnce: as soon as there is enough energy; whenFull: only with full energy; lateInEra: saves it until half the goal is there (to see if that pays). */
+    /**
+     * When the player raids (one raid, then the rest): atOnce: as soon as a raid can start; whenFull: once energy is full;
+     * lateInEra: saves it until half the goal is there (to see if that pays).
+     */
     spends: "atOnce" | "whenFull" | "lateInEra";
+    /** The bag size: plain (1) or the biggest the energy pays for. */
+    stake: "plain" | "biggest";
   };
 }
 
@@ -59,7 +64,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 1,
     waitsForReturn: "never",
     waitsForOrders: false,
-    raids: { level: "bold", nerves: "stopsWell", spends: "atOnce" },
+    raids: { level: "bold", nerves: "stopsWell", spends: "atOnce", stake: "biggest" },
   },
   {
     id: "optimizer",
@@ -74,7 +79,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 0,
     waitsForReturn: "never",
     waitsForOrders: false,
-    raids: { level: "reckless", nerves: "stopsWell", spends: "atOnce" },
+    raids: { level: "reckless", nerves: "stopsWell", spends: "atOnce", stake: "biggest" },
   },
   {
     id: "casual",
@@ -89,7 +94,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 1,
     waitsForReturn: "never",
     waitsForOrders: false,
-    raids: { level: "bold", nerves: "goesOn", spends: "atOnce" },
+    raids: { level: "bold", nerves: "goesOn", spends: "atOnce", stake: "biggest" },
   },
   {
     id: "impulsive",
@@ -104,7 +109,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 0.25,
     waitsForReturn: "never",
     waitsForOrders: false,
-    raids: { level: "reckless", nerves: "goesOn", spends: "atOnce" },
+    raids: { level: "reckless", nerves: "goesOn", spends: "atOnce", stake: "biggest" },
   },
   {
     id: "slow",
@@ -119,7 +124,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 0,
     waitsForReturn: "never",
     waitsForOrders: false,
-    raids: { level: "safe", nerves: "goesOn", spends: "whenFull" },
+    raids: { level: "safe", nerves: "goesOn", spends: "whenFull", stake: "biggest" },
   },
   {
     id: "idle",
@@ -134,7 +139,7 @@ export const PRESETS: PlayerTraits[] = [
     savesBetweenVisits: 1,
     waitsForReturn: "never",
     waitsForOrders: false,
-    raids: { level: "safe", nerves: "goesOn", spends: "atOnce" },
+    raids: { level: "safe", nerves: "goesOn", spends: "atOnce", stake: "biggest" },
   },
 ];
 

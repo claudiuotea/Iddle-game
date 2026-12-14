@@ -25,7 +25,7 @@ import { getTurbo, pickTurboCard, type TurboCard } from "../core/turbo";
 import { getGoal } from "../core/view";
 import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RepeatRun, type RunMetrics, type RunTotals } from "./metrics";
 import { VARIATION, hashSeed, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
-import { damageCostPerHour, incomingRaidTimes, lastLevelUpCost, lineShare, newM6Stats, producingLines, stakedContent, type M6Rules } from "./m6";
+import { damageCostPerHour, incomingRaidTimes, lastLevelUpCost, lineShare, newM6Stats, producingLines, type M6Rules } from "./m6";
 import { eraIndexOf, startState, type EraStart } from "../core/eraStart";
 import {
   cheapestCost,
@@ -60,7 +60,7 @@ export type RecordedAction =
   | { atSeconds: number; kind: "buy"; option: PurchaseOption }
   | { atSeconds: number; kind: "order" }
   | { atSeconds: number; kind: "card"; card: TurboCard }
-  | { atSeconds: number; kind: "raid"; step: { start: string } | { open: number } | "stop" }
+  | { atSeconds: number; kind: "raid"; step: { start: string; stake: number } | { open: number } | "stop" }
   | { atSeconds: number; kind: "capsule"; step: { send: number } | "collect" };
 
 /** Fake wall clock at the start (ms since the epoch); the simulator never reads the real clock. */
@@ -143,8 +143,6 @@ class PlayerRun {
   /** A sale was active when the player decided: its end changes the prices. */
   private decidedOnSale = false;
   private visitEnd = 0;
-  /** This visit's energy is being spent (players who wait until it is full). */
-  private spendingEnergy = false;
 
   private lostToCap = false;
   /** Active time since when nothing is affordable, or null. */
@@ -175,8 +173,6 @@ class PlayerRun {
 
   // The M6 study (only with options.m6).
   private readonly defenseRng: Rng;
-  /** Game time at which the rest after the player's own raid ends. */
-  private restEndsAt = Number.NEGATIVE_INFINITY;
   /** The line damaged by a theft and not repaired yet (in the study, repairs happen on return). */
   private damaged: LineId | null = null;
   private shields = 0;
@@ -185,7 +181,6 @@ class PlayerRun {
   private readonly raidsByDay = new Map<number, number>();
   /** Where this player's days begin (seconds of game time), so day limits don't line up with the start of an era. */
   private readonly dayOffset: number;
-  private readonly staked = new Map<string, Content>();
 
   constructor(
     private readonly preset: PlayerTraits,
@@ -262,7 +257,6 @@ class PlayerRun {
     this.visits++;
     this.era.visits++;
     this.visitHadPurchase = false;
-    this.spendingEnergy = false;
     this.savesThisVisit = this.savingRng.next() < this.traits.savesBetweenVisits;
     this.decide();
     const { lookSeconds } = this.traits;
@@ -478,21 +472,23 @@ class PlayerRun {
     if (card === "sale") this.decide();
   }
 
+  /** One raid, then the rest: whether the player starts one now. */
   private wantsRaid(state: GameState): boolean {
-    const { level, spends } = this.traits.raids;
-    const { era, energy, levels } = this.content.raids;
-    if (!eraReached(state, era, this.content) || state.raidRestSeconds > 0) return false;
-    const own = this.options.m6?.ownRaids;
-    if (own) {
-      // One raid, then a rest; with enough energy for a plain raid (or full energy for those who wait for it).
-      if (state.elapsedSeconds < this.restEndsAt || state.energy.amount < own.energyPerRaid) return false;
-      if (spends === "lateInEra") return state.coins >= eraGoalCost(state, this.content) / 2;
-      return spends === "atOnce" || state.energy.amount >= energy.max;
-    }
-    if (state.energy.amount < levels.find((l) => l.id === level)!.energy) return false;
+    const { spends } = this.traits.raids;
+    if (this.raidStake(state) === null) return false;
     if (spends === "lateInEra") return state.coins >= eraGoalCost(state, this.content) / 2;
-    // A player who waits for full energy then spends all of it in this visit.
-    return spends === "atOnce" || state.energy.amount >= energy.max || this.spendingEnergy;
+    return spends === "atOnce" || state.energy.amount >= this.content.raids.energy.max;
+  }
+
+  /** The bag size the player would take now (plain, or the biggest the energy pays for), or null if no raid can start. */
+  private raidStake(state: GameState): number | null {
+    const { era, levels } = this.content.raids;
+    // Cheap checks first: this runs at every look.
+    if (!eraReached(state, era, this.content) || state.raidRestSeconds > 0 || state.raid !== null) return null;
+    if (state.energy.amount < Math.min(...levels.map((l) => l.energy))) return null;
+    const level = getRaids(state, this.content).levels.find((l) => l.id === this.traits.raids.level)!;
+    const possible = level.stakes.filter((s) => s.canStart && (this.traits.raids.stake === "biggest" || s.stake === 1));
+    return possible.at(-1)?.stake ?? null;
   }
 
   private collectLandedCapsule(): void {
@@ -517,35 +513,27 @@ class PlayerRun {
 
   /** A whole raid at one look; its few seconds are left out. Safes are opened from the first position on: the order is random anyway. */
   private playRaid(): void {
-    this.spendingEnergy = true;
+    const { content } = this;
     const act = (result: ActionResult, step: Extract<RecordedAction, { kind: "raid" }>["step"]) => {
       if (!result.ok) throw new Error(`raid failed: ${result.reason}`);
       this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "raid", step });
       this.accept(result.state, result.events);
     };
     const { level, nerves } = this.traits.raids;
+    const stake = this.raidStake(this.state) ?? 1;
+    const started = startRaid(this.state, level, stake, content);
+    if (!started.ok) {
+      // The player only raids when the view says a raid can start: core refusing it is a broken rule (M6a §5.1, AC 12).
+      this.brokenRules.add(`a raid starts only when the rules allow it (${started.reason})`);
+      return;
+    }
     this.raids++;
-    const content = this.raidContent(level);
-    act(startRaid(this.state, level, 1, content), { start: level });
+    act(started, { start: level, stake });
     for (let position = 0; this.state.raid !== null; position++) {
       if (nerves === "stopsWell" && stopsRaid(getRaids(this.state, content).raid!, content)) act(stopRaid(this.state, content), "stop");
       else act(openSafe(this.state, position, content), { open: position });
     }
-    const own = this.options.m6?.ownRaids;
     if (this.options.m6) this.era.m6.raids++;
-    if (own) this.restEndsAt = this.state.elapsedSeconds + own.restSeconds;
-  }
-
-  /** The content a raid starts with: today's, or in the M6 study the level at its new price with the chosen stake. */
-  private raidContent(level: string): Content {
-    const own = this.options.m6?.ownRaids;
-    if (!own) return this.content;
-    const affordable = own.stakes.filter((s) => s * own.energyPerRaid <= this.state.energy.amount);
-    const stake = own.stakeChoice === "plain" ? 1 : Math.max(1, ...affordable);
-    const energy = stake * own.energyPerRaid;
-    const key = `${level}:${energy}`;
-    if (!this.staked.has(key)) this.staked.set(key, stakedContent(this.content, level, energy));
-    return this.staked.get(key)!;
   }
 
   private endBroke(): void {
@@ -664,15 +652,9 @@ class PlayerRun {
       wait = Math.min(wait, turbo.restSeconds + (this.content.turbo.tapsToFill - turbo.charge) / perSecond);
     }
     if (flying) wait = Math.min(wait, capsule.secondsLeft);
+    // The end of the rest, or the next energy once the rest is over.
     const { refillSeconds } = this.content.raids.energy;
-    const own = this.options.m6?.ownRaids;
-    if (own) {
-      // The end of the rest, or the next energy once the rest is over.
-      if (!raids && this.state.elapsedSeconds < this.restEndsAt) wait = Math.min(wait, this.restEndsAt - this.state.elapsedSeconds);
-      else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
-        wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
-      }
-    } else if (!raids && this.state.raidRestSeconds > 0) wait = Math.min(wait, this.state.raidRestSeconds);
+    if (!raids && this.state.raidRestSeconds > 0) wait = Math.min(wait, this.state.raidRestSeconds);
     else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
       wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
     }

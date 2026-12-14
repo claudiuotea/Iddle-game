@@ -1,7 +1,7 @@
 /**
- * Rules for the M6 study (docs/milestones/M6-sim.md) that are not in the game yet: a rest after the player's own raid, a stake, and
- * being raided while away (thefts and damage). They exist only in the simulator, as options that are off by default.
- * ASSUMPTIONS, not game rules: the M6 build decides the real ones in src/core/.
+ * Rules for the M6 study (docs/milestones/M6-sim.md) that are not in the game yet: being raided while away (thefts and damage). They
+ * exist only in the simulator, as options that are off by default. ASSUMPTIONS, not game rules: M6b decides the real ones in src/core/.
+ * The study's other half (a rest after the player's own raid, and stakes) is in the game since M6a; its results stay in M6-sim.md.
  */
 import type { Content, LineId } from "../content";
 import { withoutBoosts } from "../core/modifiers";
@@ -9,16 +9,6 @@ import { incomePerSecond, lineStats } from "../core/production";
 import { currentEra, type GameState } from "../core/state";
 
 export interface M6Rules {
-  /** One raid at a time, then a rest. Missing: today's rules (raids in a row until the energy is used). */
-  ownRaids?: {
-    restSeconds: number;
-    /** Energy of a plain raid at every level. */
-    energyPerRaid: number;
-    /** Allowed stakes, e.g. [1, 2, 3]: stake s costs s × energyPerRaid and pays s × the loot. */
-    stakes: number[];
-    /** plain: always stake 1; biggest: the biggest stake the energy pays for. */
-    stakeChoice: "plain" | "biggest";
-  };
   /** Being raided while away. Missing: nobody is raided (today). */
   incoming?: {
     era: string;
@@ -44,7 +34,7 @@ export interface M6Rules {
 
 /** What the study measures per era. */
 export interface M6EraStats {
-  /** The player's own raids, and energy that couldn't refill because it was at its limit (in energy). */
+  /** The player's own raids (with options.m6), and energy that couldn't refill because it was at its limit (in energy). */
   raids: number;
   energyWasted: number;
   /** Returns from time away, those of 30 minutes or more, and those that showed a theft. */
@@ -120,23 +110,4 @@ export function lastLevelUpCost(state: GameState, lineId: LineId, content: Conte
 /** Income per hour that the damage takes from the line (offline rate, without boosts). */
 export function damageCostPerHour(state: GameState, lineId: LineId, damageOutput: number, content: Content): number {
   return (1 - damageOutput) * lineStats(withoutBoosts(state), lineId, content).incomePerSecond * 3600;
-}
-
-/**
- * A copy of the content in which the level costs `energy` (the stake included) and its loot unit is scaled so the level still pays
- * its usual amount per energy (5U). The energy safe of Bold stays at +2 (assumption).
- */
-export function stakedContent(content: Content, levelId: string, energy: number): Content {
-  const level = content.raids.levels.find((l) => l.id === levelId)!;
-  // 5U per energy at the new price: e.g. Safe (1 energy today) at 3 energy pays 3× its loot, a 3× stake (9 energy) 9×.
-  const factor = energy / level.energy;
-  return {
-    ...content,
-    raids: {
-      ...content.raids,
-      unitIncomeSeconds: content.raids.unitIncomeSeconds * factor,
-      unitMaxGoalShare: content.raids.unitMaxGoalShare * factor,
-      levels: content.raids.levels.map((l) => (l.id === levelId ? { ...l, energy } : l)),
-    },
-  };
 }
