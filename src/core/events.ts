@@ -41,6 +41,8 @@ export type GameEvent =
       seed: number;
       opened: number[];
     }
+  /** A raid on the player while away (defense.ts); `stolen` is 0 and `damagedLineId` null when a shield blocked it. */
+  | { type: "raided"; entryId: number; raiderId: string; outcome: "stolen" | "blocked"; stolen: number; damagedLineId: LineId | null; shieldsLeft: number }
   | { type: "lineRepaired"; lineId: LineId; cost: number }
   | { type: "capsuleSent"; hours: number; pays: number }
   | { type: "capsuleCollected"; hours: number; pays: number }

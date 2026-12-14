@@ -37,7 +37,7 @@ describe("returnFromAway", () => {
   it("first return on a new game only stamps the wall clock (AC 1)", () => {
     const s = deepFreeze(createInitialState(1));
     const { state, report } = returnFromAway(s, T);
-    expect(report).toEqual({ mode: "none", awaySeconds: 0, creditedSeconds: 0, notStoredSeconds: 0, earned: 0, clock: "first", rawDeltaSeconds: null });
+    expect(report).toEqual({ mode: "none", awaySeconds: 0, creditedSeconds: 0, notStoredSeconds: 0, earned: 0, clock: "first", rawDeltaSeconds: null, raidIds: [], raidRestEnded: false });
     expect(state).toEqual({ ...s, wallClock: { lastSeenMs: T, firstSeenMs: T } });
     expect(depositCapSeconds(s)).toBe(7200);
   });
@@ -49,7 +49,7 @@ describe("returnFromAway", () => {
     expect(state.coins).toBe(s.coins);
     expect(state.stats).toEqual(s.stats);
     expect(state.elapsedSeconds).toBe(s.elapsedSeconds + 7200);
-    expect(report).toEqual({ mode: "deposit", awaySeconds: 7200, creditedSeconds: 7200, notStoredSeconds: 0, earned: 48_000, clock: "ok", rawDeltaSeconds: 7200 });
+    expect(report).toEqual({ mode: "deposit", awaySeconds: 7200, creditedSeconds: 7200, notStoredSeconds: 0, earned: 48_000, clock: "ok", rawDeltaSeconds: 7200, raidIds: [], raidRestEnded: false });
     expect(state.wallClock).toEqual({ lastSeenMs: T + 2 * HOUR, firstSeenMs: T });
   });
 

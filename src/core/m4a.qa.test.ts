@@ -155,7 +155,9 @@ describe("time away and the era change", () => {
   it("an absence of years before the move gives at most the cap, and the promise still holds", () => {
     const t0 = 1_700_000_000_000;
     const s = noteWallClock(running(4, 150, { deposit: { amount: 0, filledSeconds: 0, capLevel: 5 } }), t0);
-    const back = returnFromAway(s, t0 + 3 * 365 * 24 * HOUR * 1000).state;
+    // M6b: without raids on the player (they are checked with M6b's criteria).
+    const noRaids = { ...CONTENT, defense: { ...CONTENT.defense, maxRaidsPerWindow: 0 } };
+    const back = returnFromAway(s, t0 + 3 * 365 * 24 * HOUR * 1000, noRaids).state;
     expect(back.deposit.amount / (incomePerSecond(s) * 8 * HOUR)).toBeCloseTo(1, 3);
     const rich = { ...ok(collectDeposit(back)), coins: 1e34 };
     expect(ok(changeEra(rich))).toMatchObject({ coins: previewEraChange(rich).carried, blueprints: previewEraChange(rich).blueprintsAfter });

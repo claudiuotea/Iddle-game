@@ -4,10 +4,14 @@
  */
 import { CONTENT, type Content } from "../content";
 import { cannotPay, fail, type ActionResult } from "./actions";
+import type { GameEvent } from "./events";
 import { normalState } from "./modifiers";
+import { creditAway } from "./offline";
 import { roundPrice } from "./price";
-import { playIncomePerSecond } from "./production";
-import { eraReached, type DefenseState, type GameState, type RaidLogEntry } from "./state";
+import { playIncomePerSecond, type LineCompletion } from "./production";
+import { pickRaider } from "./raid";
+import { createRng } from "./rng";
+import { currentEra, eraReached, type DefenseState, type GameState, type RaidLogEntry } from "./state";
 
 /** Defense before its era, and at the start of a game. */
 export const NO_DEFENSE: DefenseState = { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1 };
@@ -64,4 +68,101 @@ export function repairLine(state: GameState, content: Content = CONTENT): Action
     state: { ...state, coins: state.coins - cost, defense: { ...state.defense, damagedLineId: null } },
     events: [{ type: "lineRepaired", lineId, cost }],
   };
+}
+
+/**
+ * The earliest game time from which the window allows `max` more entries of `entries`: at most max − 1 of them may lie in the last window.
+ * -Infinity if there are fewer than `max`, Infinity if none are allowed at all.
+ */
+function windowFreeAt(entries: readonly RaidLogEntry[], max: number, windowSeconds: number): number {
+  if (max < 1) return Number.POSITIVE_INFINITY;
+  const times = entries.map((e) => e.atSeconds).sort((a, b) => b - a);
+  const blocking = times[max - 1];
+  return blocking === undefined ? Number.NEGATIVE_INFINITY : blocking + windowSeconds;
+}
+
+/**
+ * A raid on the player now (game time state.elapsedSeconds). A shield blocks it; otherwise it steals a share of the deposit and, if no line is
+ * damaged yet, damages a random line with a mechanic. The raider is one of the bots of the eras reached so far. Rolled with the saved rng.
+ */
+function raidNow(state: GameState, content: Content): { state: GameState; entry: RaidLogEntry } {
+  const rng = createRng(state.rngState);
+  const raiderId = pickRaider(state, rng, content);
+  const { defense, deposit } = state;
+  const base = { id: defense.nextLogId, raiderId, atSeconds: state.elapsedSeconds, revenged: false, seen: false };
+  let entry: RaidLogEntry;
+  let next: GameState;
+  if (defense.shields > 0) {
+    entry = { ...base, outcome: "blocked", stolen: 0, damagedLineId: null };
+    next = { ...state, defense: { ...defense, shields: defense.shields - 1 } };
+  } else {
+    const [low, high] = content.defense.stealShare;
+    const stolen = Math.min(deposit.amount, (low + rng.next() * (high - low)) * deposit.amount);
+    let damagedLineId: string | null = null;
+    if (defense.damagedLineId === null) {
+      const automated = currentEra(state, content).lines.filter((l) => state.lines[l.id]?.hasMechanic);
+      if (automated.length > 0) damagedLineId = automated[rng.int(0, automated.length - 1)]!.id;
+    }
+    entry = { ...base, outcome: "stolen", stolen, damagedLineId };
+    // The theft doesn't give back deposit time (M5 review, note 2; decision H).
+    next = { ...state, deposit: { ...deposit, amount: deposit.amount - stolen }, defense: { ...defense, damagedLineId: damagedLineId ?? defense.damagedLineId } };
+  }
+  const log = [entry, ...next.defense.log].slice(0, content.defense.logSize);
+  return { state: { ...next, rngState: rng.getState(), defense: { ...next.defense, log, nextLogId: entry.id + 1 } }, entry };
+}
+
+/**
+ * creditAway with the raids on the player (M6b §3.3): the absence is split at each raid, so the deposit and the damage are exact at every
+ * moment. Only time after the grace of this absence counts towards the next raid. A due raid comes at once if the limits allow a theft (none yet
+ * in this absence, fewer than maxTheftsPerWindow and fewer than maxRaidsPerWindow raids in the last window), else it waits with its counter
+ * full, in this absence or the next ones. Before the era of defending it is creditAway.
+ */
+export function creditAwayWithRaids(
+  state: GameState,
+  awaySeconds: number,
+  content: Content = CONTENT,
+): { state: GameState; creditedSeconds: number; earned: number; completed: LineCompletion[]; raidIds: number[]; events: GameEvent[] } {
+  if (!eraReached(state, content.defense.era, content)) return { ...creditAway(state, awaySeconds, content), raidIds: [], events: [] };
+  const rules = content.defense;
+  const start = state.elapsedSeconds;
+  let s = state;
+  /** Seconds of this absence already credited. */
+  let done = 0;
+  let creditedSeconds = 0;
+  let earned = 0;
+  const completed: LineCompletion[] = [];
+  const raidIds: number[] = [];
+  const events: GameEvent[] = [];
+  const credit = (seconds: number) => {
+    const part = creditAway(s, seconds, content);
+    s = part.state;
+    creditedSeconds += part.creditedSeconds;
+    earned += part.earned;
+    completed.push(...part.completed);
+  };
+
+  let stolen = false;
+  while (!stolen) {
+    const countFrom = Math.max(done, rules.graceSeconds);
+    const due = countFrom + (rules.raidEverySeconds - s.defense.countedSeconds);
+    const { log } = s.defense;
+    const free = Math.max(
+      windowFreeAt(log, rules.maxRaidsPerWindow, rules.windowSeconds),
+      windowFreeAt(log.filter((e) => e.outcome === "stolen"), rules.maxTheftsPerWindow, rules.windowSeconds),
+    );
+    const at = Math.max(due, free - start);
+    if (at > awaySeconds) break;
+    credit(at - done);
+    done = at;
+    const raid = raidNow({ ...s, defense: { ...s.defense, countedSeconds: 0 } }, content);
+    s = raid.state;
+    const { entry } = raid;
+    raidIds.push(entry.id);
+    events.push({ type: "raided", entryId: entry.id, raiderId: entry.raiderId, outcome: entry.outcome, stolen: entry.stolen, damagedLineId: entry.damagedLineId, shieldsLeft: s.defense.shields });
+    stolen = entry.outcome === "stolen";
+  }
+  // The rest of the absence counts towards the next raid (none after a theft: that time counts too, at most one raid's worth).
+  const counted = Math.min(rules.raidEverySeconds, s.defense.countedSeconds + Math.max(0, awaySeconds - Math.max(done, rules.graceSeconds)));
+  credit(awaySeconds - done);
+  return { state: { ...s, defense: { ...s.defense, countedSeconds: counted } }, creditedSeconds, earned, completed, raidIds, events };
 }

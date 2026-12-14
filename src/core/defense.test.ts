@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { getCapsule } from "./capsule";
-import { repairCost, repairLine } from "./defense";
+import { creditAwayWithRaids, repairCost, repairLine } from "./defense";
 import { changeEra } from "./eraChange";
 import { startState, typicalStart } from "./eraStart";
 import { getHelp } from "./help";
 import { normalState } from "./modifiers";
-import { creditAway } from "./offline";
+import { creditAway, noteWallClock, returnFromAway } from "./offline";
 import { roundPrice } from "./price";
 import { lineStats, playIncomePerSecond, tick } from "./production";
 import { startRaid } from "./raid";
-import { currentEra, type GameState } from "./state";
+import { createRng } from "./rng";
+import { currentEra, type GameState, type RaidLogEntry } from "./state";
 import { deepFreeze, ok } from "./testing";
 import { getTurbo } from "./turbo";
 
@@ -84,5 +85,183 @@ describe("damage and repair (M6b §3.4, AC 8)", () => {
   it("an era change ends the damage", () => {
     const s = damaged(launchPad({ coins: currentEra(launchPad()).goal.cost }));
     expect(ok(changeEra(s)).defense.damagedLineId).toBeNull();
+  });
+});
+
+const HOUR = 3600;
+const MIN = 60;
+const T0 = 1_700_000_000_000;
+const withShields = (s: GameState, shields: number): GameState => ({ ...s, defense: { ...s.defense, shields } });
+/** The deposit as if nobody raided. */
+const NO_RAIDS = { ...CONTENT, defense: { ...D, maxRaidsPerWindow: 0 } };
+
+/** Plays a list of absences (seconds), with `play` seconds of play between them, through returnFromAway. */
+function absences(start: GameState, list: readonly number[], play = 60): { state: GameState; raids: RaidLogEntry[]; perAbsence: RaidLogEntry["outcome"][][] } {
+  let s = noteWallClock(start, T0);
+  let wall = T0;
+  const perAbsence: RaidLogEntry["outcome"][][] = [];
+  for (const seconds of list) {
+    wall += seconds * 1000;
+    const back = returnFromAway(s, wall);
+    s = back.state;
+    perAbsence.push(back.report.raidIds.map((id) => s.defense.log.find((e) => e.id === id)?.outcome ?? "stolen"));
+    s = noteWallClock(tick(s, play), (wall += play * 1000));
+  }
+  return { state: s, raids: s.defense.log, perAbsence };
+}
+
+describe("raids on the player while away (M6b §3.3)", () => {
+  it("never come before the Launch Pad, whatever the absence (AC 1)", () => {
+    for (const era of ["garage", "workshop", "factory"]) {
+      const s = inEra(era);
+      const away = creditAwayWithRaids(s, 30 * 24 * HOUR);
+      expect(away.raidIds, era).toEqual([]);
+      expect(away.state, era).toEqual(creditAway(s, 30 * 24 * HOUR).state);
+      expect(s.defense.shields, era).toBe(0);
+    }
+  });
+
+  it("come once the counted time reaches 2 h, after 30 min of grace: 2 h 29 min none, 2 h 31 min one at 2 h 30 min (AC 3)", () => {
+    const s = withShields(launchPad(), 0);
+    const short = creditAwayWithRaids(s, 2 * HOUR + 29 * MIN);
+    expect(short.raidIds).toEqual([]);
+    expect(short.state.defense.countedSeconds).toBe(HOUR + 59 * MIN);
+    const long = creditAwayWithRaids(s, 2 * HOUR + 31 * MIN);
+    expect(long.raidIds).toEqual([1]);
+    expect(long.state.defense.log).toHaveLength(1);
+    expect(long.state.defense.log[0]!.atSeconds).toBeCloseTo(s.elapsedSeconds + 2 * HOUR + 30 * MIN, 6);
+    // Under 30 min nothing counts; a counter that is nearly full brings the raid right after the grace.
+    expect(creditAwayWithRaids(s, 29 * MIN).state.defense.countedSeconds).toBe(0);
+    const nearly = { ...s, defense: { ...s.defense, countedSeconds: 2 * HOUR - 60 } };
+    expect(creditAwayWithRaids(nearly, 30 * MIN + 59).raidIds).toEqual([]);
+    expect(creditAwayWithRaids(nearly, 30 * MIN + 61).raidIds).toEqual([1]);
+  });
+
+  it("count short absences like one long one: 4 × 1 h with play between is 1 raid, like 2.5 h (AC 4)", () => {
+    const s = withShields(launchPad(), 0);
+    const four = absences(s, [HOUR, HOUR, HOUR, HOUR]);
+    const one = absences(s, [2.5 * HOUR]);
+    expect(four.raids).toHaveLength(1);
+    expect(one.raids).toHaveLength(1);
+    expect(four.perAbsence.map((r) => r.length)).toEqual([0, 0, 0, 1]);
+    // Coming back within 30 minutes is never raided.
+    expect(absences(s, Array.from({ length: 48 }, () => 29 * MIN)).raids).toEqual([]);
+  });
+
+  it("never more than 2 raids or 1 theft in any 24 h of game time, nor 2 thefts in one absence, for random absences (AC 4, 5)", () => {
+    const rng = createRng(11);
+    for (let run = 0; run < 60; run++) {
+      const list = Array.from({ length: 40 }, () => (rng.next() < 0.5 ? rng.int(1, 120) * MIN : rng.int(2, 30) * HOUR));
+      const { raids, perAbsence } = absences(withShields(launchPad(), rng.int(0, 3)), list, rng.int(10, 3000));
+      const all = absences(withShields(launchPad(), 0), list, 60).state;
+      for (const log of [raids, all.defense.log]) {
+        for (const e of log) {
+          const inDay = log.filter((x) => x.atSeconds > e.atSeconds - D.windowSeconds && x.atSeconds <= e.atSeconds);
+          expect(inDay.length).toBeLessThanOrEqual(D.maxRaidsPerWindow);
+          expect(inDay.filter((x) => x.outcome === "stolen").length).toBeLessThanOrEqual(D.maxTheftsPerWindow);
+        }
+      }
+      for (const outcomes of perAbsence) expect(outcomes.filter((o) => o === "stolen").length).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("a raid comes only when it could steal: not after a theft in the same absence, never just to use a shield (AC 5)", () => {
+    const s = withShields(launchPad(), 0);
+    // A long absence without shields: one theft, then nothing.
+    expect(creditAwayWithRaids(s, 30 * HOUR).raidIds).toEqual([1]);
+    // With 3 shields: two blocks (the day's limit), a third block when the first leaves the window, then the theft.
+    const shielded = creditAwayWithRaids(withShields(s, 3), 30 * HOUR).state.defense.log;
+    expect(shielded.map((e) => e.outcome)).toEqual(["stolen", "blocked", "blocked", "blocked"]);
+    expect(shielded.map((e) => e.atSeconds - s.elapsedSeconds).reverse()).toEqual([2.5 * HOUR, 4.5 * HOUR, 26.5 * HOUR, 28.5 * HOUR]);
+    // After a theft, shields wait: no raid comes while the theft is in the window.
+    const robbed = creditAwayWithRaids(s, 3 * HOUR).state;
+    const again = creditAwayWithRaids({ ...withShields(robbed, 3), defense: { ...robbed.defense, shields: 3 } }, 20 * HOUR);
+    expect(again.raidIds).toEqual([]);
+    expect(again.state.defense.shields).toBe(3);
+    expect(again.state.defense.countedSeconds).toBe(D.raidEverySeconds);
+  });
+
+  it("a shield blocks: one shield less, deposit and lines as without the raid, a blocked entry (AC 6)", () => {
+    const s = withShields(launchPad(), 2);
+    const away = creditAwayWithRaids(s, 3 * HOUR);
+    const plain = creditAway(s, 3 * HOUR).state;
+    expect(away.state.defense.shields).toBe(1);
+    expect(away.state.deposit).toEqual(plain.deposit);
+    expect(away.state.lines).toEqual(plain.lines);
+    expect(away.state.defense.damagedLineId).toBeNull();
+    expect(away.state.defense.log).toEqual([{ id: 1, raiderId: expect.any(String), atSeconds: s.elapsedSeconds + 2.5 * HOUR, outcome: "blocked", stolen: 0, damagedLineId: null, revenged: false, seen: false }]);
+    expect(away.events).toEqual([{ type: "raided", entryId: 1, raiderId: away.state.defense.log[0]!.raiderId, outcome: "blocked", stolen: 0, damagedLineId: null, shieldsLeft: 1 }]);
+  });
+
+  it("a theft takes 30-50% of the deposit at that moment, keeps its filled time, damages a line, and is the same every time (AC 7, 8)", () => {
+    const shares: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = withShields({ ...launchPad(), rngState: seed }, 0);
+      const before = creditAway(s, 2.5 * HOUR).state.deposit;
+      const away = creditAwayWithRaids(s, 2.5 * HOUR);
+      const entry = away.state.defense.log[0]!;
+      expect(entry.outcome).toBe("stolen");
+      expect(away.state.deposit.amount).toBeCloseTo(before.amount - entry.stolen, 6);
+      expect(away.state.deposit.filledSeconds).toBe(before.filledSeconds);
+      shares.push(entry.stolen / before.amount);
+      // The damaged line is one with a mechanic, and it is the state's damaged line.
+      expect(away.state.defense.damagedLineId).toBe(entry.damagedLineId);
+      expect(s.lines[entry.damagedLineId!]!.hasMechanic).toBe(true);
+      expect(creditAwayWithRaids(s, 2.5 * HOUR)).toEqual(away);
+      expect(away.state.rngState).not.toBe(s.rngState);
+    }
+    expect(Math.min(...shares)).toBeGreaterThanOrEqual(D.stealShare[0]);
+    expect(Math.max(...shares)).toBeLessThanOrEqual(D.stealShare[1]);
+    expect(new Set(shares).size).toBeGreaterThan(30);
+  });
+
+  it("the deposit fills at the damaged rate after the theft, and a second theft damages nothing new (AC 8)", () => {
+    const s = withShields(launchPad(), 0);
+    const away = creditAwayWithRaids(s, 4 * HOUR).state;
+    const atRaid = creditAwayWithRaids(s, 2.5 * HOUR).state;
+    expect(away.deposit.amount - atRaid.deposit.amount).toBeCloseTo(creditAway(atRaid, 1.5 * HOUR).earned, 6);
+    expect(creditAway(atRaid, 1.5 * HOUR).earned).toBeLessThan(creditAway({ ...atRaid, defense: { ...atRaid.defense, damagedLineId: null } }, 1.5 * HOUR).earned);
+    // A day later, with the line still damaged: the next theft only steals.
+    const later = creditAwayWithRaids(away, 30 * HOUR).state;
+    expect(later.defense.log[0]).toMatchObject({ outcome: "stolen", damagedLineId: null });
+    expect(later.defense.damagedLineId).toBe(away.defense.damagedLineId);
+  });
+
+  it("a theft from an empty deposit takes nothing and still damages; without a mechanic nothing is damaged", () => {
+    const s = withShields(launchPad(), 0);
+    const empty = { ...s, deposit: { ...s.deposit, amount: 0 }, lines: Object.fromEntries(Object.entries(s.lines).map(([id, l]) => [id, { ...l, hasMechanic: false, repairing: false }])) };
+    const away = creditAwayWithRaids(empty, 3 * HOUR).state;
+    expect(away.defense.log[0]).toMatchObject({ outcome: "stolen", stolen: 0, damagedLineId: null });
+    expect(away.defense.damagedLineId).toBeNull();
+  });
+
+  it("keeps the newest entries of the log, with ids that go on", () => {
+    let s = withShields(launchPad(), 0);
+    for (let i = 0; i < 14; i++) s = creditAwayWithRaids(s, 25 * HOUR).state;
+    expect(s.defense.log).toHaveLength(D.logSize);
+    expect(s.defense.log.map((e) => e.id)).toEqual([14, 13, 12, 11, 10, 9, 8, 7, 6, 5]);
+    expect(s.defense.nextLogId).toBe(15);
+  });
+
+  it("returnFromAway reports the raids and sends their events after 'returned'; short absences and a clock set back have none (AC 13)", () => {
+    const s = noteWallClock(withShields(launchPad(), 1), T0);
+    const back = returnFromAway(s, T0 + 5 * HOUR * 1000);
+    expect(back.report.raidIds).toEqual([1, 2]);
+    expect(back.events.map((e) => e.type).slice(0, 3)).toEqual(["returned", "raided", "raided"]);
+    expect(returnFromAway(s, T0 + 59_000).report.raidIds).toEqual([]);
+    const backward = returnFromAway(noteWallClock(s, T0 + 10 * HOUR * 1000), T0);
+    expect(backward.report.raidIds).toEqual([]);
+    // A forward jump is capped at 30 days, and then the window's limits hold: one theft at most.
+    const jump = returnFromAway(withShields(s, 0), T0 + 400 * 24 * HOUR * 1000);
+    expect(jump.report.raidIds).toEqual([1]);
+    expect(NO_RAIDS.defense.maxRaidsPerWindow).toBe(0);
+    expect(returnFromAway(s, T0 + 5 * HOUR * 1000, NO_RAIDS).report.raidIds).toEqual([]);
+  });
+
+  it("says when the raid rest ended during the absence (C8 B)", () => {
+    const s = noteWallClock({ ...launchPad(), raidRestSeconds: 1800 }, T0);
+    expect(returnFromAway(s, T0 + 3600_000).report.raidRestEnded).toBe(true);
+    expect(returnFromAway(s, T0 + 600_000).report.raidRestEnded).toBe(false);
+    expect(returnFromAway({ ...s, raidRestSeconds: 0 }, T0 + 3600_000).report.raidRestEnded).toBe(false);
   });
 });
