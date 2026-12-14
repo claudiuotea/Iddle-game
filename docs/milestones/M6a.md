@@ -1,0 +1,200 @@
+# M6a: One raid at a time, with a stake, then a rest (plan, for the user's approval)
+
+## 1. Goal
+The player's own raid changes from "raids in a row until the energy runs out" to **one raid, then a rest**. Every level costs 3 energy. An
+optional stake of 2× or 3× costs 6 or 9 energy and pays 2× or 3× the loot. After a raid ends, a 1-hour rest starts. Energy keeps refilling
+during the rest, and the rest also runs while the player is away. The loot is scaled so every level pays the same per energy. Levels then
+differ only in how risky they are (safes and alarms), and stakes only in how much is at stake. Implements GDD §7 (costs) and §8.1-8.2 (the
+M6 changes), and M6 notes 1, 5 and 6 of `docs/milestones/M5-review.md`. User decisions: `docs/STATUS.md`, "Resume here" (2026-12-14).
+Numbers: `docs/milestones/M6-sim.md` §2. All numbers are rough and get tuned in M9.
+
+M6a is the first part of M6 and stays on branch `m6-raids-defense`. It gets a **brief check**. The full check (qa-tester, exploit-hunter,
+architect) runs once after M6b, before the merge.
+
+## 2. Scope
+**In:** costs 3/6/9, the stake, loot scaled per level, the rest, save version 9, view and failure reasons, events and analytics, the raid
+sheet as designed in `docs/ui/raid-stake-and-rest.md`, simulator players on the new rules, and the GDD/STATUS updates.
+
+**Out (M6b):** being raided, shields (also shields in safes), damage, repair, raid log, revenge, return-screen news.
+M6a only leaves room for revenge: a `kind` field and a rest check that applies to the kind `"normal"` only (§3.3).
+**Out (later):** the Turbo card's value and ad energy (M8) beyond what §3.6 says, missions (M7), tuning the refill, limit, payout
+and rest (M9), polish and art (M10).
+
+## 3. Design
+
+### 3.1 Content (`src/content/constants.ts`, `types.ts`)
+- `raids.levels[*].energy = 3` for all three. **Level ids stay** `safe`, `bold`, `reckless`.
+- The loot is scaled **in the safes' units**, so `raid.unit` keeps its meaning (one minute of normal income, at most 0.25% of the goal):
+  - Safe: 6 × **7.5U**, 3 empty (×3)
+  - Bold: 3 × **10.5U**, 3 × **4.5U**, 1 × **+3 energy**, 1 empty, 1 alarm (×1.5; the energy safe too, see Open decision C)
+  - Reckless: unchanged (2 × 25U, 3 × 8U, 2 × 3U, 2 alarms)
+  
+  So with good play every level pays 15U per plain raid, or 5U per energy. Open v8 raids keep their frozen safes and finish on the old
+  terms without any special code.
+- New: `raids.stakes: readonly number[] = [1, 2, 3]` (a stake of s costs `s × level.energy` and multiplies all loot by s).
+  `raids.restSeconds = 3600`.
+- New: `saveLimits.maxRaidStake = 3` (a loaded stake must be a whole number in `[1, maxRaidStake]`, so that a raid stays valid
+  even if an update removes a stake from `raids.stakes`. This works like `maxRaidSafes`).
+- The "minimum energy" is the cheapest level's plain cost (3). It isn't a separate number.
+
+### 3.2 State and save (`src/core/state.ts`, `save.ts`)
+- `RaidState` gets `stake: number` and `kind: RaidKind`, with `type RaidKind = "normal"` (M6b adds `"revenge"`). `unit` stays the
+  **plain** unit. It is never multiplied before it is stored.
+- `GameState.raidRestSeconds: number`: game seconds until the next normal raid may start. 0 means no rest.
+- `PRESTIGE_RULES`: `raidRestSeconds: "kept"` (Open decision E). `createInitialState`: 0.
+- `SAVE_VERSION = 9` (Open decision A). Migration 8 → 9: `raid` (if open) gets `stake: 1, kind: "normal"`, and `raidRestSeconds: 0`.
+- `validate`: `raid.stake` must be a number and `raid.kind` a string. `raidRestSeconds` must be a number.
+- `normalizeRaid`: drop the raid (null) if `stake` isn't a whole number in `[1, saveLimits.maxRaidStake]` or `kind` is unknown. The unit
+  clamp stays as it is and still applies to the **plain** unit, which is the point of M5 note 1.
+- `normalizeRaidRest` (in `raid.ts`): clamp to `[0, content.raids.restSeconds]`, and 0 before the raids' era.
+
+### 3.3 Rules (`src/core/raid.ts`, `production.ts`)
+- **One place for the multiplier:** `lootFactor(raid: Pick<RaidState, "stake" | "kind">): number` returns `stake` (M6b multiplies the
+  revenge bonus in here). It is used by one helper, `safeLoot(safe, raid): { coins, energy }` (coins = units × unit × factor,
+  energy = energy × factor). `lootOf`, `runningView`, `raidContents`, `endRaid` and the level view all go through `safeLoot`. No other
+  code multiplies by the stake.
+- `startRaid(state, levelId, stake = 1, content = CONTENT)`. The new parameter comes before `content`, and TypeScript flags every
+  caller that has to change. Checks, in order: era (`raidsLocked`), open raid (`raidRunning`), level (`unknownId`), stake in
+  `content.raids.stakes` (new: `unknownStake`), rest > 0 (new: `raidResting`), energy < `level.energy × stake` (`notEnoughEnergy`).
+  It pays `level.energy × stake` and stores `stake` and `kind: "normal"`.
+- `endRaid` (stopped, finished or alarm) sets `raidRestSeconds = content.raids.restSeconds` (Open decision D).
+- `advanceGameTime` counts `raidRestSeconds` down to 0 in both play and away time, the same way as `flyOn`. It uses the same small
+  noise limit, so one long step and many short steps give the same result.
+- The energy refill doesn't change and keeps running during the rest.
+- **Hook for M6b:** the rest check in `startRaid` applies to `kind === "normal"`. Revenge (M6b) won't wait for the rest. Whether a
+  revenge raid starts a rest is decided in M6b (recommendation: no).
+
+### 3.4 View (`raid.ts`)
+- `RaidsView` gets `rest: { secondsLeft: number } | null` and `minEnergy: number`.
+- `RaidLevelView.energy` stays the plain cost. New: `stakes: { stake, energy, canStart, safes: { safe, coins, energy, count }[] }[]`,
+  with the amounts already multiplied (through `safeLoot`). The screen never multiplies. `canStart` is false during the rest.
+- `RunningRaidView` gets `stake` and `kind`. Its `coins` and `energy` already include the stake. The alarm chance doesn't change.
+
+### 3.5 Events and analytics (`events.ts`, `analytics.ts`)
+- `raidStarted` and `raidEnded` carry `stake` and `kind`. `raidStarted.energy` is the energy actually paid.
+- The analytics events `raid_started` and `raid_ended` get `stake` (and `kind`). The highlight replay (`raidLayout`) doesn't change.
+
+### 3.6 Neighbours: settled here, or left to later milestones
+- **Turbo energy card** (M5b): it stays +1, works during the rest, can still go above 10 (up to 50), and never shortens the rest.
+  A raid now needs 3, so +1 is worth less (Open decision F, M9).
+- **Ad energy (M8):** an ad never skips or shortens the rest. GDD §12.1's "Out of energy: +3" is offered only when energy < 3 and no
+  rest runs. This is a note for the M8 plan; nothing is built now.
+- **Missions (M7):** a raid mission may not ask for several raids in one visit or in a row (at most 1 per hour is possible).
+  It counts over the day, at most 2 raids a day, and "a raid with a stake" is allowed. This is a note for the M7 plan.
+- **Long visits get less to do** (a 2-hour session has 2 raids instead of up to 10). Accepted for M6a. The capsule and the M7 missions
+  are the places to fill it. It goes on the "Put off" list for M7/M9, together with the user's idea that energy numbers might make the
+  rest unnecessary (M9).
+- **Revenge doesn't wait for the rest:** this is M6b's job, and the hook is in §3.3.
+
+### 3.7 Screens (`src/game/ui/RaidFlow.ts` and nearby)
+The ui-designer owns the layout in `docs/ui/raid-stake-and-rest.md`. Build it from that file. The screens must show:
+1. For each level: the plain cost (3), the stake choice (1×, 2×, 3×) with each stake's energy, and what the safes pay **at the chosen
+   stake** (from `stakes[].safes`). Stakes the energy can't pay for are shown as unavailable, with the energy that is missing.
+2. With less than the minimum energy, it says so and shows the time to the next energy.
+3. During the rest: that a rest is running and how long is left (a live countdown), that energy keeps refilling, and that no raid can
+   start. The RAID button doesn't show the "energy full" badge as a call to act while the rest runs (how it looks: UI file).
+4. A running raid and the result show the stake (e.g. "3× stake"). The loot so far already includes it.
+5. Nothing new may hint at what's in a closed safe (M5b acceptance criterion 2 still holds).
+
+### 3.8 Simulator (`src/sim/`)
+- The default players play the new rules, because the rules now sit in core. Remove the `ownRaids` study option and the code behind it
+  (`stakedContent`, `restEndsAt`, `raidContent` in `simulate.ts`, the own-raid half of `m6study.ts` and its tests). Their results stay
+  on record in `M6-sim.md`. Keep `incoming` for M6b.
+- New raid trait `stake: "plain" | "biggest"`, and every preset uses `"biggest"`, as in the study: the biggest stake the energy pays
+  for. `wantsRaid` asks `getRaids(...).levels[].stakes[].canStart`. `spends: "whenFull"` now means "one raid once energy is full", and
+  the "spend it all in this visit" flag goes. `lateInEra` stays.
+- Fast mode's wait also stops at the end of the rest (the study's code becomes the default path).
+- `RecordedAction` raid start becomes `{ start: levelId, stake }`. Update the replay in `simulate.test.ts`.
+- `stopsRaid` doesn't change (the stake scales everything equally). Check that it reads the new safe units from the content.
+
+## 4. Steps (one implementer, in order, commit after each)
+1. **Content:** costs 3, scaled safes, `stakes`, `restSeconds`, `maxRaidStake`. Content test: each level pays 5U per energy with good
+   play (exact computation, as in M5a §3.2).
+2. **State and save:** `stake`, `kind`, `raidRestSeconds`, `PRESTIGE_RULES`, save version 9 with the migration, `validate`,
+   `normalizeRaid`, `normalizeRaidRest`. Tests: a v8 save with an open raid at every point (0, 1, 2 safes opened) loads and pays exactly
+   what v8 would have paid. Tampered stake, kind or rest gets dropped or clamped. Save round trip.
+3. **Rules:** `lootFactor`/`safeLoot`, `startRaid` with stake and rest, the rest in `endRaid` and `advanceGameTime`. Unit tests for
+   each acceptance criterion in §5 that core can test.
+4. **View, events, analytics:** `rest`, `minEnergy`, `stakes[]`, `RunningRaidView.stake`, event fields. Tests.
+5. **Simulator:** §3.8. `npm run sim -- --compare` for the Workshop and one later era. Short run until Galaxy, and the
+   `activeSavesEnergy` type.
+6. **Screens** from `docs/ui/raid-stake-and-rest.md`, checked in a headless browser at 320×568, 360×640 and 390×844.
+7. **Docs:** GDD §7 and §8 (costs, stakes, rest, the new safes table), STATUS "Put off" (the items in §3.6 and §6), and an "As built"
+   section here.
+
+Then: checkpoint commit, a short `balance-designer` simulator check (serious problems only), the brief checks (§5.2), fixes, and a short
+architect review. Nothing is merged until M6b and the full M6 check are done.
+
+## 5. Acceptance criteria
+
+### 5.1 Criteria
+1. Every level costs 3 energy plain, 6 at 2× and 9 at 3×. A stake that isn't offered fails with `unknownStake`. With less energy than
+   the stake's cost, it fails with `notEnoughEnergy` and nothing changes.
+2. With good play each level pays 5U per energy (exact, content test). A 2× or 3× stake pays exactly 2× or 3× the plain raid for the
+   same seed and picks: coins and energy safe both.
+3. The amounts that `getRaids` shows for a level and stake are exactly what the opened safes pay.
+4. After any end (stop, finish, alarm), a normal raid can't start for 3600 s of game time (`raidResting`). At 3600 s it can. Energy
+   refills during the rest exactly as without it.
+5. The rest runs out the same way in one long step, in many short steps, while playing and while away (`returnFromAway`, both
+   short and deposit absences).
+6. A save with an open raid at any point of it, with any stake, reloads to the same raid, the same stake and the same payout. A raid
+   whose unit is at the limit (0.25% of the goal), with a 3× stake and reloaded in the middle, still pays 3× the capped unit (M5 note 1).
+7. Version 8 saves load: an open v8 raid keeps its safes, stake 1, and pays what it paid under v8. A rest starts when it ends.
+   Level ids are unchanged.
+8. Edited saves: a stake of 0, 4, 2.5, "x" or a missing stake, or an unknown kind, loads without the raid. A rest below 0 or above
+   3600 is clamped. Money stays finite.
+9. An era change keeps the rest (or follows Open decision E). No era change happens while a raid is open, as before.
+10. The Turbo energy card still gives +1 during the rest and never changes the rest.
+11. The screen shows the stake choice with costs and amounts, unavailable stakes, too little energy, and the rest countdown as
+    described in §3.7. Nothing is cut off at the three sizes, and there are no console errors.
+12. Simulator: the default players never start a raid during a rest or with too little energy (a broken rule otherwise). No serious
+    problem S1-S4 until Galaxy. `--compare` passes in the Workshop and one later era. Raids' share of income is roughly the study's
+    "rest 1h, stakes" column (Active about 6%, Optimizer about 9%). This is reported, not tuned. Saving energy for the end of an era is
+    at most 5% faster than using it.
+
+### 5.2 Brief check for M6a
+- `npm test`, `npm run typecheck`, `npm run build`, `npm run build:test`.
+- `qa-tester`, short: core criteria 1-10 as `m6a.qa.test.ts`, plus about 10 minutes of play in a Workshop test save (plain, 2× and 3×
+  raids, an alarm, a reload in the middle of a 3× raid, the rest countdown, an energy card during the rest, a v8 save with an open raid).
+- `architect`: a short review of the diff against this plan.
+- Waits for the full M6 check: exploit-hunter (stake and rest tampering, clock), and the UI check beyond "broken or confusing".
+
+## 6. Risks
+- **The biggest win per raid triples.** At the unit cap, a 3× Reckless raid can pay up to 174U (about 43% of the era goal) in the rare
+  best case, while the average is 45U. Today three Reckless raids in a row can already reach the same, so nothing is new, but it shows
+  more in a single raid. The exploit-hunter looks at it in the full M6 check.
+- **A loss also triples:** a 3× alarm costs 9 energy. This needs a playtest (`M6-sim.md`, "Needs a human playtest").
+- Raids' share of income stays 2-10% (the aim is 10-25%). This is known and waits for M9.
+- If `docs/ui/raid-stake-and-rest.md` isn't ready at step 6, steps 1-5 still go ahead, and step 6 waits.
+
+## 7. Open decisions (the user decides)
+
+**A. Save version: M6a takes 9 alone, or M6a and M6b share 9**
+- *M6a = 9, M6b = 10:* each part has a clean migration and the rule "every format change bumps the version" holds. Saves made while
+  testing M6a (the qa-tester's, the user's, if they try the branch) load in M6b through a normal migration. Con: two short migrations
+  instead of one, and players skip from 8 to 10 in one load (the chain already handles that).
+- *Shared 9:* one bump for one merge. Con: M6b changes the v9 format after saves of it exist. Any M6a test save then fails to load in
+  M6b ("corrupt", or a backup is used), and it breaks the rule above.
+- **Recommendation: separate versions (9 for M6a, 10 for M6b).** Version numbers cost nothing, and saves from testing stay safe.
+
+**B. Simulator stake choice:** every preset takes the biggest stake (as in the study), or some types (Casual, Slow) stay plain.
+Biggest makes the results comparable with `M6-sim.md`, but it may overstate raids for careful players. **Recommendation: biggest for
+all now, and per-type choices in M9.**
+
+**C. Bold's energy safe at the new price:** +3 (the ×1.5 scaling, so Bold pays exactly 5U per energy) or +2 (as the study assumed;
+Bold pays a bit less). In both cases a stake multiplies it (+6 or +9 at 3×), because otherwise staked Bold raids pay less per energy.
+With one raid per visit, energy is worth less than 5U anyway. **Recommendation: +3, multiplied by the stake.** M9 tunes it.
+
+**D. When the rest starts:** when the raid ends (stop, finish or alarm), or when it starts. *At the end:* a raid left open for an hour
+doesn't use up the rest. *At the start:* a raid left open lets the player raid again right after finishing it. **Recommendation: when it
+ends, after every outcome, alarm included.**
+
+**E. The rest at an era change:** kept or reset. *Kept:* simplest, and no trick of "raid, change era, raid again" (rare anyway).
+*Reset:* a small gift at the era change. **Recommendation: kept.**
+
+**F. The Turbo energy card during the rest:** keep +1 (it still helps the next raid), make it +3 (one plain raid), or let it shorten
+the rest. Shortening the rest undoes the reason for having one. **Recommendation: keep +1 in M6a, and look at +3 in M9 with all the
+energy sources.**
+
+**G. Ad energy (M8) and the rest:** no ad ever skips the rest, or an ad may skip it once a day. Skipping would give more raids per
+visit, which the user just ruled out. **Recommendation: never skip.** It is recorded for the M8 plan.
