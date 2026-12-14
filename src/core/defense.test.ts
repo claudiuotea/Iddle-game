@@ -9,7 +9,7 @@ import { normalState } from "./modifiers";
 import { creditAway, noteWallClock, returnFromAway } from "./offline";
 import { roundPrice } from "./price";
 import { lineStats, playIncomePerSecond, tick } from "./production";
-import { startRaid } from "./raid";
+import { getRaids, openSafe, startRaid, stopRaid } from "./raid";
 import { createRng } from "./rng";
 import { currentEra, type GameState, type RaidLogEntry } from "./state";
 import { deepFreeze, ok } from "./testing";
@@ -263,5 +263,51 @@ describe("raids on the player while away (M6b §3.3)", () => {
     expect(returnFromAway(s, T0 + 3600_000).report.raidRestEnded).toBe(true);
     expect(returnFromAway(s, T0 + 600_000).report.raidRestEnded).toBe(false);
     expect(returnFromAway({ ...s, raidRestSeconds: 0 }, T0 + 3600_000).report.raidRestEnded).toBe(false);
+  });
+});
+
+describe("shields (M6b §3.5)", () => {
+  const shieldAt = (s: GameState) => s.raid!.safes.findIndex((x) => x.kind === "shield");
+  /** A Bold raid whose shield safe isn't behind an alarm: opens the shield first. */
+  const boldWithShield = (s: GameState, stake = 1) => ok(openSafe(ok(startRaid(s, "bold", stake)), shieldAt(ok(startRaid(s, "bold", stake)))));
+
+  it("Bold's shield safe is empty before the Launch Pad, in the list and in a raid (AC 1)", () => {
+    const factory = inEra("factory");
+    const bold = getRaids(factory).levels.find((l) => l.id === "bold")!;
+    expect(bold.safes.map((x) => x.safe.kind)).toEqual(["coins", "coins", "energy", "empty", "alarm"]);
+    expect(ok(startRaid(factory, "bold")).raid!.safes.some((x) => x.kind === "shield")).toBe(false);
+    const pad = getRaids(launchPad()).levels.find((l) => l.id === "bold")!;
+    expect(pad.safes.find((x) => x.safe.kind === "shield")).toMatchObject({ count: 1, shields: 1, coins: 0, energy: 0 });
+    expect(pad.stakes[2]!.safes.find((x) => x.safe.kind === "shield")!.shields).toBe(1);
+  });
+
+  it("a shield safe gives +1 shield whatever the bag size, nothing at the max, and is lost to an alarm (decision E)", () => {
+    for (const stake of [1, 3]) {
+      const s = withShields(launchPad(), 1);
+      const r = stopRaid(boldWithShield(s, stake));
+      expect(r.ok && r.state.defense.shields).toBe(2);
+      expect(r.ok && r.events.at(-1)).toEqual({ type: "shieldsGained", amount: 1, source: "safe" });
+    }
+    const full = withShields(launchPad(), 3);
+    expect(getRaids(full).shieldsFull).toBe(true);
+    expect(getRaids(withShields(launchPad(), 2)).shieldsFull).toBe(false);
+    const r = stopRaid(boldWithShield(full));
+    expect(r.ok && r.state.defense.shields).toBe(3);
+    expect(r.ok && r.events.some((e) => e.type === "shieldsGained")).toBe(false);
+    // An alarm after the shield takes it too.
+    const opened = boldWithShield(withShields(launchPad(), 0));
+    const alarm = ok(openSafe(opened, opened.raid!.safes.findIndex((x) => x.kind === "alarm")));
+    expect(alarm.defense.shields).toBe(0);
+  });
+
+  it("reaching the Launch Pad gives 2 shields once, with an event (AC 2)", () => {
+    const factory = inEra("factory", { coins: currentEra(inEra("factory")).goal.cost });
+    expect(factory.defense.shields).toBe(0);
+    const r = changeEra(factory);
+    expect(r.ok && r.state.defense.shields).toBe(CONTENT.shields.atUnlock);
+    expect(r.ok && r.events.slice(1)).toEqual([{ type: "shieldsGained", amount: 2, source: "unlock" }]);
+    const onward = changeEra({ ...launchPad({ coins: currentEra(launchPad()).goal.cost }), defense: { ...launchPad().defense, shields: 3 } });
+    expect(onward.ok && onward.state.defense.shields).toBe(3);
+    expect(onward.ok && onward.events).toHaveLength(1);
   });
 });

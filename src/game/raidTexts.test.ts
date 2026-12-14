@@ -175,7 +175,7 @@ describe("a running raid", () => {
     expect(runningRaidTexts(raid)).toMatchObject({ risk: "No alarm here. Open them all!", risky: false });
     expect(runningRaidTexts({ ...raid, canStop: true, picksLeft: 2 }).stop).toBe("Stop with nothing");
     expect(runningRaidTexts({ ...raid, canStop: true, energy: 2 }).stop).toBe("Stop and keep 2 energy");
-    expect(safeText({ safe: { kind: "energy", energy: 2 }, coins: 0, energy: 2 }).text).toBe("+2 energy");
+    expect(safeText({ safe: { kind: "energy", energy: 2 }, coins: 0, energy: 2, shields: 0 }).text).toBe("+2 energy");
   });
 });
 
@@ -205,7 +205,7 @@ describe("a full bag (user, 2026-12-15)", () => {
 describe("an opened energy safe", () => {
   it("shows the energy with the bag size, as core gives it, in the running raid and on the end page", () => {
     // The screen never multiplies: the text is the amount core passes.
-    expect(safeText({ safe: { kind: "energy", energy: 3 }, coins: 0, energy: 9 }).text).toBe("+9 energy");
+    expect(safeText({ safe: { kind: "energy", energy: 3 }, coins: 0, energy: 9, shields: 0 }).text).toBe("+9 energy");
     // Bold has an energy safe of 2.
     let s = ok(startRaid(withEnergy(9), "bold", 3, CONTENT));
     const p = raidLayout(s.raid!, CONTENT).findIndex((x) => x.kind === "energy");

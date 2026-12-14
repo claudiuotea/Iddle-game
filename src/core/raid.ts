@@ -18,14 +18,17 @@ export interface SafeView {
   safe: SafeDef;
   coins: number;
   energy: number;
+  /** A shield safe's shields: 1 whatever the bag size (at the max the player gets nothing; RaidsView.shieldsFull). */
+  shields: number;
   count: number;
 }
 
-/** One safe of a running raid and what it pays in it: coins and energy with the bag size (coins at most the raid's cap). */
+/** One safe of a running raid and what it pays in it: coins and energy with the bag size (coins at most the raid's cap), and shields. */
 export interface OpenedSafe {
   safe: SafeDef;
   coins: number;
   energy: number;
+  shields: number;
 }
 
 /** A level with one bag size: its energy and what its safes pay, already multiplied (and capped). The screen never multiplies. */
@@ -84,6 +87,8 @@ export interface RaidsView {
   rest: { secondsLeft: number; length: number; energyAtEnd: number } | null;
   /** Energy the cheapest plain raid needs. */
   minEnergy: number;
+  /** The player holds the most shields: a shield safe gives nothing now ("Shields full"). */
+  shieldsFull: boolean;
 }
 
 const findLevel = (levelId: string, content: Content): RaidLevelDef | undefined => content.raids.levels.find((l) => l.id === levelId);
@@ -145,18 +150,25 @@ export function raidLootCap(state: Pick<GameState, "eraIndex" | "lastEraRuns">, 
 }
 
 /**
- * What these safes pay together in this raid: the coins with the bag size, at most `maxCoins`, and the energy with the bag size.
- * The only place that multiplies by the bag size and applies the cap: the view, the end and a reload all go through here.
+ * What these safes pay together in this raid: the coins with the bag size, at most `maxCoins`, the energy with the bag size, and the shields
+ * (one per shield safe, never multiplied: M6b decision E). The only place that multiplies by the bag size and applies the cap: the view, the
+ * end and a reload all go through here.
  */
-export function safeLoot(safes: readonly SafeDef[], raid: Pick<RaidState, "unit" | "stake" | "kind">, maxCoins: number): { coins: number; energy: number } {
+export function safeLoot(
+  safes: readonly SafeDef[],
+  raid: Pick<RaidState, "unit" | "stake" | "kind">,
+  maxCoins: number,
+): { coins: number; energy: number; shields: number } {
   const factor = lootFactor(raid);
   let units = 0;
   let energy = 0;
+  let shields = 0;
   for (const safe of safes) {
     units += unitsOf(safe);
     if (safe.kind === "energy") energy += safe.energy;
+    if (safe.kind === "shield") shields++;
   }
-  return { coins: Math.min(maxCoins, units * raid.unit * factor), energy: energy * factor };
+  return { coins: Math.min(maxCoins, units * raid.unit * factor), energy: energy * factor, shields };
 }
 
 /** Coins per unit of loot for a raid that starts now. */
@@ -170,7 +182,7 @@ const unitsOf = (safe: SafeDef): number => (safe.kind === "coins" ? safe.units :
 const openedSafes = (raid: RaidState): SafeDef[] => raid.opened.map((position) => raid.safes[position]!);
 
 /** The loot so far: what it pays, and its plain units (for analytics). */
-function lootOf(raid: RaidState, maxCoins: number): { coins: number; units: number; energy: number } {
+function lootOf(raid: RaidState, maxCoins: number): { coins: number; units: number; energy: number; shields: number } {
   const safes = openedSafes(raid);
   return { ...safeLoot(safes, raid, maxCoins), units: safes.reduce((sum, safe) => sum + unitsOf(safe), 0) };
 }
@@ -211,6 +223,7 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
     raid: state.raid && runningView(state.raid, content),
     rest: rest > 0 ? { secondsLeft: rest, length: content.raids.restSeconds, energyAtEnd: refillEnergy(state, rest, content).amount } : null,
     minEnergy: Math.min(...content.raids.levels.map((l) => l.energy)),
+    shieldsFull: state.defense.shields >= content.shields.max,
   };
 }
 
@@ -288,16 +301,22 @@ export function stopRaid(state: GameState, content: Content = CONTENT): ActionRe
   return endRaid(state, state.raid, "stopped", [], content);
 }
 
-/** Pays the loot (none after an alarm), and the rest starts, whatever the outcome. */
+/** Pays the loot (none after an alarm): coins, energy and shields (up to the max, and only from the era of defending), and the rest starts, whatever the outcome. */
 function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finished" | "alarm", before: GameEvent[], content: Content): ActionResult {
-  const { coins, units, energy } = outcome === "alarm" ? { coins: 0, units: 0, energy: 0 } : lootOf(raid, raid.maxCoins);
+  const { coins, units, energy, shields } = outcome === "alarm" ? { coins: 0, units: 0, energy: 0, shields: 0 } : lootOf(raid, raid.maxCoins);
   const { levelId, seed, opened } = raid;
-  const ended = { ...state, raid: null, raidRestSeconds: content.raids.restSeconds, energy: addEnergy(state.energy, energy, content) };
-  return {
-    ok: true,
-    state: addEarnings(ended, coins, content),
-    events: [...before, { type: "raidEnded", levelId, outcome, stake: raid.stake, kind: raid.kind, coins, units, energy, seed, opened }],
+  const defending = eraReached(state, content.defense.era, content);
+  const gained = defending ? Math.max(0, Math.min(content.shields.max, state.defense.shields + shields) - state.defense.shields) : 0;
+  const ended = {
+    ...state,
+    raid: null,
+    raidRestSeconds: content.raids.restSeconds,
+    energy: addEnergy(state.energy, energy, content),
+    defense: { ...state.defense, shields: state.defense.shields + gained },
   };
+  const events: GameEvent[] = [...before, { type: "raidEnded", levelId, outcome, stake: raid.stake, kind: raid.kind, coins, units, energy, seed, opened }];
+  if (gained > 0) events.push({ type: "shieldsGained", amount: gained, source: "safe" });
+  return { ok: true, state: addEarnings(ended, coins, content), events };
 }
 
 /**
@@ -331,6 +350,7 @@ export function normalizeRaidRest(state: Pick<GameState, "raidRestSeconds" | "er
 }
 
 function safeWithin(safe: SafeDef, maxUnits: number, maxEnergy: number): boolean {
+  // "shield", "empty" and "alarm" have nothing to check.
   if (safe.kind === "coins") return safe.units >= 0 && safe.units <= maxUnits;
   if (safe.kind === "energy") return Number.isInteger(safe.energy) && safe.energy >= 0 && safe.energy <= maxEnergy;
   return true;
