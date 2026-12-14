@@ -1,5 +1,5 @@
 /**
- * The Turbo meter: a ring in the second place of the bottom bar, under the thumb (docs/ui/era-change.md §11.1-11.2).
+ * The Turbo meter: a ring in the bottom bar (BottomNav.ts places it) (docs/ui/era-change.md §11.1-11.2).
  * Invisible and not tappable before its era.
  */
 import * as Phaser from "phaser";
@@ -24,7 +24,7 @@ export function drawBolt(g: Phaser.GameObjects.Graphics, size: number, color: nu
 }
 
 export class TurboButton {
-  private readonly root: Phaser.GameObjects.Container;
+  readonly root: Phaser.GameObjects.Container;
   private readonly icon: Phaser.GameObjects.Container;
   private readonly ring: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;

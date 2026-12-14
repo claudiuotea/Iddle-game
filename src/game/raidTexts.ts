@@ -145,15 +145,15 @@ export interface SafeText {
   text: string;
 }
 
-/** An opened safe: its amounts come from core, already with the bag size. */
-export function safeText({ safe, coins, energy }: OpenedSafe): SafeText {
+/** An opened safe: its amounts come from core, already with the bag size. `shieldsFull`: a shield safe gives nothing now. */
+export function safeText({ safe, coins, energy }: OpenedSafe, shieldsFull = false): SafeText {
   switch (safe.kind) {
     case "coins":
       return { kind: "coins", text: formatMoney(coins, "down") };
     case "energy":
       return { kind: "energy", text: `+${energy} energy` };
     case "shield":
-      return { kind: "shield", text: "+1 shield" };
+      return { kind: "shield", text: shieldsFull ? "Shields full" : "+1 shield" };
     case "empty":
       return { kind: "empty", text: "Empty" };
     case "alarm":
@@ -197,9 +197,9 @@ export interface RaidLevelTexts {
 
 /**
  * One level of the list, with the chosen bag size (null: none chosen yet; the amounts are then the small bag's).
- * `rest`: the rest's seconds left, or null. The amounts come from the view, already multiplied.
+ * `rest`: the rest's seconds left, or null. The amounts come from the view, already multiplied. `shieldsFull`: a shield safe gives nothing now.
  */
-export function raidLevelTexts(level: RaidLevelView, chosen: number | null = 1, rest: number | null = null): RaidLevelTexts {
+export function raidLevelTexts(level: RaidLevelView, chosen: number | null = 1, rest: number | null = null, shieldsFull = false): RaidLevelTexts {
   const bag = level.stakes.find((b) => b.stake === chosen) ?? null;
   const safes = bag?.safes ?? level.safes;
   const total = safes.reduce((sum, s) => sum + s.count, 0);
@@ -222,7 +222,7 @@ export function raidLevelTexts(level: RaidLevelView, chosen: number | null = 1, 
       .map((s) => `${s.count} × ${formatMoney(s.coins, "down")}`)
       .join("   "),
     others: list(["energy", "shield", "empty"])
-      .map((s) => (s.safe.kind === "energy" ? `${s.count} with ${s.energy} energy` : s.safe.kind === "shield" ? `${s.count} with a shield` : `${s.count} empty`))
+      .map((s) => (s.safe.kind === "energy" ? `${s.count} with ${s.energy} energy` : s.safe.kind === "shield" ? `${s.count} with a shield${shieldsFull ? " (shields full)" : ""}` : `${s.count} empty`))
       .join("   "),
   };
 }
@@ -264,7 +264,8 @@ export const BAG_FULL = "Bag full! Take the loot and go.";
 export function runningRaidTexts(raid: RunningRaidView): RunningRaidTexts {
   const loot = lootText(raid.coins, raid.energy);
   const safes = raid.picksLeft === 1 ? "safe" : "safes";
-  const title = raid.stake > 1 ? `Raid ×${raid.stake}: ${raid.targetName}` : `Raid: ${raid.targetName}`;
+  const word = raid.kind === "revenge" ? "Revenge" : "Raid";
+  const title = raid.stake > 1 ? `${word} ×${raid.stake}: ${raid.targetName}` : `${word}: ${raid.targetName}`;
   const stop = !raid.canStop ? null : loot === null ? "Stop with nothing" : `Stop and keep ${loot}`;
   if (raid.bagFull) return { title, note: "Your bag can't hold any more", loot: `Loot: ${loot ?? "nothing yet"}`, risk: BAG_FULL, risky: false, stop, bagFull: true };
   return {
@@ -283,13 +284,22 @@ export interface RaidEndTexts {
   note: string;
 }
 
-/** `lost`: the loot before the alarm. `stake`: the bag size (1 if absent), named on an alarm so the loss connects with the choice. */
+/**
+ * `lost`: the loot before the alarm. `stake`: the bag size (1 if absent), named on an alarm so the loss connects with the choice.
+ * `revengeOn`: the raider's name when this was a revenge.
+ */
 export function raidEndTexts(
   outcome: "stopped" | "finished" | "alarm",
   won: { coins: number; energy: number },
   lost: { coins: number; energy: number },
   stake = 1,
+  revengeOn: string | null = null,
 ): RaidEndTexts {
+  if (revengeOn !== null) {
+    const loot = lootText(outcome === "alarm" ? lost.coins : won.coins, outcome === "alarm" ? lost.energy : won.energy);
+    if (outcome === "alarm") return { headline: `Alarm! ${revengeOn} gets away this time.`, note: loot === null ? "You had no loot yet." : `Left behind: ${loot}` };
+    return { headline: loot === null ? "Nothing this time" : `Revenge! You got ${loot} back!`, note: "This is what was in all the safes." };
+  }
   if (outcome === "alarm") {
     const loot = lootText(lost.coins, lost.energy);
     if (stake > 1) return { headline: "Alarm! You had to run.", note: loot === null ? `Your ${bagName(stake)} brought nothing back.` : `Left behind: ${loot} (${bagName(stake)})` };

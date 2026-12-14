@@ -32,7 +32,13 @@ export type SfxHook =
   | "sfx.safeOpen"
   | "sfx.alarm"
   | "sfx.raidLoot"
-  | "sfx.restOver";
+  | "sfx.restOver"
+  | "sfx.shieldBlock"
+  | "sfx.shieldGain"
+  | "sfx.stolen"
+  | "sfx.damage"
+  | "sfx.fixed"
+  | "sfx.revengeWin";
 
 const MIN_GAP_MS = 50;
 const lastPlayed = new Map<SfxHook, number>();

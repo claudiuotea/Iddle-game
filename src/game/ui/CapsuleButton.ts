@@ -1,4 +1,4 @@
-/** CAPSULE in the fourth place of the bottom bar. Invisible and not tappable before its era. Simple drawing until M10. */
+/** CAPSULE in the bottom bar (BottomNav.ts places it). Invisible and not tappable before its era. Simple drawing until M10. */
 import * as Phaser from "phaser";
 import type { CapsuleButtonTexts } from "../capsuleTexts";
 import { navSlot } from "./BottomNav";
@@ -25,7 +25,7 @@ export function drawCapsule(g: Phaser.GameObjects.Graphics): void {
 }
 
 export class CapsuleButton {
-  private readonly root: Phaser.GameObjects.Container;
+  readonly root: Phaser.GameObjects.Container;
   private readonly art: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;
   private readonly badge: Phaser.GameObjects.Container;

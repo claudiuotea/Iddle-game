@@ -81,6 +81,8 @@ interface RestPanel {
   left: Phaser.GameObjects.Text;
   bar: Phaser.GameObjects.Graphics;
   energy: Phaser.GameObjects.Text;
+  /** The lower part of the panel, a link to an open revenge (defending.md §5.4). */
+  link: Phaser.GameObjects.Zone;
 }
 
 /** What the levels page shows. */
@@ -92,6 +94,8 @@ export interface LevelsPage {
   stakeNote: { text: string; danger: boolean };
   /** null: no rest, the bag sizes show. */
   rest: RestTexts | null;
+  /** In place of the rest panel's energy line: a link to an open revenge, or null. */
+  restLink: string | null;
 }
 
 interface SafeBox {
@@ -115,6 +119,8 @@ export class RaidSheet {
   private readonly stakeNote: Phaser.GameObjects.Text;
   private readonly restPanel: RestPanel;
   private resting = false;
+  /** The sheet is in revenge mode: other title look, revenge-red buttons. */
+  private revenge = false;
   private readonly restLine: Phaser.GameObjects.Text;
   private readonly loot: Phaser.GameObjects.Text;
   private readonly note: Phaser.GameObjects.Text;
@@ -140,6 +146,8 @@ export class RaidSheet {
       /** The player has seen the end. */
       onDone(): void;
       onClose(): void;
+      /** The revenge link in the rest panel was tapped. */
+      onRestLink(): void;
     },
   ) {
     const onClose = () => {
@@ -229,8 +237,13 @@ export class RaidSheet {
     const left = addText(s, REST.barX, 48, "", FONT.cardTitle, CSS.textDark);
     const bar = s.add.graphics();
     const energy = addText(s, REST.barX, 134, "", FONT.small, ENERGY_TEXT);
-    root.add([bg, zz, title, left, bar, energy]);
-    return { root, title, left, bar, energy };
+    const link = s.add.zone(0, REST.h - 64, REST.w, 64).setOrigin(0).setInteractive();
+    link.on("pointerup", () => {
+      if (this.page === "levels" && !this.ignoresTaps()) this.cb.onRestLink();
+    });
+    link.input!.enabled = false;
+    root.add([bg, zz, title, left, bar, energy, link]);
+    return { root, title, left, bar, energy, link };
   }
 
   private buildRow(i: number): LevelRow {
@@ -328,11 +341,24 @@ export class RaidSheet {
     this.sheet.title.setText(title);
     fitWidth(this.sheet.title, 560);
     this.sheet.subtitle.setText(note);
+    fitWidth(this.sheet.subtitle, 560);
   }
 
-  showLevels(page: LevelsPage): void {
+  /**
+   * Revenge mode (defending.md §5.2): the title in the soft revenge red with a heavy outline and a slight tilt (a bold, angry comic look;
+   * user decision D7), and revenge-red start buttons. Art with flames or a fist comes in M10.
+   */
+  setRevenge(on: boolean): void {
+    if (on === this.revenge) return;
+    this.revenge = on;
+    styleText(this.sheet.title, on ? CSS.revenge : CSS.textDark, on ? 8 : 0);
+    this.sheet.title.setAngle(on ? -2 : 0);
+  }
+
+  /** The levels page; in revenge mode `title` is the revenge's ("Revenge on Rocket Rita"). */
+  showLevels(page: LevelsPage, title = "Choose a raid"): void {
     this.turnTo("levels");
-    this.head("Choose a raid", page.note);
+    this.head(title, page.note);
     const resting = page.rest !== null;
     if (resting !== this.resting) {
       this.resting = resting;
@@ -344,7 +370,7 @@ export class RaidSheet {
     this.stakeLabel.setVisible(!resting);
     this.stakeNote.setVisible(!resting);
     this.restPanel.root.setVisible(resting);
-    if (page.rest) this.drawRest(page.rest);
+    if (page.rest) this.drawRest(page.rest, page.restLink);
     else {
       page.stakes.forEach((t, i) => this.drawStake(i, t, t.stake === page.chosen));
       this.stakeNote.setText(page.stakeNote.text);
@@ -366,7 +392,7 @@ export class RaidSheet {
       row.energy.setText(t.energy);
       row.battery.setVisible(t.battery);
       row.energy.setX(t.battery ? GO.w / 2 + 10 : GO.w / 2).setOrigin(t.battery ? 0 : 0.5, 0.5);
-      row.go.setLook({ colors: t.canStart ? MEANING.buy : MEANING.disabled, progress: null });
+      row.go.setLook({ colors: t.canStart ? (this.revenge ? MEANING.revenge : MEANING.buy) : MEANING.disabled, progress: null });
       for (const text of [row.goText, row.energy]) styleText(text, t.canStart ? CSS.white : CSS.textDark, t.canStart ? FONT.button.stroke : 0);
     });
   }
@@ -388,11 +414,12 @@ export class RaidSheet {
     if (chosen && !wasChosen) this.scene.tweens.add({ targets: box.check, scale: { from: 1.5, to: 1 }, duration: T.pop, ease: "Back.out" });
   }
 
-  private drawRest(t: RestTexts): void {
+  private drawRest(t: RestTexts, link: string | null): void {
     const p = this.restPanel;
     p.title.setText(t.title);
     p.left.setText(t.left);
-    p.energy.setText(t.energy);
+    p.energy.setText(link ?? t.energy);
+    p.link.input!.enabled = link !== null;
     fitWidth(p.energy, REST.w - REST.barX - 16);
     const g = p.bar;
     g.clear();

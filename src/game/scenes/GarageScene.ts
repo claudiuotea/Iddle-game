@@ -5,21 +5,34 @@
  * behind the moving animation's curtain, so every component is built for one era and never swaps its lines or colors.
  */
 import * as Phaser from "phaser";
+import { CONTENT } from "../../content";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine, type ActionResult } from "../../core/actions";
 import { getCapsule } from "../../core/capsule";
+import { getDefense, raidNewsDue, repairLine } from "../../core/defense";
 import { buyDepositCap, collectDeposit } from "../../core/deposit";
 import { previewEraChange } from "../../core/eraChange";
 import type { GameEvent } from "../../core/events";
 import { acceptRushOrder, getHelp, type HelpView } from "../../core/help";
 import { currentEra, eraRun, type GameState } from "../../core/state";
-import { getRaids } from "../../core/raid";
+import { getRaids, getRevenge } from "../../core/raid";
 import { getTurbo, pickTurboCard, type TurboCard } from "../../core/turbo";
 import { eraGoalName, getDepositView, getGarageView, type BuyAmount, type GarageView, type LineView } from "../../core/view";
 import type { EraChanged, GameSession } from "../GameSession";
+import {
+  defenseArrivalMessage,
+  fixButtonTexts,
+  fixTooExpensive,
+  openRevenges,
+  raidNewsTexts,
+  revengeButtonTexts,
+  revengeRefusal,
+  shieldMessage,
+  shieldPips,
+} from "../defenseTexts";
 import { oneTimeMessages } from "../messages";
 import { goalStripData } from "../screenTexts";
 import { playSfx } from "../sound";
-import { BottomNav } from "../ui/BottomNav";
+import { BottomNav, arrangeNav } from "../ui/BottomNav";
 import { BuyToggle } from "../ui/BuyToggle";
 import { CardFeedback } from "../ui/CardFeedback";
 import { CapsuleFlow } from "../ui/CapsuleFlow";
@@ -31,11 +44,14 @@ import { EraArrival, playDeparture } from "../ui/EraMove";
 import { GoalStrip } from "../ui/GoalStrip";
 import { Hud } from "../ui/Hud";
 import { JourneySheet } from "../ui/JourneySheet";
+import { LogButton } from "../ui/LogButton";
+import { LogSheet } from "../ui/LogSheet";
 import { MoveScreen } from "../ui/MoveScreen";
 import { RaidFlow } from "../ui/RaidFlow";
 import { ReturnFlow } from "../ui/ReturnFlow";
-import { ReturnModal } from "../ui/ReturnModal";
+import { ReturnModal, type ReturnNews } from "../ui/ReturnModal";
 import { SettingsPanel } from "../ui/SettingsPanel";
+import { ShieldChip } from "../ui/ShieldChip";
 import { TestMenu } from "../ui/TestMenu";
 import { TEST_MENU, chooseTestEra } from "../testSaves";
 import { ShopSheet } from "../ui/ShopSheet";
@@ -80,6 +96,9 @@ export class GarageScene extends Phaser.Scene {
   private turbo!: TurboFlow;
   private raids!: RaidFlow;
   private capsule!: CapsuleFlow;
+  private shieldChip!: ShieldChip;
+  private logButton!: LogButton;
+  private logSheet!: LogSheet;
   private buyAmount: BuyAmount = 1;
   private cards: LineCard[] = [];
   private hud!: Hud;
@@ -201,6 +220,7 @@ export class GarageScene extends Phaser.Scene {
         onMechanic: (id) => this.onMechanic(id),
         onUnlock: (id) => this.onUnlock(id),
         onLockedTap: (id) => this.onLockedCardTap(id),
+        onFix: (id) => this.onFix(id),
       });
       this.cards.push(card);
     });
@@ -221,7 +241,21 @@ export class GarageScene extends Phaser.Scene {
       inputGuarded: () => this.inputGuarded(),
       raid: () => this.state.raid,
       view: () => getRaids(this.state),
+      defense: () => getDefense(this.state),
+      revenge: (entryId) => getRevenge(this.state, entryId),
       run: (action) => this.runIfSaving(action),
+    });
+    this.shieldChip = new ShieldChip(this, () => {
+      if (this.inputGuarded()) return;
+      playSfx("sfx.tap", this.time.now);
+      this.toast.show(shieldMessage(getDefense(this.state)));
+    });
+    this.logButton = new LogButton(this, () => {
+      if (!this.inputGuarded()) this.openLog();
+    });
+    this.logSheet = new LogSheet(this, {
+      onRevenge: (entryId) => this.onLogRevenge(entryId),
+      onClose: () => playSfx("sfx.sheetClose", this.time.now),
     });
     this.capsule = new CapsuleFlow(this, getCapsule(this.state), {
       toast: () => this.toast,
@@ -263,16 +297,33 @@ export class GarageScene extends Phaser.Scene {
     }
     const test = TEST_MENU ? { playing: this.testEra !== null, onOpen: () => this.testMenu?.show() } : null;
     this.settings = new SettingsPanel(this, () => this.resetSave(), test);
-    // Every exit of the return modal collects (decision 3), so these two cover every way it closes.
+    // Every exit of the return modal collects (decision 3) and marks its raid news as seen.
     this.returnModal = new ReturnModal(this, {
-      onCollect: (from) => {
-        this.guardInput();
-        this.collect(from, COLLECT_COINS_MODAL);
-      },
+      onCollect: (from) => this.leaveReturn(from),
       onBiggerDeposit: (from) => {
-        this.guardInput();
-        this.collect(from, COLLECT_COINS_MODAL);
+        this.leaveReturn(from);
         this.openDepositSheet();
+      },
+      onFix: (from) => {
+        this.leaveReturn(from);
+        const lineId = this.state.defense.damagedLineId;
+        if (lineId !== null) this.fix(lineId);
+      },
+      onFixRefused: () => {
+        const damage = getDefense(this.state).damage;
+        if (damage) this.toast.show(fixTooExpensive(damage.repairCost, this.state.coins + this.state.deposit.amount, this.view.incomePerSecond));
+      },
+      onRevenge: (from, entryId) => {
+        this.leaveReturn(from);
+        this.raids.openRevenge(entryId);
+      },
+      onRevengeRefused: (entryId) => {
+        const entry = getDefense(this.state).log.find((e) => e.id === entryId);
+        if (entry) this.toast.show(revengeRefusal(entry, getRaids(this.state)));
+      },
+      onRested: (from) => {
+        this.leaveReturn(from);
+        this.raids.open();
       },
     });
     this.moveScreen = new MoveScreen(this, {
@@ -290,7 +341,34 @@ export class GarageScene extends Phaser.Scene {
       toast: this.toast,
       deposit: () => getDepositView(this.state),
       closeEverythingElse: () => this.closeEverything(),
+      newsDue: () => raidNewsDue(this.state),
+      news: (rested) => this.returnNews(rested),
     });
+  }
+
+  /** The raid news of "Welcome back" (defending.md §2): the theft card with Fix and Revenge, the blocked row, the rest line. */
+  private returnNews(rested: boolean): ReturnNews | null {
+    const defense = getDefense(this.state);
+    const raids = getRaids(this.state);
+    const texts = raidNewsTexts(defense);
+    // The rest line only when a raid can start right now.
+    const restLine = rested && raids.raid === null && raids.rest === null && raids.energy.amount >= raids.minEnergy;
+    if (texts === null && !restLine) return null;
+    const theft = texts?.theft ? defense.log.find((e) => e.id === texts.theft!.entryId) : undefined;
+    return {
+      texts: texts ?? { theft: null, blocked: null, leftAfterRaid: false },
+      // Collected first, so the deposit counts toward the price.
+      fix: theft && defense.damage ? fixButtonTexts(defense.damage.repairCost, this.state.coins + this.state.deposit.amount) : null,
+      revenge: theft ? revengeButtonTexts(theft, raids) : null,
+      rested: restLine,
+    };
+  }
+
+  /** Every way out of "Welcome back": collect, and its raid news has been seen. */
+  private leaveReturn(from: { x: number; y: number }): void {
+    this.guardInput();
+    this.collect(from, COLLECT_COINS_MODAL);
+    this.session.seeRaidNews();
   }
 
   /** Hidden or closed: stamp the wall clock and save. Visible again: credit the time away. */
@@ -324,6 +402,7 @@ export class GarageScene extends Phaser.Scene {
     this.turbo.close();
     this.raids.close();
     this.capsule.close();
+    this.logSheet.close();
     this.journey.close();
     this.moveScreen.close();
   }
@@ -414,8 +493,14 @@ export class GarageScene extends Phaser.Scene {
     this.depositSheet.update(view.deposit, view.coins);
     if (!this.tabBanner.isShown && !opens) this.goal.update(goalStripData(view, this.help), timeMs);
     this.turbo.update(turbo, timeMs);
-    this.raids.update(getRaids(this.state), timeMs);
+    const raids = getRaids(this.state);
+    const defense = getDefense(this.state);
+    this.raids.update(raids, timeMs);
     this.capsule.update(getCapsule(this.state));
+    this.shieldChip.update(shieldPips(defense));
+    this.logButton.update(defense.open ? openRevenges(defense) : null);
+    this.logSheet.update(defense, raids);
+    arrangeNav([this.raids.navRoot, this.turbo.navRoot, this.capsule.navRoot, this.logButton.root]);
     view.lines.forEach((line, i) => {
       this.cards[i]!.update(
         line,
@@ -424,6 +509,7 @@ export class GarageScene extends Phaser.Scene {
           hintAlways: i === 0 && line.repairsCompleted < HINT_REPAIRS,
           coins: view.coins,
           rush: this.state.help.order?.lineId === line.id,
+          fix: defense.damage?.lineId === line.id ? { cost: defense.damage.repairCost } : null,
         },
         dtMs,
         timeMs,
@@ -576,6 +662,53 @@ export class GarageScene extends Phaser.Scene {
     }
   }
 
+  /** Fix on the damaged card (defending.md §3). */
+  private onFix(lineId: string): void {
+    if (this.inputGuarded()) return;
+    if (this.fix(lineId)) return;
+    const damage = getDefense(this.state).damage;
+    this.cardFor(lineId)?.fixNope();
+    playSfx("sfx.nope", this.time.now);
+    if (damage) this.toast.show(fixTooExpensive(damage.repairCost, this.state.coins, this.view.incomePerSecond));
+  }
+
+  /** Pays the fix; returns whether it succeeded. */
+  private fix(lineId: string): boolean {
+    const damage = getDefense(this.state).damage;
+    if (!damage || damage.lineId !== lineId) return false;
+    const card = this.cardFor(lineId);
+    if (!this.buy(repairLine, damage.repairCost, card?.spendAnchor("fix") ?? null)) return false;
+    playSfx("sfx.buy", this.time.now);
+    playSfx("sfx.fixed", this.time.now);
+    card?.fixedFeedback();
+    return true;
+  }
+
+  // ---------- Raid log ----------
+
+  private openLog(): void {
+    if (this.logSheet.isOpen) return;
+    this.toast.hide();
+    playSfx("sfx.sheetOpen", this.time.now);
+    this.logSheet.show(getDefense(this.state), getRaids(this.state));
+  }
+
+  /** A REVENGE button in the log: the raid sheet in revenge mode, or why it can't start. */
+  private onLogRevenge(entryId: number): void {
+    const entry = getDefense(this.state).log.find((e) => e.id === entryId);
+    if (!entry) return;
+    const raids = getRaids(this.state);
+    const button = revengeButtonTexts(entry, raids);
+    if (button === null || !button.canStart) {
+      playSfx("sfx.nope", this.time.now);
+      this.logSheet.nope(entryId);
+      this.toast.show(revengeRefusal(entry, raids));
+      return;
+    }
+    this.logSheet.close();
+    this.raids.openRevenge(entryId);
+  }
+
   private onLockedCardTap(lineId: string): void {
     if (this.inputGuarded()) return;
     const i = this.view.lines.findIndex((l) => l.id === lineId);
@@ -700,6 +833,10 @@ export class GarageScene extends Phaser.Scene {
     new EraArrival(this, change, { before: bonusBefore, after: this.view.incomeBonus }, parts, () => {
       this.moving = null;
       this.guardInput();
+      // The first arrival in the era of defending: raiders may come from now on (defending.md §7.2).
+      if (currentEra(this.state).id === CONTENT.defense.era && eraRun(this.state) === 1) {
+        this.toast.show(defenseArrivalMessage(this.state.defense.shields), MESSAGE_TOAST_MS);
+      }
     });
   }
 

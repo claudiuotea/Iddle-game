@@ -15,6 +15,10 @@ const READY_TOAST_MS = 3000;
 
 export class TurboFlow {
   private readonly button: TurboButton;
+  /** The button's place in the bottom bar (BottomNav.ts arranges the places). */
+  get navRoot(): Phaser.GameObjects.Container {
+    return this.button.root;
+  }
   private readonly sheet: TurboSheet;
   private readonly row: EffectRow;
   private saidReady = false;

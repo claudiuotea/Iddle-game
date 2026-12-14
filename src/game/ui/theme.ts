@@ -59,6 +59,8 @@ export const MEANING = {
   energy: { fill: 0x2fd6e0, edge: 0x16919a },
   safe: { fill: 0x7486b8, edge: 0x47557f },
   shield: { fill: 0x6c8ef5, edge: 0x3a57b8 },
+  /** Revenge: a softer red than danger, so it doesn't read as the alarm (user decision D7, 2026-12-15). */
+  revenge: { fill: 0xf07c6e, edge: 0xb5473c },
 } as const satisfies Record<string, ColorPair>;
 
 /** CSS color strings for text. */
@@ -79,6 +81,8 @@ export const CSS = {
   /** Red and green text on cream. */
   danger: "#A3262B",
   safe: "#2E7D38",
+  /** Revenge titles: the soft red of MEANING.revenge with a heavy outline (decision D7). */
+  revenge: "#F07C6E",
 } as const;
 
 export const FONT_FAMILY = "Fredoka, system-ui, sans-serif";

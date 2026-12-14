@@ -1,5 +1,5 @@
 /**
- * RAID in the third place of the bottom bar (docs/ui/raid-stake-and-rest.md §7). Invisible and not tappable before the raids' era.
+ * RAID in the bottom bar (BottomNav.ts places it) (docs/ui/raid-stake-and-rest.md §7). Invisible and not tappable before the raids' era.
  * While resting or low on energy it is faded and its label is the time to wait; the badge says why.
  */
 import * as Phaser from "phaser";
@@ -12,7 +12,7 @@ const FADED_ALPHA = 0.45;
 const FADE_MS = 200;
 
 export class RaidButton {
-  private readonly root: Phaser.GameObjects.Container;
+  readonly root: Phaser.GameObjects.Container;
   private readonly safe: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;
   private readonly badges: Record<NonNullable<RaidButtonTexts["badge"]>, Phaser.GameObjects.Container>;
