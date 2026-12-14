@@ -14,17 +14,18 @@ import { changeEra, previewEraChange } from "../core/eraChange";
 import { isMeaningful, type GameEvent } from "../core/events";
 import { acceptRushOrder, getHelp } from "../core/help";
 import { withoutBoosts } from "../core/modifiers";
-import { noteWallClock, returnFromAway } from "../core/offline";
+import { creditAway, noteWallClock, returnFromAway } from "../core/offline";
 import { lineStats, tapProgress, tickWithEvents, tickWithPlay } from "../core/production";
 import { applyPurchase, type PurchaseOption } from "../core/purchases";
 import { capsuleWorth, collectCapsule, sendCapsule } from "../core/capsule";
 import { getRaids, openSafe, startRaid, stopRaid } from "../core/raid";
-import type { Rng } from "../core/rng";
+import { createRng, type Rng } from "../core/rng";
 import { createInitialState, currentEra, eraReached, type GameState } from "../core/state";
 import { getTurbo, pickTurboCard, type TurboCard } from "../core/turbo";
 import { getGoal } from "../core/view";
 import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RepeatRun, type RunMetrics, type RunTotals } from "./metrics";
-import { VARIATION, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
+import { VARIATION, hashSeed, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
+import { damageCostPerHour, incomingRaidTimes, lastLevelUpCost, lineShare, newM6Stats, producingLines, stakedContent, type M6Rules } from "./m6";
 import { eraIndexOf, startState, type EraStart } from "../core/eraStart";
 import {
   cheapestCost,
@@ -49,6 +50,8 @@ export interface SimOptions {
   until: { kind: "era"; era: string } | { kind: "days"; days: number };
   /** Start at the beginning of this era. Default: a new game. */
   start?: EraStart;
+  /** The M6 study (src/sim/m6.ts): rules that aren't in the game yet, and its measurements. Missing: off, as today. */
+  m6?: M6Rules;
 }
 
 /** A real action of an exact run, at its game time (for the replay test). */
@@ -108,6 +111,7 @@ const newEraTally = (active: number, state: GameState) => ({
   raidsEarned: 0,
   capsuleEarned: 0,
   returns: { count: 0, countLost: 0, lostSeconds: 0 },
+  m6: newM6Stats(),
   analytics: {} as Record<string, number>,
   earned: 0,
   spent: 0,
@@ -169,6 +173,20 @@ class PlayerRun {
   private alarms = 0;
   private visits = 0;
 
+  // The M6 study (only with options.m6).
+  private readonly defenseRng: Rng;
+  /** Game time at which the rest after the player's own raid ends. */
+  private restEndsAt = Number.NEGATIVE_INFINITY;
+  /** The line damaged by a theft and not repaired yet (in the study, repairs happen on return). */
+  private damaged: LineId | null = null;
+  private shields = 0;
+  private lastShieldDay = -1;
+  /** Raids that came on each game day (for the daily limit). */
+  private readonly raidsByDay = new Map<number, number>();
+  /** Where this player's days begin (seconds of game time), so day limits don't line up with the start of an era. */
+  private readonly dayOffset: number;
+  private readonly staked = new Map<string, Content>();
+
   constructor(
     private readonly preset: PlayerTraits,
     private readonly options: SimOptions,
@@ -180,6 +198,8 @@ class PlayerRun {
     this.decisions = streams.decisions;
     this.visitRng = streams.visits;
     this.savingRng = streams.saving;
+    this.defenseRng = createRng(hashSeed(options.seed, "m6 defense"));
+    this.dayOffset = createRng(hashSeed(options.seed, "m6 day")).next() * SECONDS_PER_DAY;
     this.state = options.start ? startState(options.seed, options.start, options.content) : createInitialState(options.seed, options.content);
     const { until } = options;
     if (until.kind === "era" && eraIndexOf(until.era, options.content) < this.state.eraIndex) throw new Error(`the run starts after "${until.era}"`);
@@ -274,8 +294,8 @@ class PlayerRun {
     this.visitSeconds = 0;
     const wallNow = WALL_START_MS + this.state.elapsedSeconds * MS_PER_SECOND;
     if (this.state.wallClock.lastSeenMs !== null) this.state = noteWallClock(this.state, wallNow, this.content);
-    const back = returnFromAway(this.state, wallNow + awaySeconds * MS_PER_SECOND, this.content);
-    this.state = back.state;
+    const back = this.awayWithRaids(wallNow, awaySeconds);
+    this.setState(back.state);
     this.track(back.events);
     const { mode, notStoredSeconds, earned } = back.report;
     if (mode === "none") return;
@@ -289,6 +309,117 @@ class PlayerRun {
     }
     const collected = collectDeposit(this.state, this.content);
     if (collected.ok) this.accept(collected.state, collected.events);
+    this.repairDamage();
+    this.takeDailyShield();
+  }
+
+  /** In the M6 study with shields: the first return of each game day gives the free shields (from the era of being raided). */
+  private takeDailyShield(): void {
+    const rules = this.options.m6?.incoming;
+    if (!rules?.shields || !eraReached(this.state, rules.era, this.content)) return;
+    const day = Math.floor((this.state.elapsedSeconds + this.dayOffset) / SECONDS_PER_DAY);
+    if (day === this.lastShieldDay) return;
+    this.lastShieldDay = day;
+    this.shields = Math.min(rules.shields.max, this.shields + rules.shields.perDay);
+  }
+
+  /**
+   * returnFromAway, and in the M6 study the raids that come while away: the absence is split at each raid (creditAway is additive),
+   * the raid takes part of the deposit, and a damaged line makes less for the rest of the absence.
+   */
+  private awayWithRaids(wallNow: number, awaySeconds: number): ReturnType<typeof returnFromAway> {
+    const rules = this.options.m6?.incoming;
+    const at = (seconds: number) => wallNow + seconds * MS_PER_SECOND;
+    const m6 = this.era.m6;
+    if (this.options.m6) {
+      m6.returns++;
+      if (awaySeconds >= this.content.offline.returnScreenSeconds) m6.longReturns++;
+    }
+    const raidsOpen = rules !== undefined && eraReached(this.state, rules.era, this.content) && this.state.wallClock.lastSeenMs !== null;
+    let times = raidsOpen ? incomingRaidTimes(awaySeconds, rules, () => this.defenseRng.next()) : [];
+    if (raidsOpen && rules.maxPerDay !== undefined) {
+      const limit = rules.maxPerDay;
+      times = times.filter((t) => {
+        const day = Math.floor((this.state.elapsedSeconds + t + this.dayOffset) / SECONDS_PER_DAY);
+        const count = this.raidsByDay.get(day) ?? 0;
+        if (count >= limit) return false;
+        this.raidsByDay.set(day, count + 1);
+        return true;
+      });
+    }
+    if (!raidsOpen || times.length === 0) {
+      const back = returnFromAway(this.state, at(awaySeconds), this.content);
+      if (back.report.mode === "deposit") m6.offlineGross += back.report.earned;
+      return back;
+    }
+    // The first raid comes after the grace (over a minute), so the first part is a normal return into the deposit.
+    const first = returnFromAway(this.state, at(times[0]!), this.content);
+    let state = first.state;
+    const events = [...first.events];
+    let credited = first.report.creditedSeconds;
+    let gross = first.report.earned;
+    let lost = 0;
+    let done = times[0]!;
+    let thefts = 0;
+    for (let i = 0; ; i++) {
+      // A raid: a shield stops it; otherwise it takes part of the deposit and damages one line if none is.
+      if (this.shields > 0) {
+        this.shields--;
+        m6.blocked++;
+      } else {
+        thefts++;
+        const stolen = state.deposit.amount * (rules.stealShare[0] + (rules.stealShare[1] - rules.stealShare[0]) * this.defenseRng.next());
+        state = { ...state, deposit: { ...state.deposit, amount: state.deposit.amount - stolen } };
+        m6.stolen += stolen;
+        m6.thefts++;
+        lost += stolen;
+        if (this.damaged === null) {
+          const lines = producingLines(state, this.content);
+          if (lines.length > 0) this.damaged = lines[Math.min(lines.length - 1, Math.floor(this.defenseRng.next() * lines.length))]!;
+        }
+      }
+      const until = times[i + 1] ?? awaySeconds;
+      const part = creditAway(state, until - done, this.content);
+      state = part.state;
+      credited += part.creditedSeconds;
+      gross += part.earned;
+      events.push(...part.completed.map((c) => ({ type: "repairsCompleted" as const, ...c, via: "away" as const })));
+      if (this.damaged !== null) {
+        const damage = Math.min(state.deposit.amount, part.earned * lineShare(state, this.damaged, this.content) * (1 - rules.damageOutput));
+        state = { ...state, deposit: { ...state.deposit, amount: state.deposit.amount - damage } };
+        m6.damageLost += damage;
+        lost += damage;
+      }
+      done = until;
+      if (i + 1 >= times.length) break;
+    }
+    if (thefts > 0) m6.returnsRaided++;
+    m6.offlineGross += gross;
+    if (gross > 0) m6.worstShare = Math.max(m6.worstShare, lost / gross);
+    state = noteWallClock(state, at(awaySeconds), this.content);
+    const report = { ...first.report, awaySeconds, creditedSeconds: credited, notStoredSeconds: awaySeconds - credited, earned: gross - lost };
+    return { state, report, events };
+  }
+
+  /** In the M6 study the player repairs a damaged line on return, if the coins pay for it. */
+  private repairDamage(): void {
+    const rules = this.options.m6?.incoming;
+    if (!rules || this.damaged === null) return;
+    const m6 = this.era.m6;
+    const cost = rules.repairShare * lastLevelUpCost(this.state, this.damaged, this.content);
+    if (this.state.coins < cost) {
+      m6.repairsUnaffordable++;
+      this.damaged = null;
+      return;
+    }
+    const perHour = damageCostPerHour(this.state, this.damaged, rules.damageOutput, this.content);
+    if (perHour > 0) m6.repairHoursSum += cost / perHour;
+    m6.repairs++;
+    m6.repairCost += cost;
+    this.spent += cost;
+    this.era.spent += cost;
+    this.setState({ ...this.state, coins: this.state.coins - cost });
+    this.damaged = null;
   }
 
   // ---------- Looks and purchases ----------
@@ -351,6 +482,13 @@ class PlayerRun {
     const { level, spends } = this.traits.raids;
     const { era, energy, levels } = this.content.raids;
     if (!eraReached(state, era, this.content)) return false;
+    const own = this.options.m6?.ownRaids;
+    if (own) {
+      // One raid, then a rest; with enough energy for a plain raid (or full energy for those who wait for it).
+      if (state.elapsedSeconds < this.restEndsAt || state.energy.amount < own.energyPerRaid) return false;
+      if (spends === "lateInEra") return state.coins >= eraGoalCost(state, this.content) / 2;
+      return spends === "atOnce" || state.energy.amount >= energy.max;
+    }
     if (state.energy.amount < levels.find((l) => l.id === level)!.energy) return false;
     if (spends === "lateInEra") return state.coins >= eraGoalCost(state, this.content) / 2;
     // A player who waits for full energy then spends all of it in this visit.
@@ -387,11 +525,27 @@ class PlayerRun {
     };
     const { level, nerves } = this.traits.raids;
     this.raids++;
-    act(startRaid(this.state, level, this.content), { start: level });
+    const content = this.raidContent(level);
+    act(startRaid(this.state, level, content), { start: level });
     for (let position = 0; this.state.raid !== null; position++) {
-      if (nerves === "stopsWell" && stopsRaid(getRaids(this.state, this.content).raid!, this.content)) act(stopRaid(this.state, this.content), "stop");
-      else act(openSafe(this.state, position, this.content), { open: position });
+      if (nerves === "stopsWell" && stopsRaid(getRaids(this.state, content).raid!, content)) act(stopRaid(this.state, content), "stop");
+      else act(openSafe(this.state, position, content), { open: position });
     }
+    const own = this.options.m6?.ownRaids;
+    if (this.options.m6) this.era.m6.raids++;
+    if (own) this.restEndsAt = this.state.elapsedSeconds + own.restSeconds;
+  }
+
+  /** The content a raid starts with: today's, or in the M6 study the level at its new price with the chosen stake. */
+  private raidContent(level: string): Content {
+    const own = this.options.m6?.ownRaids;
+    if (!own) return this.content;
+    const affordable = own.stakes.filter((s) => s * own.energyPerRaid <= this.state.energy.amount);
+    const stake = own.stakeChoice === "plain" ? 1 : Math.max(1, ...affordable);
+    const energy = stake * own.energyPerRaid;
+    const key = `${level}:${energy}`;
+    if (!this.staked.has(key)) this.staked.set(key, stakedContent(this.content, level, energy));
+    return this.staked.get(key)!;
   }
 
   private endBroke(): void {
@@ -511,7 +665,14 @@ class PlayerRun {
     }
     if (flying) wait = Math.min(wait, capsule.secondsLeft);
     const { refillSeconds } = this.content.raids.energy;
-    if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
+    const own = this.options.m6?.ownRaids;
+    if (own) {
+      // The end of the rest, or the next energy once the rest is over.
+      if (!raids && this.state.elapsedSeconds < this.restEndsAt) wait = Math.min(wait, this.restEndsAt - this.state.elapsedSeconds);
+      else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
+        wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
+      }
+    } else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
       wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
     }
     const guess = look + Math.ceil(wait / lookSeconds);
@@ -574,9 +735,21 @@ class PlayerRun {
   // ---------- Bookkeeping ----------
 
   private accept(state: GameState, events: GameEvent[]): void {
-    this.state = state;
+    this.setState(state);
     if (state.coins > this.highestCoins) this.highestCoins = state.coins;
     if (events.length > 0) this.track(events);
+  }
+
+  /** Every new state; in the M6 study it also counts energy that couldn't refill because it was at its limit. */
+  private setState(state: GameState): void {
+    const before = this.state;
+    this.state = state;
+    const seconds = state.elapsedSeconds - before.elapsedSeconds;
+    if (!this.options.m6 || seconds <= 0 || !eraReached(before, this.content.raids.era, this.content)) return;
+    // Only refills happen while time passes: what the time could refill, minus what it did.
+    const { refillSeconds } = this.content.raids.energy;
+    const refilled = state.energy.amount - before.energy.amount + (state.energy.refillSeconds - before.energy.refillSeconds) / refillSeconds;
+    this.era.m6.energyWasted += Math.max(0, seconds / refillSeconds - refilled);
   }
 
   private addEarned(amount: number): void {
@@ -724,6 +897,7 @@ class PlayerRun {
       raidsEarned: era.raidsEarned,
       capsuleEarned: era.capsuleEarned,
       returns: era.returns,
+      ...(this.options.m6 ? { m6: era.m6 } : {}),
       capHours: this.content.deposit.capLevels[state.deposit.capLevel]!.hours,
       analytics: era.analytics,
       earned: era.earned,

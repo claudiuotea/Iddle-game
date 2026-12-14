@@ -28,6 +28,7 @@ import {
 import type { SimOptions } from "./simulate";
 import { eraIndexOf, startState, typicalStart } from "../core/eraStart";
 import { bandOf, judge } from "./targets";
+import { m6Study } from "./m6study";
 
 const HELP = `Usage: npm run sim -- [options]
 
@@ -50,6 +51,7 @@ const HELP = `Usage: npm run sim -- [options]
   --workers <n>            worker threads (default: half the processor threads, at most 8)
   --save-eras <dir>        only write one save file per era, at its beginning (see README.md)
   --json <file>            also write the results as JSON, e.g. sim-reports/x.json
+  --m6-study <part>        the M6 study (docs/milestones/M6-sim.md): all, incoming or own; with --runs, --seed and --set only
 `;
 
 const DEFAULT_RUNS = 1000;
@@ -100,6 +102,7 @@ function readArguments() {
         sweep: { type: "string" },
         workers: { type: "string" },
         json: { type: "string" },
+        "m6-study": { type: "string" },
       },
     }),
   );
@@ -110,6 +113,8 @@ function readArguments() {
   if (values.blueprints !== undefined && values.era === undefined) throw new UsageError("--blueprints needs --era");
   const { "save-eras": saveDir, set: _set, seed: _seed, ...others } = values;
   if (saveDir !== undefined && Object.keys(others).length > 0) throw new UsageError("--save-eras can only be combined with --seed and --set");
+  const { "m6-study": study, runs: _runs, ...notForStudy } = others;
+  if (study !== undefined && Object.keys(notForStudy).length > 0) throw new UsageError("--m6-study can only be combined with --runs, --seed and --set");
   if (values.player !== undefined && (values.compare || values.mix !== undefined || values.preset || values.sweep !== undefined || values.runs !== undefined)) {
     throw new UsageError("--player can't be combined with --compare, --mix, --preset, --sweep or --runs");
   }
@@ -219,6 +224,12 @@ async function main(): Promise<void> {
     return patch(c, path, value);
   }, CONTENT);
   if (args["save-eras"] !== undefined) return writeEraSaves(args["save-eras"], seed, content);
+  const study = args["m6-study"];
+  if (study !== undefined) {
+    if (study !== "all" && study !== "incoming" && study !== "own") throw new UsageError(`--m6-study must be all, incoming or own, got "${study}"`);
+    if (args.set) console.log(`content changed: ${args.set.join(", ")}`);
+    return m6Study(content, { runs: args.runs === undefined ? DEFAULT_RUNS : integer("runs", args.runs, 1), seed, only: study });
+  }
 
   const firstEra = content.eras[0]!.id;
   const playedEra = args.era ?? firstEra;
