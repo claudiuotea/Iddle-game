@@ -235,9 +235,9 @@ describe("defending (M6b §3.1)", () => {
     expect(defense.era).toBe("launchPad");
     expect(CONTENT.eras.some((e) => e.id === defense.era)).toBe(true);
     expect(defense.graceSeconds).toBeLessThan(defense.raidEverySeconds);
-    expect(defense.maxTheftsPerWindow).toBeLessThanOrEqual(defense.maxRaidsPerWindow);
-    const [low, high] = defense.stealShare;
-    expect(0 < low && low <= high && high < 1).toBe(true);
+    // Frequent short visits can't bring more raids than one long absence.
+    expect(defense.maxRaidsPerAbsence).toBeLessThanOrEqual(defense.maxRaidsPerWindow);
+    for (const [low, high] of [defense.stealShare, defense.absenceTheftCap]) expect(0 < low && low <= high && high < 1).toBe(true);
     expect(defense.damagedPay).toBeGreaterThan(0);
     expect(defense.damagedPay).toBeLessThan(1);
     expect(defense.revengeBonus).toBeGreaterThan(1);

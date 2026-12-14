@@ -36,9 +36,11 @@ export const ECONOMY = {
     graceSeconds: 1800,
     raidEverySeconds: 7200,
     windowSeconds: 86400,
-    maxRaidsPerWindow: 2,
-    maxTheftsPerWindow: 1,
+    maxRaidsPerWindow: 3,
+    maxRaidsPerAbsence: 3,
     stealShare: [0.3, 0.5],
+    /** User decision 2026-12-15: all thefts of one absence take at most 20-30% of the deposit's coins (drawn once per absence). */
+    absenceTheftCap: [0.2, 0.3],
     damagedPay: 0.5,
     repairIncomeSeconds: 900,
     revengeSeconds: 86400,

@@ -327,6 +327,7 @@ class PlayerRun {
     m6.offlineGross += gross;
     if (thefts > 0) m6.returnsRaided++;
     if (gross > 0) m6.worstShare = Math.max(m6.worstShare, (stolen + damage) / gross);
+    if (gross > 0) m6.worstTheftShare = Math.max(m6.worstTheftShare, stolen / gross);
   }
 
   /** On return the player repairs a damaged line, if the coins pay for it (else they try again at the next return). */

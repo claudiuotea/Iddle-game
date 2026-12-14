@@ -251,7 +251,7 @@ coins and energy alike.
 - Revenge is a raid on that raider with the same risk levels, bag sizes, odds and minigame, and **+50% coins** (energy loot isn't raised), within
   the same loot cap. An alarm loses the loot like any raid. It "gets past the raider's shields": the bots have none, so there is nothing to show yet.
 - Revenge **doesn't wait for the rest** after the player's own raid, and **never starts, restarts or shortens it** (decision F). So a player can avenge
-  and raid in one visit; with 2 raids a day that is at most 2 extra raids.
+  and raid in one visit; with at most 3 raids on the player a day that is at most 3 extra raids.
 - It starts from "Welcome back", the log, or a link in the rest panel. On screen it uses a soft red (not the alarm red) and a bold comic title
   (user decision D7).
 
@@ -264,9 +264,9 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 - You can only be raided **while away**, never while playing, and only after a **30-minute grace period** in each absence.
 - **A counter of time away:** a raid is due after **2 hours** of counted time away (the grace period doesn't count). The counter adds up over
   absences, so many short absences bring the same raids as one long one; it starts again at 0 after each raid.
-- **Daily limits** (any 24 hours of game time): at most **2 raids**, blocked ones included, and at most **1 theft**. And at most 1 theft per absence:
-  after a theft the absence has no more raids. A raid that the limits don't allow yet waits for a later moment of the same absence (see the M6b
-  "As built" notes: this makes long absences lose more; an open decision for M9).
+- **Limits** (user decision 2026-12-15): at most **3 raids per absence** and at most **3 raids in any 24 hours** of game time, blocked ones
+  included in both, so frequent short visits can't bring more raids than one long absence. There is no separate limit on thefts. A raid that the
+  day's limit doesn't allow yet waits, with its counter full, for a later moment of the same absence or a later absence.
 - The raider is one of the era's cast, picked at random (seeded, so the same save and return always give the same raids).
 - These limits are the main tool against frustration, and stay in place when real players are added. **They are not shown on screen** (user
   decision D9): at most "Shields protect you while you're away".
@@ -277,8 +277,13 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 | You have… | Result |
 |---|---|
 | 1 or more shields | The raid uses up 1 shield. Nothing else happens. |
-| 0 shields | The raider steals **30–50% of the deposit at that moment** and **damages one line** with a mechanic, chosen at random (if none is damaged already). |
+| 0 shields | The raider steals **30–50% of the deposit at that moment**, within the absence's cap (below), and **damages one line** with a mechanic, chosen at random (if none is damaged already). |
 
+- **One cap per absence** (user decision 2026-12-15): all thefts of one absence together take at most a share of the deposit's coins (what it holds
+  plus what they already took), **20–30%**, drawn once per absence at its first theft (seeded, so it survives a reload). A theft takes its
+  30–50% draw, limited by what is left of that cap. With these numbers the first theft takes the whole cap of what the deposit holds, and later
+  thefts of the same absence take the cap's share of what it earned since. So the player always keeps at least 70–80% of the deposit's coins.
+- Only the deposit is stolen: never the coins the player holds, and never energy. A revenge raid's bonus is on coins only.
 - A theft from an empty deposit still damages a line (it steals nothing).
 - **Damaged line:** pays **50%**, in play and away, until fixed. Rewards measured in income (raid loot, capsule, Turbo coin bag, rush order) and the
   fix price use the normal income, so the damage doesn't lower them; the deposit and waiting times show the damaged rate.
@@ -413,8 +418,9 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
    |---|---|---|
    | Grace period before you can be raided | 30 min | 0–120 min |
    | Raid frequency while away | 1 per 2 h | 1 per 1–6 h |
-   | Maximum raids per absence | 2 | 1–4 |
-   | Share of the deposit stolen | 30–50% | 10–60% |
+   | Maximum raids per absence (and per 24 h) | 3 (3) | 1–4 |
+   | Share of the deposit stolen per theft | 30–50% | 10–60% |
+   | Theft cap per absence (share of the deposit's coins) | 20–30% | 10–40% |
    | Damage output and repair cost | 50% output, 15% of last level-up | 25–75% output, 5–30% |
    | Raid loot unit U (minutes of the raider's income) | 1 min | 0.5–5 min |
    | Safe tables (prizes and odds for each risk level) | §8.2 | several variants |

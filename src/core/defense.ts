@@ -82,10 +82,11 @@ function windowFreeAt(entries: readonly RaidLogEntry[], max: number, windowSecon
 }
 
 /**
- * A raid on the player now (game time state.elapsedSeconds). A shield blocks it; otherwise it steals a share of the deposit and, if no line is
- * damaged yet, damages a random line with a mechanic. The raider is one of the bots of the eras reached so far. Rolled with the saved rng.
+ * A raid on the player now (game time state.elapsedSeconds). A shield blocks it; otherwise it steals a share of the deposit, at most `budget`
+ * coins, and, if no line is damaged yet, damages a random line with a mechanic. Only the deposit is stolen, never the coins held or energy.
+ * The raider is one of the bots of the eras reached so far. Rolled with the saved rng.
  */
-function raidNow(state: GameState, content: Content): { state: GameState; entry: RaidLogEntry } {
+function raidNow(state: GameState, budget: number, content: Content): { state: GameState; entry: RaidLogEntry } {
   const rng = createRng(state.rngState);
   const raiderId = pickRaider(state, rng, content);
   const { defense, deposit } = state;
@@ -97,7 +98,7 @@ function raidNow(state: GameState, content: Content): { state: GameState; entry:
     next = { ...state, defense: { ...defense, shields: defense.shields - 1 } };
   } else {
     const [low, high] = content.defense.stealShare;
-    const stolen = Math.min(deposit.amount, (low + rng.next() * (high - low)) * deposit.amount);
+    const stolen = Math.max(0, Math.min(deposit.amount, (low + rng.next() * (high - low)) * deposit.amount, budget));
     let damagedLineId: string | null = null;
     if (defense.damagedLineId === null) {
       const automated = currentEra(state, content).lines.filter((l) => state.lines[l.id]?.hasMechanic);
@@ -111,11 +112,21 @@ function raidNow(state: GameState, content: Content): { state: GameState; entry:
   return { state: { ...next, rngState: rng.getState(), defense: { ...next.defense, log, nextLogId: entry.id + 1 } }, entry };
 }
 
+/** The share of the deposit that all thefts of one absence may take together, drawn with the saved rng (once per absence, at its first theft). */
+function drawTheftCap(state: GameState, content: Content): { state: GameState; cap: number } {
+  const rng = createRng(state.rngState);
+  const [low, high] = content.defense.absenceTheftCap;
+  const cap = low + rng.next() * (high - low);
+  return { state: { ...state, rngState: rng.getState() }, cap };
+}
+
 /**
- * creditAway with the raids on the player (M6b §3.3): the absence is split at each raid, so the deposit and the damage are exact at every
- * moment. Only time after the grace of this absence counts towards the next raid. A due raid comes at once if the limits allow a theft (none yet
- * in this absence, fewer than maxTheftsPerWindow and fewer than maxRaidsPerWindow raids in the last window), else it waits with its counter
- * full, in this absence or the next ones. Before the era of defending it is creditAway.
+ * creditAway with the raids on the player (M6b §3.3, user decisions of 2026-12-15): the absence is split at each raid, so the deposit and the
+ * damage are exact at every moment. Only time after the grace of this absence counts towards the next raid. A due raid comes at once if the
+ * window allows it (fewer than maxRaidsPerWindow raids in the last window), else it waits with its counter full, in this absence or the next
+ * ones. At most maxRaidsPerAbsence raids per absence, shielded ones included. All thefts of the absence together take at most a share
+ * (absenceTheftCap, drawn at its first theft) of the deposit's coins: what it holds plus what they already took. Before the era of defending it
+ * is creditAway.
  */
 export function creditAwayWithRaids(
   state: GameState,
@@ -141,27 +152,27 @@ export function creditAwayWithRaids(
     completed.push(...part.completed);
   };
 
-  let stolen = false;
-  while (!stolen) {
+  /** The absence's theft cap (a share), drawn at its first theft, and the coins its thefts took so far. */
+  let cap: number | null = null;
+  let stolen = 0;
+  while (raidIds.length < rules.maxRaidsPerAbsence) {
     const countFrom = Math.max(done, rules.graceSeconds);
     const due = countFrom + (rules.raidEverySeconds - s.defense.countedSeconds);
-    const { log } = s.defense;
-    const free = Math.max(
-      windowFreeAt(log, rules.maxRaidsPerWindow, rules.windowSeconds),
-      windowFreeAt(log.filter((e) => e.outcome === "stolen"), rules.maxTheftsPerWindow, rules.windowSeconds),
-    );
+    const free = windowFreeAt(s.defense.log, rules.maxRaidsPerWindow, rules.windowSeconds);
     const at = Math.max(due, free - start);
     if (at > awaySeconds) break;
     credit(at - done);
     done = at;
-    const raid = raidNow({ ...s, defense: { ...s.defense, countedSeconds: 0 } }, content);
+    if (s.defense.shields === 0 && cap === null) ({ state: s, cap } = drawTheftCap(s, content));
+    const budget = cap === null ? 0 : cap * (s.deposit.amount + stolen) - stolen;
+    const raid = raidNow({ ...s, defense: { ...s.defense, countedSeconds: 0 } }, budget, content);
     s = raid.state;
     const { entry } = raid;
+    stolen += entry.stolen;
     raidIds.push(entry.id);
     events.push({ type: "raided", entryId: entry.id, raiderId: entry.raiderId, outcome: entry.outcome, stolen: entry.stolen, damagedLineId: entry.damagedLineId, shieldsLeft: s.defense.shields });
-    stolen = entry.outcome === "stolen";
   }
-  // The rest of the absence counts towards the next raid (none after a theft: that time counts too, at most one raid's worth).
+  // The rest of the absence counts towards the next raid (after the last raid of the absence too: at most one raid's worth).
   const counted = Math.min(rules.raidEverySeconds, s.defense.countedSeconds + Math.max(0, awaySeconds - Math.max(done, rules.graceSeconds)));
   credit(awaySeconds - done);
   return { state: { ...s, defense: { ...s.defense, countedSeconds: counted } }, creditedSeconds, earned, completed, raidIds, events };

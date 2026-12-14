@@ -161,14 +161,19 @@ export interface Content {
     graceSeconds: number;
     /** A raid is due once this much counted time away has added up. */
     raidEverySeconds: number;
-    /** The rolling "day" of the two limits below. */
+    /** The rolling "day" of the limit below. */
     windowSeconds: number;
     /** Most raids in one window, shielded ones included. */
     maxRaidsPerWindow: number;
-    /** Most thefts in one window (and never more than one per absence). */
-    maxTheftsPerWindow: number;
-    /** A theft takes a share of the deposit, uniform in [min, max]. */
+    /** Most raids in one absence, shielded ones included. */
+    maxRaidsPerAbsence: number;
+    /** A theft takes a share of the deposit at that moment, uniform in [min, max] and drawn per theft with the saved rng... */
     stealShare: readonly [number, number];
+    /**
+     * ...but all thefts of one absence together take at most this share of the deposit's coins (what it holds plus what was stolen from it in
+     * this absence), uniform in [min, max] and drawn once per absence, at its first theft, with the saved rng.
+     */
+    absenceTheftCap: readonly [number, number];
     /** A damaged line makes this share until it is repaired. */
     damagedPay: number;
     /** The repair costs so many seconds of normal income. */

@@ -25,6 +25,8 @@ export interface M6EraStats {
   damageLost: number;
   /** Highest share of one absence's offline income lost to thefts and damage. */
   worstShare: number;
+  /** Highest share of one absence's offline income taken by its thefts alone (the 20-30% cap per absence, user decision 2026-12-15). */
+  worstTheftShare: number;
   repairs: number;
   repairCost: number;
   /** Returns with a damaged line whose repair cost more than the coins at hand (the player tries again at the next return). */
@@ -47,6 +49,7 @@ export const newM6Stats = (): M6EraStats => ({
   stolen: 0,
   damageLost: 0,
   worstShare: 0,
+  worstTheftShare: 0,
   repairs: 0,
   repairCost: 0,
   repairsUnaffordable: 0,

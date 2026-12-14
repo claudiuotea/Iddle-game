@@ -51,10 +51,11 @@ function table(title: string, header: string[], rows: string[][]): void {
 function variants(): { name: string; content: Content }[] {
   const defense = (d: Partial<Content["defense"]>): Content => ({ ...content, defense: { ...content.defense, ...d } });
   return [
-    { name: "as built (M6b)", content },
+    { name: "as built (M6b: up to 3 raids per absence and per day, thefts 20-30% of the deposit per absence)", content },
+    { name: "theft cap per absence 10-15%", content: defense({ absenceTheftCap: [0.1, 0.15] }) },
+    { name: "at most 2 raids per absence and per day", content: defense({ maxRaidsPerAbsence: 2, maxRaidsPerWindow: 2 }) },
     { name: "no shields at the start of the Launch Pad", content: { ...content, shields: { ...content.shields, atUnlock: 0 } } },
-    { name: "no daily limits (still 1 theft per absence)", content: defense({ maxRaidsPerWindow: 1e9, maxTheftsPerWindow: 1e9 }) },
-    { name: "2 thefts a day, at most 3 raids a day", content: defense({ maxTheftsPerWindow: 2, maxRaidsPerWindow: 3 }) },
+    { name: "no daily limit (still 3 raids per absence)", content: defense({ maxRaidsPerWindow: 1e9 }) },
   ];
 }
 
@@ -74,6 +75,7 @@ async function incoming(): Promise<void> {
         const offlineShare = base.get(p.id)!.map((r) => eraOf(r, era)!).map((e) => (e.earned > 0 ? e.depositEarned / e.earned : 0));
         const repairShare = ms.map((e) => (e.earned > 0 ? e.m6!.repairCost / e.earned : 0));
         const worst = ms.map((e) => e.m6!.worstShare);
+        const worstTheft = ms.map((e) => e.m6!.worstTheftShare);
         const raidedReturns = ms.map((e) => (e.m6!.returns > 0 ? e.m6!.returnsRaided / e.m6!.returns : 0));
         const repairHours = ms.filter((e) => e.m6!.repairs > 0).map((e) => e.m6!.repairHoursSum / e.m6!.repairs);
         const unaffordable = ms.reduce((n, e) => n + e.m6!.repairsUnaffordable, 0);
@@ -86,6 +88,7 @@ async function incoming(): Promise<void> {
           `${pct(mean(lost))} (p90 ${pct(q(lost, 0.9))})`,
           pct(mean(damage)),
           `${pct(q(worst, 0.9))} / ${pct(Math.max(...worst))}`,
+          pct(Math.max(...worstTheft)),
           pct(mean(raidedReturns)),
           `${f1(mean(ms.map((e) => e.m6!.thefts)))} (+${f1(mean(ms.map((e) => e.m6!.blocked)))} blocked)`,
           f1(mean(ms.map((e) => e.m6!.revenges))),
@@ -99,7 +102,7 @@ async function incoming(): Promise<void> {
     }
     table(
       `BEING RAIDED, ${v.name} (${runs} players per type)`,
-      ["Type", "era", "offline share of income", "offline income lost, mean", "of it damage", "worst absence p90 / max", "returns with a loss", "thefts", "revenges", "repairs / income", "repair = minutes of damage", "unaffordable", "era time median", "era time"],
+      ["Type", "era", "offline share of income", "offline income lost, mean", "of it damage", "worst absence p90 / max", "of it theft, max", "returns with a loss", "thefts", "revenges", "repairs / income", "repair = minutes of damage", "unaffordable", "era time median", "era time"],
       rows,
     );
   }

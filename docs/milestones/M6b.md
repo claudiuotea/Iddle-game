@@ -2,7 +2,7 @@
 
 ## 1. Goal
 From the Launch Pad (era 4) on, bots raid the player **while they are away**. A shield blocks a raid. Without a shield, the raider steals 30-50% of
-the deposit and damages one line, which makes 50% until it is repaired for about 15 minutes of income. Every incoming raid goes into the **raid
+the deposit (all thefts of one absence at most 20-30% of it: user decision 2026-12-15, after the build) and damages one line, which makes 50% until it is repaired for about 15 minutes of income. Every incoming raid goes into the **raid
 log**, opens the "Welcome back" screen on its own, and stays news until seen. From the log the player can take **revenge** on that raider within 24 h.
 Revenge doesn't wait for the rest and never changes it. Implements GDD §9 and §8.3, the M6b items in `docs/STATUS.md` ("Resume here", 2026-12-14,
 and "Put off" → "From M6a"), findings 1-3 of `docs/milestones/M6a-review.md`, and notes 2-4 of `docs/milestones/M5-review.md`.
@@ -30,10 +30,11 @@ defense: {
   era: "launchPad",
   graceSeconds: 1800,          // no raid in the first 30 min of an absence
   raidEverySeconds: 7200,      // a raid is due after 2 h of counted time away (§3.3)
-  windowSeconds: 86400,        // the "day" of the two limits below (§7 C)
-  maxRaidsPerWindow: 2,        // shielded ones included
-  maxTheftsPerWindow: 1,       // §7 B; at most 1 per absence always holds
+  windowSeconds: 86400,        // the "day" of the limit below (§7 C)
+  maxRaidsPerWindow: 3,        // shielded ones included (was 2; user decision 2026-12-15, after the build)
+  maxRaidsPerAbsence: 3,       // shielded ones included (new, same decision; replaces maxTheftsPerWindow: 1 and 1 theft per absence)
   stealShare: [0.3, 0.5],
+  absenceTheftCap: [0.2, 0.3], // all thefts of one absence, share of the deposit's coins, drawn once per absence (same decision)
   damagedPay: 0.5,
   repairIncomeSeconds: 900,    // repair = 15 min of normal income
   revengeSeconds: 86400,
@@ -81,6 +82,9 @@ GameState.defense: DefenseState
 ### 3.3 Incoming raids (`src/core/defense.ts`, new; called from `offline.ts`)
 `returnFromAway` in mode `"deposit"` calls `creditAwayWithRaids(state, awaySeconds, content)` instead of `creditAway`. Mode `"short"` and `"none"`
 never have raids. It splits the absence at each raid (`creditAway` is additive), so the deposit and damage are exact at every moment.
+
+**Changed by the user on 2026-12-15, after the build** (see "Rule change after the build" at the end): up to 3 raids per absence and per 24 h,
+no theft limit, one theft cap per absence. Points 2 and 5 below and the "one theft per day" sentence are replaced by it.
 
 **When a raid comes (fixed, no luck of timing, §7 A):**
 1. Only from the defense era, and only time after `graceSeconds` of **each** absence counts. It adds to `countedSeconds`.
@@ -190,10 +194,11 @@ The ui-designer owns the layout. The screens must show:
 3. No raid in an absence shorter than 30 min + the time the counter still needs; with the counter at 0, a 2 h 29 min absence has no raid and a
    2 h 31 min one has exactly one, at 2 h 30 min.
 4. **Principle:** for the same seed, 4 absences of 1 h (with short plays between) give the same number of raids as one absence of 2.5 h, and no
-   sequence of absences in 24 h of game time gives more than 2 raids or more than 1 theft. A property test over random absence patterns checks both.
-5. A raid that would steal never comes in an absence that already had a theft; a raid is never made just to use a shield.
+   sequence of absences in 24 h of game time gives more than 2 raids or more than 1 theft (since 2026-12-15: more than 3 raids, nor an absence more than 3). A property test over random absence patterns checks both.
+5. A raid that would steal never comes in an absence that already had a theft; a raid is never made just to use a shield. (Replaced on 2026-12-15:
+   up to 3 raids per absence, shields included; all thefts of one absence take at most the absence's cap, 20-30% of the deposit's coins.)
 6. A shield blocks a raid: shields − 1, deposit and lines unchanged, a "blocked" log entry.
-7. A theft takes 30-50% of the deposit at the raid's moment (exactly `share × amount`), never more than the deposit, and `filledSeconds` is unchanged.
+7. A theft takes 30-50% of the deposit at the raid's moment (exactly `share × amount`; since 2026-12-15 at most what is left of the absence's cap), never more than the deposit, and `filledSeconds` is unchanged.
    The same save and the same return give the same raids, amounts and line (determinism).
 8. Damage: the line pays 50% in play and away; only one line at a time; it ends with `repairLine` (cost = 15 min of normal income, failing without
    the coins) or an era change. Raid loot, capsule, coin bag, rush order and repair cost are the same with and without damage; the deposit fills less.
@@ -355,7 +360,50 @@ clock-rollback trick). `npm test`, `npm run typecheck`, `npm run build` and `npm
   (one line in `creditAwayWithRaids`). Every type then loses at most about 12%: Idle 10.9 / 12.2 / 10.6%, Slow and steady 6.8 / 7.7 / 7.8%,
   Casual 7.5 / 3.0 / 5.2%, the frequent types 2.3% or less.
 
+### Rule change after the build (user decisions of 2026-12-15, after the first report)
+The first report showed the Idle type losing about 30% of its offline income. The user first chose a 10-15% share per theft, then replaced it
+(before it was committed) with the rules below; those are what is built.
+- **Up to 3 raids per absence** (`defense.maxRaidsPerAbsence: 3`) and **at most 3 raids in any 24 h** (`maxRaidsPerWindow: 3`), shielded ones
+  included in both. `maxTheftsPerWindow` and the "1 theft per absence" rule are **removed**. Each raid still needs its 2 h of counted time after the
+  30-minute grace; its moment is set by the counter (no random time). A raid the day's limit doesn't allow yet waits with its counter full, inside
+  the absence or in a later one (unchanged). After the 3rd raid of an absence the rest of it still counts (at most one raid's worth).
+- **One theft cap per absence** (`absenceTheftCap: [0.2, 0.3]`): drawn **once per absence, at its first theft** (not at its start, so absences
+  without a theft don't use the rng), with the saved rng: deterministic and the same after a reload. Each theft takes its 30-50% draw
+  (`stealShare`, unchanged) of the deposit, limited to `cap × (deposit now + stolen so far in this absence) − stolen so far`. So all thefts of an
+  absence take at most the cap of the deposit's coins, at every moment, and the player keeps at least 70-80% of them.
+  **Note:** with these numbers the 30-50% draw never binds (it is always above the cap): the first theft takes the whole cap of what the deposit
+  holds, later thefts take the cap's share of what it earned since. M9 may want the two ranges to overlap.
+- **Only the deposit is stolen,** never coins held or energy (as built; now tested). Revenge bonus on coins only, and a theft from an empty deposit
+  still damages a line (both as built, decided by the user). Short raider names: M10 (in STATUS).
+- **Tests** (`src/core/defense.test.ts`): limits for random absences (≤ 3 per absence, ≤ 3 per 24 h), 3 raids in a long absence with shields
+  counted, a held-back raid in the next absence; the cap for a long absence with late raids (up to 30 days), three thefts sharing one cap, 400
+  short absences collected or not, every era from the Launch Pad, coins held and energy untouched, and a reload. `src/sim/m6.test.ts`: one absence's
+  thefts never above the top of the cap. Tests 1125 → 1131 (plus the 1 expected fail).
+- **Simulator:** the study's table gained "of it theft, max" (`M6EraStats.worstTheftShare`); its variants now compare a 10-15% cap, 2 raids per
+  absence and per day, no shields at the start, and no daily limit.
+- **Screens, not changed (a question for the ui-designer):** "Welcome back" shows only the **newest** unseen theft (`raidNewsTexts`). With up to 3
+  thefts per absence that is usually the smallest one, often "stole $…" with "Your … is still damaged.", while the total stolen is only in the log.
+  Options: one card with the total and the number of raiders, or one row per theft.
+
+`npm run sim -- --m6-study incoming --runs 100`, as built (Launch Pad / Orbit / Galaxy), offline income lost (thefts + damage), mean:
+
+| Type | Launch Pad | Orbit | Galaxy | Returns with a loss | Worst absence (all / theft only) | Era time, median |
+|---|---|---|---|---|---|---|
+| Active | 0.1% | 1.1% | 0.9% | 8-19% | 50.2% / 28.3% | -2% to +2% |
+| Optimizer | 2.7% | 0.1% | 10.0% | 3-40% | 42.6% / 29.3% | -1% to +3% |
+| Casual | 8.5% | 10.6% | 10.4% | 30-43% | 51.4% / 30.0% | +2% to +7% |
+| Impulsive | 6.5% | 6.5% | 5.8% | 15-32% | 54.3% / 29.5% | 0% to +8% |
+| Slow and steady | 13.1% | 19.5% | 19.0% | 56-69% | 55.2% / 30.0% | +16% / -1% / +9% |
+| Idle | **28.5%** | **27.1%** | **27.3%** | 86-100% | 58.3% / 30.0% | **+19%** / +2% / +12% |
+
+Of the losses, damage is 0-7% (Idle 5.6-7.3%). The worst single absence loses up to 58% with the damage (a line at half pay for the rest of a long
+absence), but its thefts never more than 30%. Variants (same seeds): a 10-15% cap gives Idle 16.5-17.6%, Slow and steady 6.8-13.4%, Casual 5.8-7.5%;
+2 raids per absence and per day gives Idle 23.8-25.6%, Slow and steady 7.9-18.7%; no daily limit punishes frequent players (Active about 23%,
+Casual about 30%), so the daily limit is what protects them. `--until galaxy --runs 100`: no S1-S4 problem (stuck 0, broken rules 0, S3 24.9% at
+most, Impulsive in Galaxy, limit 40%); rules 0 of 25 missed. The principle holds: the frequent types lose the least.
+
 ### Open decisions (for the user; the rule is a choice, so nothing was changed)
+*Decided by the user on 2026-12-15:* 1 by the rule change above; 2 coins only; 3 keep the damage; 4 short names in M10.
 1. **When the window holds a raid back** (criterion 15).
    - *As built, it waits inside the absence:* the raid still comes in a long absence. Pro: long absences "cost a little" for sure. Con: Idle loses
      about 30% of its offline income (aim ≤ 15%), Slow and steady up to 22%.

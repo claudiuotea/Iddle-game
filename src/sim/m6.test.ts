@@ -31,6 +31,9 @@ describe("being raided in the simulator (M6b §3.9: the game's rules, measured)"
         expect(m.thefts + m.blocked).toBeGreaterThan(0);
         expect(m.stolen + m.damageLost).toBeLessThanOrEqual(m.offlineGross);
         expect(m.worstShare).toBeLessThan(1);
+        // The thefts of one absence never take more than the top of the absence cap (user decision 2026-12-15).
+        expect(m.worstTheftShare).toBeLessThanOrEqual(CONTENT.defense.absenceTheftCap[1] + 1e-9);
+        expect(m.worstTheftShare).toBeLessThanOrEqual(m.worstShare);
       }
     }
   });
