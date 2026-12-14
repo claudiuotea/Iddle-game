@@ -1,0 +1,286 @@
+# M6b: Defending — incoming raids, shields, damage and repair, the raid log, revenge (plan, for the user's approval)
+
+## 1. Goal
+From the Launch Pad (era 4) on, bots raid the player **while they are away**. A shield blocks a raid. Without a shield, the raider steals 30-50% of
+the deposit and damages one line, which makes 50% until it is repaired for about 15 minutes of income. Every incoming raid goes into the **raid
+log**, opens the "Welcome back" screen on its own, and stays news until seen. From the log the player can take **revenge** on that raider within 24 h.
+Revenge doesn't wait for the rest and never changes it. Implements GDD §9 and §8.3, the M6b items in `docs/STATUS.md` ("Resume here", 2026-12-14,
+and "Put off" → "From M6a"), findings 1-3 of `docs/milestones/M6a-review.md`, and notes 2-4 of `docs/milestones/M5-review.md`.
+Numbers: `docs/milestones/M6-sim.md` §1. All numbers are rough and get tuned in M9.
+
+**The principle (user):** players who come back often must never be the most punished. Limits count **by time away and per day, not per visit**,
+so many short absences never carry more risk than one long absence of the same total length. Being away long may cost a little, never a lot.
+
+M6b stays on `m6-raids-defense` and gets a **brief check** (§5.2). Then the full M6 check (§5.3), then the merge.
+
+## 2. Scope
+**In:** incoming raids inside `returnFromAway`, shields (the max of 3, sources from §7 D), theft, damage, repair with coins, the raid log, the
+news on "Welcome back", revenge with its bonus, the loot cap stored in the raid (finding 3), the rest-ended line (C8 B), save version 10, view,
+events, analytics, the simulator's default players facing all of it, screens from `docs/ui/defending.md`, GDD/STATUS updates.
+
+**Out:** the daily login shield (M7), ad shields and ad repairs (M8: the repair action is written so an ad can call it later with cost 0),
+shield bundles (M8), the Turbo shield card (§7 D), real players and their shields (backend), tuning (M9), polish and art (M10).
+
+## 3. Design
+
+### 3.1 Content (`src/content/constants.ts`, `types.ts`)
+New block `defense` (rough until M9):
+```
+defense: {
+  era: "launchPad",
+  graceSeconds: 1800,          // no raid in the first 30 min of an absence
+  raidEverySeconds: 7200,      // a raid is due after 2 h of counted time away (§3.3)
+  windowSeconds: 86400,        // the "day" of the two limits below (§7 C)
+  maxRaidsPerWindow: 2,        // shielded ones included
+  maxTheftsPerWindow: 1,       // §7 B; at most 1 per absence always holds
+  stealShare: [0.3, 0.5],
+  damagedPay: 0.5,
+  repairIncomeSeconds: 900,    // repair = 15 min of normal income
+  revengeSeconds: 86400,
+  revengeBonus: 1.5,
+  logSize: 10,
+}
+```
+- `shields` (exists, `max: 3`) gets `atUnlock: 2` (§7 D).
+- `SafeDef` gets `{ kind: "shield" }`. Bold's 1 empty safe becomes 1 shield safe (§7 D). Coins per energy don't change (it replaced an empty one).
+  Before the defense era the shield safe is rolled and shown as empty (one helper, `levelSafes(level, state)`, used by `shuffledSafes` and the view).
+- `saveLimits.maxRaidLog = 10` (a loaded log is cut to it).
+
+### 3.2 State and save (`state.ts`, `save.ts`)
+```ts
+type RaidKind = "normal" | "revenge";
+interface RaidState { …; maxCoins: number }          // finding 3: frozen loot cap
+interface RaidLogEntry {
+  id: number; raiderId: string;
+  atSeconds: number;                                  // game time of the raid (a stamp: rebaseGameTime maps it)
+  outcome: "stolen" | "blocked";
+  stolen: number;                                     // 0 when blocked
+  damagedLineId: LineId | null;                       // the line it damaged, if any
+  revenged: boolean; seen: boolean;
+}
+interface DefenseState {
+  shields: number;
+  countedSeconds: number;                             // time away counted towards the next raid, in [0, raidEverySeconds]
+  damagedLineId: LineId | null;                       // at most one at a time
+  log: RaidLogEntry[];                                // newest first, at most logSize
+  nextLogId: number;
+}
+GameState.defense: DefenseState
+```
+- `PRESTIGE_RULES`: `defense.shields`, `defense.countedSeconds`, `defense.log`, `defense.nextLogId` kept; `defense.damagedLineId` reset (the lines start over).
+- `rebaseGameTime` maps `defense.log[].atSeconds`; add it to the stamp list in `state.test.ts`.
+- `SAVE_VERSION = 10`. Migration 9 → 10: `defense = { shields: reached(defense.era) ? atUnlock : 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1 }`;
+  an open raid gets `maxCoins = raidLootCap(raw era)` (the migration has the content; it reads `eraIndex`/`lastEraRuns` from the raw save and
+  leaves a broken one for `validate` to refuse).
+- `validate`/`normalize`: shields a whole number clamped to `[0, shields.max]`; `countedSeconds` clamped; `damagedLineId` kept only if it is a line
+  of the current era with a mechanic, else null; log entries with an unknown raider or outcome, or non-finite numbers, are dropped, `stolen`
+  clamped to `[0, saveLimits.maxCoins]`, `atSeconds` at most `elapsedSeconds`, the list cut to `maxRaidLog`, `nextLogId` above every id.
+  `raid.maxCoins` must be finite; it is clamped to `[0, raidLootCap(state)]` (an edit can't raise it; like `unit`). A raid of kind `"revenge"` is
+  kept only if the log has an entry of that raider with `revenged: true` (finding 2).
+
+### 3.3 Incoming raids (`src/core/defense.ts`, new; called from `offline.ts`)
+`returnFromAway` in mode `"deposit"` calls `creditAwayWithRaids(state, awaySeconds, content)` instead of `creditAway`. Mode `"short"` and `"none"`
+never have raids. It splits the absence at each raid (`creditAway` is additive), so the deposit and damage are exact at every moment.
+
+**When a raid comes (fixed, no luck of timing, §7 A):**
+1. Only from the defense era, and only time after `graceSeconds` of **each** absence counts. It adds to `countedSeconds`.
+2. A raid is **due** when `countedSeconds` reaches `raidEverySeconds`. It comes at that moment if both limits allow it:
+   fewer than `maxRaidsPerWindow` log entries in the last `windowSeconds` of game time, and it could steal (no theft yet in this absence,
+   and fewer than `maxTheftsPerWindow` thefts in the window). Otherwise it waits, with the counter full, until both allow it (still inside this
+   absence) or the absence ends. A raid that can't steal never comes just to use up a shield.
+3. When it comes: `countedSeconds = 0`. A shield (if any) blocks it (`outcome: "blocked"`, shields − 1). Otherwise it steals
+   `share × deposit.amount` (share uniform in `stealShare`, seeded `Rng` from `rngState`), and if no line is damaged it damages one
+   (§7 J), `outcome: "stolen"`. The raider is picked like a raid target (`pickTarget`, renamed and exported as `pickRaider`).
+4. At the end of the absence the rest of the counted time is added (at most `raidEverySeconds`).
+
+So a player who comes back within 30 minutes is never raided; 4 absences of 1 h count the same 2 h as one absence of 2.5 h; and nobody loses
+more than one theft per day. The theft takes from the deposit at that moment, which holds at most about 2.5 h of filling plus money left uncollected.
+
+- **Theft and deposit time (note 2, §7 H):** a theft doesn't change `deposit.filledSeconds`.
+- **`AwayReport`** gets `raidIds: number[]` (log entries of this absence) and `raidRestEnded: boolean` (a rest was running at the start of the
+  absence and ended in it; for the C8 B line).
+- Events: `raided { entryId, raiderId, outcome, stolen, damagedLineId, shieldsLeft }` (one per raid, after `returned`).
+
+### 3.4 Damage and repair (`modifiers.ts`, `defense.ts`)
+- `activeModifiers` adds `{ stat: "pay", target: damagedLineId, multiplier: damagedPay }`. That is the only place damage acts: play, deposit,
+  goal waiting times all see it.
+- **Normal income (note 4, §7 I):** new `normalState(state)` in `modifiers.ts` = no boosts and no damage. Every reward or price measured in minutes
+  of income uses it: raid `lootUnit`, capsule, coin bag, rush order, repair cost. `withoutBoosts` stays for the deposit filling and waiting times,
+  which show the real (damaged) rate.
+- `repairCost(state) = roundPrice(playIncomePerSecond(normalState(state)) × repairIncomeSeconds)`.
+- `repairLine(state, content): ActionResult`: fails `nothingDamaged`, `notEnoughCoins`; pays and clears `damagedLineId`. Event `lineRepaired { lineId, cost }`.
+  (M8 adds the free ad repair through the same function with a `free` flag; not now.)
+
+### 3.5 Shields
+- `defense.shields` in `[0, shields.max]`. Sources in M6b (§7 D): `atUnlock` (2) when an era change reaches the defense era (and in the migration
+  for saves already there), and Bold's shield safe from the defense era on. A shield safe gives +1 shield, not multiplied by the bag (§7 E);
+  at the max it gives nothing ("Shields full"). `safeLoot` returns `shields` too; `endRaid` adds them (an alarm loses them, like all loot).
+- `normalizeRaid`'s `safeWithin` and `raidSafes` accept `"shield"`.
+- Event `shieldsGained { amount, source: "unlock" | "safe" }`.
+
+### 3.6 Revenge (`raid.ts`)
+- Private `beginRaid(state, level, stake, kind, targetId, content)` does what `startRaid` does today after its checks, and stores
+  `maxCoins = raidLootCap(state)`. `startRaid(state, levelId, stake = 1, content)` keeps its signature (finding 2).
+- `startRevenge(state, { entryId, levelId, stake }, content): ActionResult`. Checks: `raidRunning`, `unknownEntry`, `revengeOver` (already taken or older
+  than `revengeSeconds`), `unknownId`, `unknownStake`, `notEnoughEnergy`. **No rest check.** Target = the entry's raider; marks the entry `revenged`.
+  Revenge is possible for blocked and stolen entries (§7 G).
+- `lootFactor(raid) = stake × (kind === "revenge" ? revengeBonus : 1)`; the cap (`raid.maxCoins`) still applies (§7 F).
+- `endRaid` sets the rest **only for `kind === "normal"`**; a revenge raid never starts, restarts or shortens a rest (finding 1, §7 F).
+- `endRaid`, `runningView`, `raidContents` and the **"Bag full" rule the implementer is adding now** read the cap from `raid.maxCoins`, not from the
+  state. `raidLootCap(state)` remains only for the level view (raids not started yet) and `beginRaid`.
+
+### 3.7 View, news, analytics
+- `getDefense(state, content): DefenseView` = `{ open, shields, maxShields, damage: { lineId, lineName, repairCost, canRepair } | null,
+  log: { id, raiderId, raiderName, agoSeconds, outcome, stolen, damagedLineName, revengeSecondsLeft | null, canRevenge, seen }[], unseen: number[] }`.
+  Line names are looked up across all eras (the line may be from an earlier era).
+- `getRevenge(state, entryId, content): RaidLevelView[] | null`: the levels and bag sizes with the bonus in the amounts and `canStart` ignoring the rest.
+  Built by the same `stakeView` as `getRaids` (one place for the amounts).
+- `LineView` gets `damaged: boolean`. `RunningRaidView.kind` already exists.
+- **News (note 3):** `raidNewsDue(state) = log has an unseen entry`. `markRaidNewsSeen(state)` sets all `seen`. The game opens "Welcome back" when
+  `returnScreenDue(report) || raidNewsDue(state)`, on a return and at load, even with an empty deposit; every way out of it calls `markRaidNewsSeen`.
+- Analytics: `raided` (outcome, stolen as minutes of normal income, shields left), `line_repaired`, `revenge_started`/`raid_ended` with `kind`,
+  `shields_gained` (source).
+
+### 3.8 Screens (`src/game/ui/`, layout in `docs/ui/defending.md`)
+The ui-designer owns the layout. The screens must show:
+1. **"Welcome back" with raid news:** per raid, the raider (name, face), stolen amount or "Blocked by a shield", the damaged line, shields left;
+   **Repair** (with cost; unavailable without the coins) and **Revenge** (time left). Collect first, then the action. It opens for news alone.
+2. The line "Your raid rest ended while you were away" when `raidRestEnded` (C8 B).
+3. Shields in the HUD from the defense era (n / 3). A first-time note when the era opens: raiders can now hit the deposit while you're away; you
+   have 2 shields; collecting is safe.
+4. The damaged line's card: marked, "Makes 50%", Repair with its cost.
+5. **Raid log** (a place in the bottom bar that works; M10 arranges the bar): entries newest first with time ago, outcome, amount, damaged line,
+   Revenge with time left, or "Avenged" / "Too late".
+6. **Revenge sheet:** the raid sheet with the raider named, "+50% loot", no rest countdown, same bag choice and odds. A running revenge raid says so.
+7. Bold's safe list shows the shield safe from the defense era (`+1 shield`, or "Shields full").
+8. Words: no betting words (C4 still holds).
+
+### 3.9 Simulator (`src/sim/`)
+- The rules are now in core, so default players face incoming raids through `returnFromAway`. Delete `awayWithRaids`, `incomingRaidTimes`,
+  `takeDailyShield`, `repairDamage` and `M6Rules.incoming` from the simulator. Keep `M6EraStats` and fill it from the `raided`/`lineRepaired` events
+  (damage lost: the m6.ts helpers `lineShare`/`damageCostPerHour` over the damaged time).
+- Player behaviour: repair on return if coins allow; take revenge when available, before a normal raid, with the same bag rule; Bold players keep
+  shield safes like other loot.
+- `npm run sim -- --m6-study incoming` keeps its report but compares core settings through `--set defense.…` (e.g. no limits, 2 thefts) instead of
+  its own rules.
+- `RecordedAction` gets `{ revenge: entryId, start: levelId, stake }` and `{ repair: true }`.
+
+## 4. Steps (one implementer, in order, commit after each)
+1. **Content:** `defense`, `shields.atUnlock`, the shield safe in Bold, `SafeDef` `"shield"`, `saveLimits.maxRaidLog`. Content test: Bold still
+   pays 5U per energy; every level's safes are within save limits.
+2. **State and save v10:** `DefenseState`, `RaidKind "revenge"`, `RaidState.maxCoins`, `PRESTIGE_RULES`, rebase, migration 9 → 10, validate,
+   normalize. Tests: v9 saves (with and without an open raid, before and in the Launch Pad) load; an open v9 raid pays exactly as before; tampered
+   values are clamped or dropped; round trip; v8 → v10 chain.
+3. **Loot cap in the raid:** `beginRaid`, `maxCoins` stored and read everywhere (with "Bag full"). Test: a raid opened, then content's cap or the
+   goal changed, still pays the same.
+4. **Damage, normal income, repair:** modifier, `normalState`, swap the reward/price callers, `repairCost`, `repairLine`. Tests per §5.1.
+5. **Incoming raids:** `defense.ts`, the split in `returnFromAway`, shields, log, events, `AwayReport` fields. Tests per §5.1 (incl. the principle).
+6. **Shield safe and shields at unlock.**
+7. **Revenge:** `startRevenge`, `lootFactor` bonus, rest rules, normalize. Tests.
+8. **View, news, analytics:** `getDefense`, `getRevenge`, `LineView.damaged`, `raidNewsDue`, `markRaidNewsSeen`.
+9. **Simulator:** §3.9. Run until Galaxy (100/type) and `--compare` in the Launch Pad; report the §5.1 AC 15 numbers.
+10. **Screens** from `docs/ui/defending.md` (step waits if it isn't ready; 1-9 don't).
+11. **Docs:** GDD §6, §7, §8.2-8.3, §9 (rules as built), STATUS, "As built" here.
+
+## 5. Acceptance criteria and checks
+
+### 5.1 Criteria
+1. Before the Launch Pad nobody is raided, whatever the absence; no shields are shown; Bold's shield safe is empty.
+2. Reaching the Launch Pad by an era change gives 2 shields; a v9 save already there gets 2; shields never exceed 3.
+3. No raid in an absence shorter than 30 min + the time the counter still needs; with the counter at 0, a 2 h 29 min absence has no raid and a
+   2 h 31 min one has exactly one, at 2 h 30 min.
+4. **Principle:** for the same seed, 4 absences of 1 h (with short plays between) give the same number of raids as one absence of 2.5 h, and no
+   sequence of absences in 24 h of game time gives more than 2 raids or more than 1 theft. A property test over random absence patterns checks both.
+5. A raid that would steal never comes in an absence that already had a theft; a raid is never made just to use a shield.
+6. A shield blocks a raid: shields − 1, deposit and lines unchanged, a "blocked" log entry.
+7. A theft takes 30-50% of the deposit at the raid's moment (exactly `share × amount`), never more than the deposit, and `filledSeconds` is unchanged.
+   The same save and the same return give the same raids, amounts and line (determinism).
+8. Damage: the line pays 50% in play and away; only one line at a time; it ends with `repairLine` (cost = 15 min of normal income, failing without
+   the coins) or an era change. Raid loot, capsule, coin bag, rush order and repair cost are the same with and without damage; the deposit fills less.
+9. Revenge: possible for 24 h of game time after the raid, once per entry, during a rest; it doesn't start, restart or shorten a rest; it pays
+   `1.5 ×` bag × the plain loot, within the cap; an alarm loses it like any raid.
+10. The loot cap is frozen at the raid's start: changing the era goal or `lootMaxGoalShare` after the start doesn't change its payout; "Bag full"
+    uses the same number.
+11. News: after a raid, "Welcome back" opens even with an empty deposit; if the game is closed before it is dismissed, it opens at the next load;
+    after dismissal it doesn't open again for the same raid. The rest-ended line shows when the rest ended during the absence.
+12. Saves: v9 (and older) load to v10; tampered shields, counter, damaged line, log entries, `raid.maxCoins` and a revenge raid without its log
+    entry are clamped or dropped; money stays finite; round trip is exact; the log's stamps survive `rebaseGameTime`.
+13. The clock: a clock set back gives no time, so no raid; the 30-day limit holds; a forward jump gives at most the window's limits.
+14. Screens show everything in §3.8 at 320×568, 360×640 and 390×844, nothing cut off, no console errors.
+15. Simulator, Launch Pad until the first Galaxy: no S1-S4 problem, no broken rule. Reported per type: offline income lost (aim ≤ 15%, GDD §14),
+    returns with a loss, era time change. **Serious (fix in M6b):** a frequent type (Active, Optimizer, Impulsive) losing a clearly bigger share than
+    Casual, Slow or Idle, or any type losing more than 15% on average.
+
+### 5.2 Brief check of M6b
+`npm test`, `npm run typecheck`, `npm run build`, `npm run build:test`; `qa-tester` short: criteria 1-13 as `m6b.qa.test.ts` plus about 10 minutes
+in a Launch Pad test save (a long absence with and without shields, repair, revenge during a rest, news after a reload, a v9 save); a short
+`balance-designer` check (criterion 15); `architect` short review.
+
+### 5.3 The full M6 check (after M6b, before the merge)
+- **qa-tester, in full:** all M6a and M6b criteria together; one game from the Workshop through the Launch Pad (own raids, rest, bag sizes,
+  being raided, revenge, era change with a damaged line and with an open log); saves of v8, v9 and v10 at every raid state.
+- **exploit-hunter:** bag size and rest tampering; revenge twice or on an edited entry; shields above 3; the clock (back, forward, rollback trick)
+  against raids, the window and revenge; splitting absences to dodge raids (only < 30 min is meant to); a theft never above the deposit; the biggest
+  win of one raid (revenge × Huge bag at the cap); dismissing news without collecting.
+- **architect:** final review of all of M6 against M6a.md, M6b.md, the GDD and the rules.
+- **ui-designer:** broken or confusing only (polish waits for M10).
+
+## 6. Risks
+- **Splitting the absence** touches the code every return runs through. Mitigation: `creditAway` is already additive and tested; criterion 4's
+  property test and the existing offline tests must pass unchanged when no raid comes.
+- **Normal income** changes callers in five files; a missed one makes damage lower a reward. Criterion 8 tests each.
+- With shields from the unlock and Bold safes, frequent Bold players may never lose anything; that is in line with the principle, but defending
+  may feel empty for them. Report in criterion 15; M7 (daily shield) and M9 tune it.
+- The bottom bar is full (STATUS, M7/M10); the raid log needs a place that works now.
+
+## 7. Open decisions (the user decides)
+
+**A. When in the absence a raid comes (study: "fix when the theft is counted")**
+- *a. A counter of time away (built in §3.3):* after the 30-min grace of each absence, time adds up; at 2 h a raid comes, at that exact moment.
+  Pro: no luck of timing; short absences add up the same as a long one (the principle); the theft is bounded (about 2.5 h of filling). Con: one more
+  saved number; a raid can come near the start of an absence if the counter was nearly full.
+- *b. At the return, on the whole deposit:* simplest. Con: punishes long absences most (up to 50% of 6-8 h), the study's worst case.
+- *c. A random moment (the study):* Con: luck decides the loss, as the study found.
+- **Recommendation: a.**
+
+**B. Thefts: "at most 1 per absence" only, or also "at most 1 per day"**
+- *Per absence only:* the user's rule as stated. Con: a player with many visits can lose 2 thefts a day while one long absence loses 1: frequent
+  players punished more, against the principle.
+- *Per absence and at most 1 per 24 h:* nobody loses more than one theft a day; the second daily raid can only hit a shield. Con: less loss overall,
+  so less tension (M9 can raise it).
+- **Recommendation: per absence and 1 per 24 h** (the principle wins).
+
+**C. What a "day" is for the limits:** a rolling 24 h of game time (no time zone, can't be gamed by midnight, works offline) or the local calendar day
+(the same day as M7's login, but core then needs the time zone passed in and a midnight can allow 4 raids in a few hours).
+**Recommendation: rolling 24 h of game time.**
+
+**D. Shield sources before M7/M8** (GDD §9.3 lists daily login, safes, ads, bundles)
+- *2 shields when the Launch Pad opens:* teaches the system with a blocked raid first. Cheap.
+- *Bold's empty safe becomes a shield safe (from the Launch Pad on):* GDD §8.2 says "Shields join the safes in M6b"; ties defending to raiding; coins
+  per energy unchanged. Con: one more safe kind on the raid screen.
+- *A Turbo shield card:* GDD §10 lists it. Con: Turbo fills often, so active players would always have 3 shields; needs a "rare" weight.
+- *A free daily shield now:* that is M7's login reward; building it twice is waste.
+- **Recommendation: the first two now; the Turbo card waits for M9 with all shield sources.**
+
+**E. A shield safe in a Big or Huge bag:** +1 always, or ×2/×3 like other safes. ×3 fills the max of 3 at once. **Recommendation: +1 always**
+(shields stay scarce; the screen says "+1 shield").
+
+**F. How revenge pays, and the rest**
+- *+50% loot (GDD §8.3), within the 15% cap:* one place (`lootFactor`); with a Huge bag it pays back roughly what a theft takes (about 45-75 min of income).
+- *Get the stolen coins back on success:* clear story, but makes a theft free for anyone who avenges, and pays from the deposit's size, not the
+  raider's income (against the user's rule on loot).
+- *Both:* too generous.
+- Rest: revenge never starts a rest (STATUS recommendation), so a player can avenge and raid in one visit; at most 2 extra raids a day.
+- **Recommendation: +50% within the cap; no rest.**
+
+**G. Revenge on a raid a shield blocked:** yes (the raider still tried; more to do for players who defend well) or only after a theft.
+**Recommendation: yes.**
+
+**H. Does a theft free deposit time (M5 note 2)?** No: the loss is real, simple, and doesn't depend on timing. Yes: the deposit refills, so long
+absences hide the theft (against "being away long may cost a little"). **Recommendation: no.**
+
+**I. Damage and "normal income" (M5 note 4):** rewards and the repair price ignore damage (else damage hurts twice and makes the repair cheaper), while the
+deposit and waiting times show the damaged rate (honest). Alternative: damage counts everywhere (simpler, one function). **Recommendation: the split in §3.4.**
+
+**J. Which line is damaged:** a random line with a mechanic (seeded; fair on average), the best-paying one (harsh, predictable), or the cheapest one
+(mild). **Recommendation: random among lines with a mechanic.** Repair costs the same whichever line it is.
