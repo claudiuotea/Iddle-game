@@ -17,7 +17,7 @@ describe("game state", () => {
   it("starts a new game: 0 coins, Bicycle level 1 manual and idle, Scooter and Motorbike locked", () => {
     const s = createInitialState(42);
     expect(s.saveVersion).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(10);
+    expect(SAVE_VERSION).toBe(11);
     expect(s.rngState).toBe(42);
     expect(s.coins).toBe(0);
     expect(s.elapsedSeconds).toBe(0);
@@ -83,7 +83,7 @@ describe("game state", () => {
   it("rebaseGameTime moves exactly the game-time stamps (elapsedSeconds, recentTapTimes)", () => {
     // The list of game-time stamp fields. A milestone adding one (energy, boosts, raid timers) adds it here
     // and to rebaseGameTime.
-    const GAME_TIME_STAMPS = ["defense", "elapsedSeconds", "recentTapTimes"];
+    const GAME_TIME_STAMPS = ["daily", "defense", "elapsedSeconds", "recentTapTimes", "review"];
     const base = createInitialState(1);
     const entry = { id: 1, raiderId: "rex", atSeconds: 70, outcome: "stolen" as const, stolen: 5, damagedLineId: null, revenged: false, seen: false };
     const s = {
@@ -94,12 +94,17 @@ describe("game state", () => {
       coins: 7,
       deposit: { amount: 3, filledSeconds: 30, capLevel: 1 },
       wallClock: { lastSeenMs: 5000, firstSeenMs: 1000 },
+      daily: { ...base.daily, day: 20_000, daysPlayed: 3, lastStreakSeconds: 80, lastGiftSeconds: 90, visitSeconds: 10 },
+      review: { ...base.review, asks: 1, lastAskDay: 19_990, lastLossSeconds: 95 },
     };
     const shifted = rebaseGameTime(s, 60);
     expect(shifted.elapsedSeconds).toBe(60);
     expect(shifted.recentTapTimes).toEqual([59.5, 60]);
     // Only the log's stamps move; the counter is a duration.
     expect(shifted.defense).toEqual({ ...s.defense, log: [{ ...entry, atSeconds: 30 }] });
+    // The daily stamps move; the day, the visit's play and the counters don't (M7 §3.5).
+    expect(shifted.daily).toEqual({ ...s.daily, lastStreakSeconds: 40, lastGiftSeconds: 50 });
+    expect(shifted.review).toEqual({ ...s.review, lastLossSeconds: 55 });
     const changed = (Object.keys(s) as (keyof typeof s)[]).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(shifted[k]));
     expect(changed.sort()).toEqual(GAME_TIME_STAMPS);
     expect(s.elapsedSeconds).toBe(100);

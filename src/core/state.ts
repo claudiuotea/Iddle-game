@@ -10,7 +10,7 @@ import { addShields } from "./shields";
 import type { TurboCard } from "./turboDraw";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export interface LineState {
   /** 0 = locked, >= 1 = unlocked. */
@@ -170,6 +170,57 @@ export interface CapsuleState {
   pays: number;
 }
 
+/** The day, the streak, gifts and missions (daily.ts, docs/milestones/M7.md §3.5). Kept through era changes. */
+export interface DailyState {
+  /** Local day (daily.localDay) of the current set; null before the first. A high-water mark: a clock set back starts no day. */
+  day: number | null;
+  /** Days started so far; the day gifts follow it. */
+  daysPlayed: number;
+  /** Game-time stamp of the last streak day (for daily.streak.breakMinGameSeconds). */
+  lastStreakSeconds: number | null;
+  /** Today's day gift was taken. */
+  giftClaimed: boolean;
+  /** Today's missions, in slot order (ids of daily.missions); done = progress >= target. */
+  missions: DailyMission[];
+  /** The bonus for all of today's missions was paid. */
+  allDonePaid: boolean;
+  /** Visit gifts given today. */
+  visitGifts: number;
+  /** Game-time stamp of the last visit gift. */
+  lastGiftSeconds: number | null;
+  /**
+   * Play since the last return, towards a real visit (defense.visitSeconds; a collect makes it real at once); null once this visit is real.
+   * A day, and with it a streak day, starts only on a real visit; visit gifts come only on one (user decisions L and visit gifts, 2026-12-15).
+   */
+  visitSeconds: number | null;
+  streak: StreakState;
+}
+
+export interface DailyMission {
+  id: string;
+  progress: number;
+}
+
+export interface StreakState {
+  /** Local days in a row with a real visit. */
+  count: number;
+  /** The highest count ever. */
+  best: number;
+  /** The milestone days whose perk is owned (perks.ts), ascending. Kept for good. */
+  perks: number[];
+  /** A broken streak that can be won back today (`day` = daily.day), or null. */
+  winBack: { count: number; day: number } | null;
+}
+
+/** When the game may ask for a store review (review.ts). */
+export interface ReviewState {
+  asks: number;
+  /** Local day of the last ask. */
+  lastAskDay: number | null;
+  /** Game-time stamp of the last theft or alarm. */
+  lastLossSeconds: number | null;
+}
+
 export interface GameState {
   saveVersion: number;
   rngState: number;
@@ -200,6 +251,8 @@ export interface GameState {
   raidRestSeconds: number;
   capsule: CapsuleState | null;
   defense: DefenseState;
+  daily: DailyState;
+  review: ReviewState;
 }
 
 /**
@@ -252,6 +305,9 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   /** An era change is played, so the absence is over; the deposit starts over, and with it its thefts. */
   "defense.absence": "reset",
   "defense.theft": "reset",
+  /** The day, the streak, its perks and today's missions go on in the next era (M7 §3.5). */
+  daily: "kept",
+  review: "kept",
 };
 
 export function lockedLine(): LineState {
@@ -265,6 +321,26 @@ export function freshLines(eraIndex: number, content: Content = CONTENT): Record
     lines[def.id] = { ...lockedLine(), level: def.unlockCost === 0 ? 1 : 0 };
   }
   return lines;
+}
+
+/** The daily state of a new game, and of a save from before M7: no day yet, no streak, no perks. */
+export function newDaily(): DailyState {
+  return {
+    day: null,
+    daysPlayed: 0,
+    lastStreakSeconds: null,
+    giftClaimed: false,
+    missions: [],
+    allDonePaid: false,
+    visitGifts: 0,
+    lastGiftSeconds: null,
+    visitSeconds: 0,
+    streak: { count: 0, best: 0, perks: [], winBack: null },
+  };
+}
+
+export function newReview(): ReviewState {
+  return { asks: 0, lastAskDay: null, lastLossSeconds: null };
 }
 
 export function createInitialState(seed: number, content: Content = CONTENT): GameState {
@@ -289,6 +365,8 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
     raidRestSeconds: 0,
     capsule: null,
     defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1, absence: null, theft: null },
+    daily: newDaily(),
+    review: newReview(),
   };
 }
 
@@ -332,11 +410,15 @@ export function startEra(
  */
 export function rebaseGameTime(state: GameState, toSeconds: number): GameState {
   const rebase = (t: number) => toSeconds - (state.elapsedSeconds - t);
+  const stamp = (t: number | null) => (t === null ? null : rebase(t));
+  const { daily, review } = state;
   return {
     ...state,
     elapsedSeconds: rebase(state.elapsedSeconds),
     recentTapTimes: state.recentTapTimes.map(rebase),
     defense: { ...state.defense, log: state.defense.log.map((e) => ({ ...e, atSeconds: rebase(e.atSeconds) })) },
+    daily: { ...daily, lastStreakSeconds: stamp(daily.lastStreakSeconds), lastGiftSeconds: stamp(daily.lastGiftSeconds) },
+    review: { ...review, lastLossSeconds: stamp(review.lastLossSeconds) },
   };
 }
 

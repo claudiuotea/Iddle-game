@@ -9,6 +9,7 @@ import { CONTENT, type Content, type LineId, type SafeDef } from "../content";
 import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
 import { normalizeCapsule } from "./capsule";
+import { normalizeDaily } from "./daily";
 import { normalizeEnergy } from "./energy";
 import { normalizeDefense } from "./defense";
 import { normalizeRaid, normalizeRaidRest, raidLootCap } from "./raid";
@@ -21,7 +22,11 @@ import {
   freshLines,
   isLastEra,
   lockedLine,
+  newDaily,
+  newReview,
   rebaseGameTime,
+  type DailyMission,
+  type DailyState,
   type GameState,
   type LineState,
   type RaidKind,
@@ -114,6 +119,8 @@ const MIGRATIONS: Record<number, (raw: Raw, content: Content) => Raw> = {
       raid: isObject(raw.raid) && era ? { ...raw.raid, maxCoins: raidLootCap(era, content) } : raw.raid,
     };
   },
+  // v10 (M6) -> v11 (M7): no day has started yet, no streak, no perks; the first real visit starts the streak at 1.
+  10: (raw) => ({ ...raw, saveVersion: 11, daily: newDaily(), review: newReview() }),
 };
 
 /** The era of a raw save, if it is one the content has (runs of the last era counted only in it, as normalize does). */
@@ -250,6 +257,7 @@ function validate(raw: Raw, content: Content): GameState {
   const raid = objOrNull(raw, "raid");
   const capsule = objOrNull(raw, "capsule");
   const defense = obj(raw, "defense");
+  const review = obj(raw, "review");
 
   return {
     saveVersion: SAVE_VERSION,
@@ -314,6 +322,35 @@ function validate(raw: Raw, content: Content): GameState {
       // Missing in saves written before they existed (2026-12-15, still version 10): no open absence, no theft since the last collect.
       absence: optional(defense, "absence", (a) => ({ seconds: num(a, "seconds"), raids: num(a, "raids"), visitSeconds: num(a, "visitSeconds") })),
       theft: optional(defense, "theft", (t) => ({ stolen: num(t, "stolen"), cap: num(t, "cap") })),
+    },
+    daily: dailyState(obj(raw, "daily")),
+    review: { asks: num(review, "asks"), lastAskDay: numOrNull(review, "lastAskDay"), lastLossSeconds: numOrNull(review, "lastLossSeconds") },
+  };
+}
+
+/** The daily state's structure. A mission entry the game can't have written (wrong types) is dropped; normalizeDaily checks the rest. */
+function dailyState(daily: Raw): DailyState {
+  const { missions } = daily;
+  if (!Array.isArray(missions)) throw new SaveError("daily.missions is not a list");
+  const streak = obj(daily, "streak");
+  const winBack = objOrNull(streak, "winBack");
+  return {
+    day: numOrNull(daily, "day"),
+    daysPlayed: num(daily, "daysPlayed"),
+    lastStreakSeconds: numOrNull(daily, "lastStreakSeconds"),
+    giftClaimed: bool(daily, "giftClaimed"),
+    missions: missions.flatMap((m: unknown): DailyMission[] =>
+      isObject(m) && typeof m.id === "string" && typeof m.progress === "number" && Number.isFinite(m.progress) ? [{ id: m.id, progress: m.progress }] : [],
+    ),
+    allDonePaid: bool(daily, "allDonePaid"),
+    visitGifts: num(daily, "visitGifts"),
+    lastGiftSeconds: numOrNull(daily, "lastGiftSeconds"),
+    visitSeconds: numOrNull(daily, "visitSeconds"),
+    streak: {
+      count: num(streak, "count"),
+      best: num(streak, "best"),
+      perks: numbers(streak, "perks"),
+      winBack: winBack && { count: num(winBack, "count"), day: num(winBack, "day") },
     },
   };
 }
@@ -390,6 +427,8 @@ function normalize(raw: GameState, content: Content): GameState {
       firstSeenMs: raw.wallClock.firstSeenMs === null ? null : Math.max(0, raw.wallClock.firstSeenMs),
     },
   };
+  // First, so that the perks (perks.ts) every later part reads are the save's real ones.
+  state = { ...state, daily: normalizeDaily(state, content) };
   const filledSeconds = clamp(raw.deposit.filledSeconds, 0, depositCapSeconds(state, content));
   state = { ...state, deposit: { ...state.deposit, filledSeconds } };
   if (state.elapsedSeconds > limits.maxElapsedSeconds) {
@@ -456,6 +495,11 @@ function normalize(raw: GameState, content: Content): GameState {
     raidRestSeconds: normalizeRaidRest(state, content),
     capsule: normalizeCapsule(state, content),
     defense,
+    review: {
+      asks: count(state.review.asks, content.review.maxAsks),
+      lastAskDay: state.review.lastAskDay === null ? null : count(state.review.lastAskDay),
+      lastLossSeconds: state.review.lastLossSeconds === null ? null : Math.min(now, state.review.lastLossSeconds),
+    },
   };
   return turbo.charge >= content.turbo.tapsToFill ? withCards(fitted, state.turbo.cards, content) : fitted;
 }

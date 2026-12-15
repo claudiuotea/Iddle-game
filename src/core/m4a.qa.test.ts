@@ -276,7 +276,7 @@ describe("saves (AC 13, 14)", () => {
     const loaded = parseSave(JSON.stringify(v3));
     if (!loaded.ok) throw new Error(loaded.error);
     let s = loaded.state;
-    expect(s).toMatchObject({ saveVersion: 10, coins: 5e9, blueprints: 0, lastEraRuns: 0 });
+    expect(s).toMatchObject({ saveVersion: 11, coins: 5e9, blueprints: 0, lastEraRuns: 0 });
     for (let change = 0; change < 8; change++) s = ok(changeEra({ ...s, coins: Math.max(s.coins, eraGoalCost(s)) }));
     expect(s).toMatchObject({ eraIndex: GALAXY, lastEraRuns: 3, blueprints: 8 * 5 });
   });

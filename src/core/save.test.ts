@@ -34,7 +34,7 @@ describe("save", () => {
   it("round-trips a played state exactly (AC 16)", () => {
     const s = playedState();
     const json = serializeSave(s);
-    expect(JSON.parse(json).saveVersion).toBe(10);
+    expect(JSON.parse(json).saveVersion).toBe(11);
     const loaded = parseSave(json);
     expect(loaded).toEqual({ ok: true, state: s });
   });
@@ -202,7 +202,7 @@ describe("save", () => {
     const { deposit: _d, wallClock: _w, help: _h, turbo: _t, ...v2 } = s;
     const loaded = parseSave(JSON.stringify({ ...v2, saveVersion: 2 }));
     expect(loaded).toEqual({ ok: true, state: { ...s, ...EMPTY_M4B }, migratedFrom: 2 });
-    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(10);
+    if (loaded.ok) expect(JSON.parse(serializeSave(loaded.state)).saveVersion).toBe(11);
     expect(s.deposit).toEqual({ amount: 0, filledSeconds: 0, capLevel: 0 });
     expect(s.wallClock).toEqual({ lastSeenMs: null, firstSeenMs: null });
   });
@@ -294,6 +294,22 @@ describe("save", () => {
             theft: { stolen: 1234.5, cap: 0.25 },
           }
         : createInitialState(0, LIVE).defense,
+      daily: {
+        day: 20_000,
+        daysPlayed: 40,
+        lastStreakSeconds: 50.5,
+        giftClaimed: true,
+        missions: [
+          { id: "taps", progress: 120 },
+          { id: "levels", progress: 25 },
+        ],
+        allDonePaid: false,
+        visitGifts: 2,
+        lastGiftSeconds: 60.5,
+        visitSeconds: null,
+        streak: { count: 12, best: 31, perks: [7, 14, 30], winBack: { count: 11, day: 20_000 } },
+      },
+      review: { asks: 1, lastAskDay: 19_000, lastLossSeconds: 70.25 },
     };
     const start = createInitialState(0, LIVE);
     for (const key of Object.keys(start) as (keyof GameState)[]) {
@@ -575,5 +591,133 @@ describe("save version 10: defending (M6b §3.2, AC 12)", () => {
     const raw = JSON.parse(serializeSave(withEntry(s)));
     const loaded = load({ ...raw, defense: { ...raw.defense, shields: 3, countedSeconds: 100 } });
     expect(loaded.defense).toEqual(createInitialState(0, LIVE).defense);
+  });
+});
+
+describe("save version 11: the day, the streak and missions (M7 §3.5, AC 15)", () => {
+  const D = LIVE.daily;
+  const load = (raw: unknown): GameState => {
+    const r = parseSave(JSON.stringify(raw), LIVE);
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+  /** A Factory player on day 20 000 with a streak, perks, missions and a win-back. */
+  const played = (): GameState => {
+    const s = startState(3, typicalStart("factory", LIVE), LIVE);
+    return {
+      ...s,
+      elapsedSeconds: 10_000,
+      daily: {
+        day: 20_000,
+        daysPlayed: 33,
+        lastStreakSeconds: 9000,
+        giftClaimed: true,
+        missions: [
+          { id: "taps", progress: 120 },
+          { id: "turboCard", progress: 0 },
+          { id: "levels", progress: 25 },
+        ],
+        allDonePaid: false,
+        visitGifts: 1,
+        lastGiftSeconds: 9500,
+        visitSeconds: 20,
+        streak: { count: 2, best: 31, perks: [7, 14, 30], winBack: { count: 31, day: 20_000 } },
+      },
+      review: { asks: 1, lastAskDay: 19_900, lastLossSeconds: 8000 },
+    };
+  };
+  const raw = (s: GameState = played()) => JSON.parse(serializeSave(s));
+  const daily = (fields: object, s = played()) => load({ ...raw(s), daily: { ...raw(s).daily, ...fields } }).daily;
+  const streak = (fields: object) => daily({ streak: { ...raw().daily.streak, ...fields } }).streak;
+
+  it("round-trips the daily and review state exactly", () => {
+    expect(load(raw())).toEqual(played());
+  });
+
+  it("loads v10 and older saves to v11 with an empty day: no streak, no perks, nothing else changed", () => {
+    const s = played();
+    const { daily: _d, review: _r, ...v10 } = raw(s);
+    const loaded = parseSave(JSON.stringify({ ...v10, saveVersion: 10 }), LIVE);
+    expect(loaded).toEqual({ ok: true, migratedFrom: 10, state: { ...s, daily: createInitialState(0).daily, review: createInitialState(0).review } });
+    expect(createInitialState(0).daily).toMatchObject({ day: null, daysPlayed: 0, streak: { count: 0, best: 0, perks: [], winBack: null } });
+  });
+
+  it("refuses a daily or review part with a broken structure", () => {
+    const good = raw();
+    const bad = [
+      { daily: undefined },
+      { review: undefined },
+      { daily: { ...good.daily, day: "1" } },
+      { daily: { ...good.daily, missions: {} } },
+      { daily: { ...good.daily, streak: { ...good.daily.streak, perks: [7, "14"] } } },
+      { daily: { ...good.daily, streak: { ...good.daily.streak, winBack: 3 } } },
+      { daily: { ...good.daily, giftClaimed: 1 } },
+      { review: { ...good.review, asks: null } },
+    ];
+    for (const b of bad) expect(parseSave(JSON.stringify({ ...good, ...b }), LIVE).ok, JSON.stringify(b)).toBe(false);
+  });
+
+  it("clamps tampered counters and stamps", () => {
+    const d = daily({ day: 20_000.7, daysPlayed: -3, visitGifts: 99, lastStreakSeconds: 1e300, lastGiftSeconds: 1e300, visitSeconds: -5 });
+    expect(d).toMatchObject({ day: 20_000, daysPlayed: 0, visitGifts: D.gifts.perDay, lastStreakSeconds: 10_000, lastGiftSeconds: 10_000, visitSeconds: 0 });
+    // Play that reaches a real visit has made it real.
+    expect(daily({ visitSeconds: LIVE.defense.visitSeconds }).visitSeconds).toBeNull();
+    expect(daily({ day: null }).giftClaimed).toBe(false);
+    const review = load({ ...raw(), review: { asks: 99, lastAskDay: -5.5, lastLossSeconds: 1e300 } }).review;
+    expect(review).toEqual({ asks: LIVE.review.maxAsks, lastAskDay: 0, lastLossSeconds: 10_000 });
+    expect(load({ ...raw(), review: { asks: -1, lastAskDay: null, lastLossSeconds: null } }).review).toEqual({ asks: 0, lastAskDay: null, lastLossSeconds: null });
+  });
+
+  it("keeps only perks of milestone days up to the best streak, once each; the count never above the best", () => {
+    expect(streak({ perks: [30, 7, 7, 14, 3, 365, 100] }).perks).toEqual([7, 14, 30]);
+    expect(streak({ best: 10, perks: [7, 14, 30] })).toMatchObject({ best: 10, perks: [7] });
+    expect(streak({ count: 99, best: 40.5 })).toMatchObject({ count: 40, best: 40 });
+    expect(streak({ count: -1, best: -1, perks: [7] })).toMatchObject({ count: 0, best: 0, perks: [], winBack: null });
+  });
+
+  it("keeps a win-back only for the stored day", () => {
+    expect(streak({ winBack: { count: 31, day: 19_999 } }).winBack).toBeNull();
+    expect(streak({ winBack: { count: 0, day: 20_000 } }).winBack).toBeNull();
+    expect(streak({ winBack: { count: 500, day: 20_000 } }).winBack).toEqual({ count: 31, day: 20_000 });
+    expect(daily({ day: null }).streak.winBack).toBeNull();
+  });
+
+  it("drops unknown and repeated missions, keeps at most missionsPerDay, and clamps progress to [0, target]", () => {
+    const missions = [
+      { id: "taps", progress: 1e9 },
+      { id: "nope", progress: 1 },
+      { id: "taps", progress: 3 },
+      { id: "levels", progress: -4 },
+      { id: "turboCard", progress: 0.5 },
+      { id: "bonusLevels", progress: 1 },
+      { id: 5, progress: 1 },
+    ];
+    const d = daily({ missions });
+    expect(d.missions).toEqual([
+      { id: "taps", progress: 200 },
+      { id: "levels", progress: 0 },
+      { id: "turboCard", progress: 0 },
+    ]);
+    expect(d.allDonePaid).toBe(false);
+    // An edited "all done" counts as paid: it pays nothing.
+    const done = daily({ missions: [{ id: "taps", progress: 200 }, { id: "levels", progress: 25 }, { id: "turboCard", progress: 1 }], allDonePaid: false });
+    expect(done.allDonePaid).toBe(true);
+    expect(daily({ day: null }).missions).toEqual([]);
+  });
+
+  it("keeps the daily stamps' distance to game time when a save is rebased", () => {
+    const s = { ...played(), elapsedSeconds: LIVE.saveLimits.maxElapsedSeconds + 10_000 };
+    const big = { ...s, daily: { ...s.daily, lastStreakSeconds: s.elapsedSeconds - 100, lastGiftSeconds: s.elapsedSeconds - 50 }, review: { ...s.review, lastLossSeconds: s.elapsedSeconds - 10 } };
+    const loaded = load(raw(big));
+    expect(loaded.elapsedSeconds - loaded.daily.lastStreakSeconds!).toBe(100);
+    expect(loaded.elapsedSeconds - loaded.daily.lastGiftSeconds!).toBe(50);
+    expect(loaded.elapsedSeconds - loaded.review.lastLossSeconds!).toBe(10);
+  });
+
+  it("keeps the daily state through an era change (PRESTIGE_RULES)", () => {
+    const s = played();
+    const changed = ok(changeEra({ ...s, coins: eraGoalCost(s, LIVE) }, LIVE));
+    expect(changed.daily).toEqual(s.daily);
+    expect(changed.review).toEqual(s.review);
   });
 });
