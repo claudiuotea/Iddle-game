@@ -11,6 +11,7 @@ import { roundPrice } from "./price";
 import { playIncomePerSecond, type LineCompletion } from "./production";
 import { pickRaider, revengeOpen } from "./raid";
 import { createRng } from "./rng";
+import { clampShields, shieldsMax } from "./shields";
 import { currentEra, eraReached, type DefenseState, type GameState, type RaidLogEntry, type TheftState } from "./state";
 
 /** Defense before its era, and at the start of a game. */
@@ -43,7 +44,7 @@ export function normalizeDefense(state: GameState, content: Content = CONTENT): 
     if (entries.length >= content.saveLimits.maxRaidLog) break;
   }
   return {
-    shields: clamp(Math.floor(shields), 0, content.shields.max),
+    shields: clampShields(shields, shieldsMax(state, content)),
     countedSeconds: clamp(countedSeconds, 0, content.defense.raidEverySeconds),
     damagedLineId: line !== undefined && line.hasMechanic ? damagedLineId : null,
     log: entries,
@@ -266,7 +267,7 @@ export function getDefense(state: GameState, content: Content = CONTENT): Defens
   return {
     open: eraReached(state, content.defense.era, content),
     shields,
-    maxShields: content.shields.max,
+    maxShields: shieldsMax(state, content),
     damage: damagedLineId === null ? null : { lineId: damagedLineId, lineName: lineName(damagedLineId, content), repairCost: cost, canRepair: cannotPay(state, cost) === null },
     log: log.map((e) => {
       const open = revengeOpen(state, e, content);

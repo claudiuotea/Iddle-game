@@ -11,6 +11,7 @@ import type { GameEvent } from "./events";
 import { normalState } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { createRng, type Rng } from "./rng";
+import { addShields, shieldsMax, shieldsRoom } from "./shields";
 import { RAID_KINDS, eraReached, type DefenseState, type GameState, type RaidKind, type RaidLogEntry, type RaidState } from "./state";
 
 /** What one kind of safe of a level pays, for a raid started now with one bag size. */
@@ -150,8 +151,7 @@ export function raidContents(raid: RaidState, maxCoins = raid.maxCoins, content:
 
 /** The shields that `found` shield safes add now: none beyond the max, none before the era of defending. */
 function shieldsGained(state: GameState, found: number, content: Content): number {
-  if (!eraReached(state, content.defense.era, content)) return 0;
-  return Math.max(0, Math.min(content.shields.max, state.defense.shields + found) - state.defense.shields);
+  return Math.min(found, shieldsRoom(state, content));
 }
 
 /** How much a raid's coins are multiplied by: its bag size, and the revenge bonus for revenge (GDD §8.3). Energy gets only the bag size. */
@@ -249,7 +249,7 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
     raid: state.raid && runningView(state, state.raid, content),
     rest: rest > 0 ? { secondsLeft: rest, length: content.raids.restSeconds, energyAtEnd: refillEnergy(state, rest, content).amount } : null,
     minEnergy: Math.min(...content.raids.levels.map((l) => l.energy)),
-    shieldsFull: state.defense.shields >= content.shields.max,
+    shieldsFull: state.defense.shields >= shieldsMax(state, content),
   };
 }
 
@@ -371,16 +371,14 @@ export function stopRaid(state: GameState, content: Content = CONTENT): ActionRe
 function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finished" | "alarm", before: GameEvent[], content: Content): ActionResult {
   const { coins, units, energy, shields } = outcome === "alarm" ? { coins: 0, units: 0, energy: 0, shields: 0 } : lootOf(raid, content);
   const { levelId, seed, opened } = raid;
-  const gained = shieldsGained(state, shields, content);
+  const shielded = addShields(state, shields, "safe", content);
   const ended = {
-    ...state,
+    ...shielded.state,
     raid: null,
     raidRestSeconds: raid.kind === "normal" ? content.raids.restSeconds : state.raidRestSeconds,
     energy: addEnergy(state.energy, energy, content),
-    defense: { ...state.defense, shields: state.defense.shields + gained },
   };
-  const events: GameEvent[] = [...before, { type: "raidEnded", levelId, outcome, stake: raid.stake, kind: raid.kind, coins, units, energy, seed, opened }];
-  if (gained > 0) events.push({ type: "shieldsGained", amount: gained, source: "safe" });
+  const events: GameEvent[] = [...before, { type: "raidEnded", levelId, outcome, stake: raid.stake, kind: raid.kind, coins, units, energy, seed, opened }, ...shielded.events];
   return { ok: true, state: addEarnings(ended, coins, content), events };
 }
 

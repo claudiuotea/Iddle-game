@@ -12,6 +12,7 @@ import { normalizeCapsule } from "./capsule";
 import { normalizeEnergy } from "./energy";
 import { normalizeDefense } from "./defense";
 import { normalizeRaid, normalizeRaidRest, raidLootCap } from "./raid";
+import { clampShields } from "./shields";
 import { TURBO_CARDS, drawCards, type TurboCard } from "./turboDraw";
 import {
   RAID_OUTCOMES,
@@ -102,7 +103,7 @@ const MIGRATIONS: Record<number, (raw: Raw, content: Content) => Raw> = {
       ...raw,
       saveVersion: 10,
       defense: {
-        shields: era && eraReached(era, content.defense.era, content) ? content.shields.atUnlock : 0,
+        shields: era && eraReached(era, content.defense.era, content) ? clampShields(content.shields.atUnlock, content.shields.max) : 0,
         countedSeconds: 0,
         damagedLineId: null,
         log: [],

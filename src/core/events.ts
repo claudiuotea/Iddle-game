@@ -6,6 +6,7 @@ import { CONTENT, type Content, type LineId, type ShopItemId } from "../content"
 import type { EraRef } from "./eraChange";
 import type { AwayReport } from "./offline";
 import type { SafeDef } from "../content";
+import type { ShieldSource } from "./shields";
 import type { RaidKind } from "./state";
 import type { TurboCard } from "./turbo";
 
@@ -44,8 +45,8 @@ export type GameEvent =
   /** A raid on the player while away (defense.ts); `stolen` is 0 and `damagedLineId` null when a shield blocked it. */
   | { type: "raided"; entryId: number; raiderId: string; outcome: "stolen" | "blocked"; stolen: number; damagedLineId: LineId | null; shieldsLeft: number }
   | { type: "lineRepaired"; lineId: LineId; cost: number }
-  /** `unlock`: the era of defending was reached; `safe`: a shield safe of a raid. */
-  | { type: "shieldsGained"; amount: number; source: "unlock" | "safe" }
+  /** `unlock`: the era of defending was reached; `safe`: a shield safe of a raid; `daily`: the day gift; `bonus`: the all-three bonus. */
+  | { type: "shieldsGained"; amount: number; source: ShieldSource }
   | { type: "capsuleSent"; hours: number; pays: number }
   | { type: "capsuleCollected"; hours: number; pays: number }
   /** `amount`: money in the coin bag, or the most the sale can save; 0 for the boost. */

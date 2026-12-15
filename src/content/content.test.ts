@@ -245,6 +245,10 @@ describe("defending (M6b §3.1)", () => {
     expect(shields.atUnlock).toBeLessThanOrEqual(shields.max);
   });
 
+  it("keeps at least a window's raids in the log, so the window limit sees all of them (M6 review finding 2)", () => {
+    expect(defense.logSize).toBeGreaterThanOrEqual(defense.maxRaidsPerWindow);
+  });
+
   it("gives Bold one shield safe in place of its empty one: still 5 units per energy", () => {
     const bold = raids.levels.find((l) => l.id === "bold")!;
     expect(bold.safes.filter((s) => s.safe.kind === "shield")).toEqual([{ safe: { kind: "shield" }, count: 1 }]);

@@ -6,6 +6,7 @@
  * so the simulator can run the same rules with other numbers.
  */
 import { CONTENT, type Content, type EraDef, type LineDef, type LineId, type SafeDef, type ShopItemId } from "../content";
+import { addShields } from "./shields";
 import type { TurboCard } from "./turboDraw";
 
 /** Bump when the save format changes, and add a migration in save.ts. */
@@ -126,7 +127,7 @@ export const RAID_OUTCOMES: readonly RaidLogEntry["outcome"][] = ["stolen", "blo
 
 /** Being raided while away (defense.ts). */
 export interface DefenseState {
-  /** Whole number in [0, shields.max]. Each one blocks a raid. */
+  /** Whole number in [0, shieldsMax] (shields.ts). Each one blocks a raid. */
   shields: number;
   /** Time away counted towards the next raid, in [0, defense.raidEverySeconds]. */
   countedSeconds: number;
@@ -318,8 +319,7 @@ export function startEra(
   const started = { ...(byPrestigeRules("", state, fresh) as GameState), ...next };
   const { era } = content.defense;
   if (eraReached(state, era, content) || !eraReached(next, era, content)) return started;
-  const shields = Math.min(content.shields.max, started.defense.shields + content.shields.atUnlock);
-  return { ...started, defense: { ...started.defense, shields } };
+  return addShields(started, content.shields.atUnlock, "unlock", content).state;
 }
 
 /**
