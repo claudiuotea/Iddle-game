@@ -7,6 +7,9 @@ import { tick } from "../core/production";
 import { parseSave, serializeSave } from "../core/save";
 import { SAVE_VERSION, createInitialState, type GameState } from "../core/state";
 import { withLineFields } from "../core/testing";
+import { claimDayGift, localDay } from "../core/daily";
+import { startRaid } from "../core/raid";
+import { CONTENT } from "../content";
 import { GameSession } from "./GameSession";
 import { MemorySaveStorage, SaveSlot } from "./storage";
 
@@ -200,5 +203,86 @@ describe("GameSession", () => {
     session.seeRaidNews();
     expect(session.state.defense.log.every((e) => e.seen)).toBe(true);
     expect(stored(storage).defense.log.every((e) => e.seen)).toBe(true);
+  });
+});
+
+describe("GameSession and the daily rules (M7 step 10)", () => {
+  const DAY_MS = 24 * HOUR;
+  /** A clock in a time zone (UTC+2). */
+  function zoned(saved: GameState | null) {
+    const t = setup(saved);
+    const clock = Object.assign(t.clock, { utcOffsetMinutes: () => 120 });
+    const session = new GameSession(new SaveSlot(t.storage), clock, t.analytics);
+    return { ...t, clock, session };
+  }
+  /** Started, with a real visit: a minute of play. */
+  function playing(saved: GameState | null = automated()) {
+    const t = zoned(saved);
+    t.session.start();
+    t.session.tick(CONTENT.defense.visitSeconds);
+    return t;
+  }
+  /** Sets today's missions. */
+  const withMissions = (s: GameState, ids: string[]): GameState => ({ ...s, daily: { ...s.daily, missions: ids.map((id) => ({ id, progress: 0 })) } });
+
+  it("starts the local day on a real visit (the clock's time zone), saves it, and returns its events", () => {
+    const { session, clock, storage, analytics } = zoned(automated());
+    session.start();
+    expect(session.state.daily.day).toBeNull();
+    const events = session.tick(CONTENT.defense.visitSeconds);
+    expect(session.today).toBe(localDay(clock.ms, 120));
+    expect(session.state.daily).toMatchObject({ day: session.today, daysPlayed: 1, streak: { count: 1 } });
+    expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(["dayStarted", "giftClaimed"]));
+    expect(stored(storage)).toEqual(session.state);
+    expect(analytics.events.map((e) => e.name)).toEqual(expect.arrayContaining(["day_started", "visit_gift"]));
+  });
+
+  it("counts a tap into a mission, pays it once, and claims the day gift through run", () => {
+    const { session } = playing();
+    // Today's missions, the taps one a tap short (set directly: the draw is seeded).
+    session["current"] = { ...session.state, daily: { ...session.state.daily, missions: [{ id: "taps", progress: 199 }, { id: "levels", progress: 0 }, { id: "bonusLevels", progress: 0 }] } };
+    const coins = session.state.coins;
+    const r = session.run((s) => tapLine(s, "bicycle"), { save: false });
+    expect(r.ok && r.events.map((e) => e.type)).toEqual(expect.arrayContaining(["tapped", "missionDone"]));
+    expect(session.state.daily.missions[0]).toEqual({ id: "taps", progress: 200 });
+    expect(session.state.coins).toBeGreaterThan(coins);
+    const again = session.run((s) => tapLine(s, "bicycle"), { save: false });
+    expect(again.ok && again.events.some((e) => e.type === "missionDone")).toBe(false);
+    expect(session.run(claimDayGift).ok).toBe(true);
+    expect(session.run(claimDayGift)).toEqual({ ok: false, reason: "alreadyClaimed" });
+  });
+
+  it("counts a purchase and a raid", () => {
+    const { session } = playing({ ...automated(), coins: 1e9, eraIndex: 1, lines: { cart: { level: 1, hasMechanic: false, repairing: false, progress: 0, repairsCompleted: 0 }, van: { level: 0, hasMechanic: false, repairing: false, progress: 0, repairsCompleted: 0 } } });
+    session["current"] = withMissions(session.state, ["levels", "bigBag", "shopItems"]);
+    session.run((s) => buyLevels(s, "cart", 10));
+    expect(session.state.daily.missions[0]!.progress).toBe(10);
+    const raid = session.run((s) => startRaid(s, CONTENT.raids.levels[0]!.id, 2));
+    expect(raid.ok).toBe(true);
+    expect(session.state.daily.missions[1]!.progress).toBe(1);
+  });
+
+  it("starts the next day at local midnight in play, without a reload, and the day gift can be claimed again", () => {
+    const { session, clock } = playing();
+    expect(session.run(claimDayGift).ok).toBe(true);
+    const first = session.state.daily.day!;
+    clock.ms += DAY_MS;
+    const events = session.tick(1);
+    expect(events.map((e) => e.type)).toContain("dayStarted");
+    expect(session.state.daily).toMatchObject({ day: first + 1, daysPlayed: 2, giftClaimed: false, streak: { count: 2 } });
+    expect(session.run(claimDayGift).ok).toBe(true);
+  });
+
+  it("a return starts nothing until the visit is real; then the new day comes, and the return's events reach the next tick", () => {
+    const { session, clock } = playing();
+    const first = session.state.daily.day!;
+    session.save();
+    clock.ms += DAY_MS;
+    expect(session.comeBack()).toMatchObject({ mode: "deposit" });
+    expect(session.state.daily.day).toBe(first);
+    const events = session.tick(0);
+    expect(events.some((e) => e.type === "repairsCompleted" && e.via === "away")).toBe(true);
+    session.run(collectDeposit);
+    expect(session.state.daily).toMatchObject({ day: first + 1, streak: { count: 2 } });
   });
 });

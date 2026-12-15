@@ -6,6 +6,7 @@
 import type { ActionFailure, ActionResult } from "../core/actions";
 import { toAnalytics, type Analytics } from "../core/analytics";
 import { markRaidNewsSeen } from "../core/defense";
+import { localDay, startDay, trackDaily } from "../core/daily";
 import { changeEra } from "../core/eraChange";
 import type { GameEvent } from "../core/events";
 import { noteWallClock, returnFromAway, type AwayReport } from "../core/offline";
@@ -29,10 +30,16 @@ export type EraChanged = Extract<GameEvent, { type: "eraChanged" }>;
 /** A full Turbo draws its cards from the saved random state: stored at once, so that a crash can't bring a second draw. */
 const drewCards = (events: GameEvent[]): boolean => events.some((e) => e.type === "turboFull");
 
+/** A day started or a daily reward was paid (rewards draw from the saved random state too): stored at once. */
+const changedDay = (events: GameEvent[]): boolean =>
+  events.some((e) => e.type === "dayStarted" || e.type === "giftClaimed" || e.type === "missionDone" || e.type === "streakWonBack");
+
 export class GameSession {
   private current!: GameState;
   private sinceSaveSeconds = 0;
   private newerVersion = false;
+  /** Events of a return (start or comeBack) that the screen hasn't had yet: the next tick returns them. */
+  private pending: GameEvent[] = [];
 
   constructor(
     private readonly slot: SaveSlot,
@@ -67,14 +74,23 @@ export class GameSession {
     return { outcome, error, report };
   }
 
-  /** Runs the game for a frame and autosaves. Returns what happened, for feedback on screen. */
+  /** The player's local calendar day now (daily rules). */
+  get today(): number {
+    return localDay(this.clock.now(), this.clock.utcOffsetMinutes?.() ?? 0);
+  }
+
+  /**
+   * Runs the game for a frame and autosaves. Returns what happened, for feedback on screen: the frame's events, those of the daily rules
+   * (a new day after midnight, a visit gift, a mission done), and those of a return that the screen hasn't had yet.
+   */
   tick(seconds: number): GameEvent[] {
     if (this.newerVersion) return [];
     const ticked = tickWithEvents(this.current, seconds);
-    this.apply(ticked.state, ticked.events);
+    const events = [...this.pending, ...this.apply(ticked.state, ticked.events)];
+    this.pending = [];
     this.sinceSaveSeconds += seconds;
-    if (this.sinceSaveSeconds >= AUTOSAVE_SECONDS || drewCards(ticked.events)) this.save();
-    return ticked.events;
+    if (this.sinceSaveSeconds >= AUTOSAVE_SECONDS || drewCards(events) || changedDay(events)) this.save();
+    return events;
   }
 
   /** The game is visible again: credits the hidden time. Returns null, and credits nothing, if another tab took over. */
@@ -87,9 +103,9 @@ export class GameSession {
   run(action: (state: GameState) => ActionResult, options: { save: boolean } = { save: true }): ActionResult {
     const result = action(this.current);
     if (!result.ok) return result;
-    this.apply(result.state, result.events);
-    if (options.save || drewCards(result.events)) this.save();
-    return result;
+    const events = this.apply(result.state, result.events);
+    if (options.save || drewCards(events) || changedDay(events)) this.save();
+    return { ok: true, state: this.current, events };
   }
 
   /** Like `run`, but refused when another tab has taken over the save: for what must not be played without being stored (era change, raids). */
@@ -133,13 +149,20 @@ export class GameSession {
 
   private creditAway(): AwayReport {
     const back = returnFromAway(this.current, this.clock.now());
-    this.apply(back.state, back.events);
+    this.pending.push(...this.apply(back.state, back.events));
     this.save();
     return back.report;
   }
 
-  private apply(state: GameState, events: GameEvent[]): void {
-    this.current = state;
-    for (const e of toAnalytics(events, state)) this.analytics.track(e);
+  /**
+   * The one place where the game runs the daily rules (M7 §3.6): after every tick, action and return, a new local day may start (on a real
+   * visit), a visit gift may come, and the events count into today's missions. Returns all the events, the daily ones included.
+   */
+  private apply(state: GameState, events: GameEvent[]): GameEvent[] {
+    const day = startDay(state, this.today);
+    const tracked = trackDaily(day.state, [...events, ...day.events]);
+    this.current = tracked.state;
+    for (const e of toAnalytics(tracked.events, tracked.state)) this.analytics.track(e);
+    return tracked.events;
   }
 }

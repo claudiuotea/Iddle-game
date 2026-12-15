@@ -85,10 +85,13 @@ describe("the session around an era change (AC 28, 29)", () => {
     const { session } = tab(storage, clock);
     const r = session.changeEra();
     expect(r.ok).toBe(true);
+    // M7: an era change makes the visit a real one, so the day starts with its first visit gift (coins) on top of the 150,000 carried.
+    const afterTap = session.state.coins;
+    expect(afterTap).toBeGreaterThan(150_000);
     expect(session.changeEra()).toEqual({ ok: false, reason: "notEnoughCoins" });
     clock.ms += 10 * 3600 * 1000;
     const again = tab(storage, clock).session.state;
-    expect(again).toMatchObject({ eraIndex: 1, coins: 150_000, blueprints: 5, deposit: { amount: 0, filledSeconds: 0 } });
+    expect(again).toMatchObject({ eraIndex: 1, coins: afterTap, blueprints: 5, deposit: { amount: 0, filledSeconds: 0 } });
   });
 
   it("with two tabs only the one that owns the save moves, and its move isn't overwritten", () => {

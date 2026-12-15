@@ -8,10 +8,17 @@
 export interface WallClock {
   /** Milliseconds since 1970-01-01 UTC (like Date.now()). */
   now(): number;
+  /**
+   * The player's time zone now: minutes ahead of UTC (UTC+2 is 120). The daily rules use the local calendar day (core/daily.ts localDay).
+   * A clock without it counts in UTC (test clocks).
+   */
+  utcOffsetMinutes?(): number;
 }
 
 export const deviceClock: WallClock = {
   now: () => Date.now(),
+  // getTimezoneOffset is UTC minus local time, in minutes.
+  utcOffsetMinutes: () => -new Date().getTimezoneOffset(),
 };
 
 /** The clock the game uses. */
