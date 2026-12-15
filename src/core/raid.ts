@@ -67,6 +67,8 @@ export interface RunningRaidView {
   /** The loot so far, with the bag size (and at most maxCoins). */
   coins: number;
   energy: number;
+  /** Shields the loot so far would add (none beyond the max, none before the era of defending). */
+  shields: number;
   /** The next safe is an alarm in `alarmsLeft` of `closedLeft` cases. */
   alarmsLeft: number;
   closedLeft: number;
@@ -129,11 +131,27 @@ export function raidLayout(raid: Pick<RaidState, "levelId" | "seed">, content: C
 }
 
 /**
- * Everything in a raid's safes with its coins and energy (with the bag size), by position. For the end of the raid: while it runs the screen must not show it.
- * `maxCoins`: the loot cap, by default the raid's own (fixed when it started).
+ * Everything in a raid's safes with its coins and energy (with the bag size), by position; an opened safe's coins are what went into the bag
+ * (within the cap). For the end of the raid: while it runs the screen must not show the closed ones. `maxCoins`: the loot cap, by default the
+ * raid's own (fixed when it started).
  */
 export function raidContents(raid: RaidState, maxCoins = raid.maxCoins, content: Content = CONTENT): OpenedSafe[] {
-  return raid.safes.map((safe) => ({ safe, ...safeLoot([safe], raid, maxCoins, content) }));
+  const contents = raid.safes.map((safe) => ({ safe, ...safeLoot([safe], raid, maxCoins, content) }));
+  // An opened safe shows what went into the bag: the one that filled it only the room that was left, later ones nothing (UI check, finding 4).
+  let room = maxCoins;
+  for (const position of raid.opened) {
+    const opened = contents[position]!;
+    const coins = Math.max(0, Math.min(room, opened.coins));
+    contents[position] = { ...opened, coins };
+    room -= coins;
+  }
+  return contents;
+}
+
+/** The shields that `found` shield safes add now: none beyond the max, none before the era of defending. */
+function shieldsGained(state: GameState, found: number, content: Content): number {
+  if (!eraReached(state, content.defense.era, content)) return 0;
+  return Math.max(0, Math.min(content.shields.max, state.defense.shields + found) - state.defense.shields);
 }
 
 /** How much a raid's coins are multiplied by: its bag size, and the revenge bonus for revenge (GDD §8.3). Energy gets only the bag size. */
@@ -228,16 +246,17 @@ export function getRaids(state: GameState, content: Content = CONTENT): RaidsVie
     open,
     energy: { amount, max, secondsToNext: open && amount < max ? perEnergy - refillSeconds : null },
     levels,
-    raid: state.raid && runningView(state.raid, content),
+    raid: state.raid && runningView(state, state.raid, content),
     rest: rest > 0 ? { secondsLeft: rest, length: content.raids.restSeconds, energyAtEnd: refillEnergy(state, rest, content).amount } : null,
     minEnergy: Math.min(...content.raids.levels.map((l) => l.energy)),
     shieldsFull: state.defense.shields >= content.shields.max,
   };
 }
 
-function runningView(raid: RaidState, content: Content): RunningRaidView {
-  const { safes, maxCoins } = raid;
-  const { coins, energy } = lootOf(raid, content);
+function runningView(state: GameState, raid: RaidState, content: Content): RunningRaidView {
+  const { safes } = raid;
+  const { coins, energy, shields } = lootOf(raid, content);
+  const contents = raidContents(raid, raid.maxCoins, content);
   const target = content.raids.targets.find((t) => t.id === raid.targetId) ?? content.raids.targets[0]!;
   return {
     levelId: raid.levelId,
@@ -245,15 +264,16 @@ function runningView(raid: RaidState, content: Content): RunningRaidView {
     kind: raid.kind,
     targetId: target.id,
     targetName: target.name,
-    safes: safes.map((safe, i) => (raid.opened.includes(i) ? { safe, ...safeLoot([safe], raid, maxCoins, content) } : null)),
+    safes: safes.map((_, i) => (raid.opened.includes(i) ? contents[i]! : null)),
     picksLeft: content.raids.picks - raid.opened.length,
     coins,
     energy,
+    shields: shieldsGained(state, shields, content),
     // An opened alarm ends the raid, so all of them are still closed.
     alarmsLeft: safes.filter((s) => s.kind === "alarm").length,
     closedLeft: safes.length - raid.opened.length,
     canStop: raid.opened.length > 0,
-    maxCoins,
+    maxCoins: raid.maxCoins,
     bagFull: bagIsFull(raid, content),
   };
 }
@@ -351,8 +371,7 @@ export function stopRaid(state: GameState, content: Content = CONTENT): ActionRe
 function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finished" | "alarm", before: GameEvent[], content: Content): ActionResult {
   const { coins, units, energy, shields } = outcome === "alarm" ? { coins: 0, units: 0, energy: 0, shields: 0 } : lootOf(raid, content);
   const { levelId, seed, opened } = raid;
-  const defending = eraReached(state, content.defense.era, content);
-  const gained = defending ? Math.max(0, Math.min(content.shields.max, state.defense.shields + shields) - state.defense.shields) : 0;
+  const gained = shieldsGained(state, shields, content);
   const ended = {
     ...state,
     raid: null,

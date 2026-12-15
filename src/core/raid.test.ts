@@ -483,6 +483,26 @@ describe("M6a rules: bag size, rest and loot cap (M6a §3.3, §5.1)", () => {
       expect(paid.coins).toBeCloseTo(cap, 6);
     });
 
+    it("the safe that fills the bag shows only what went into it; the opened safes add up to the loot (UI check, finding 4)", () => {
+      let s = ok(startRaid(strong(workshop({ ...energy(10), coins: 0 })), "bold", 3));
+      const a = positionOf(s, (x) => x.kind === "coins" && x.units === 10.5);
+      s = ok(openSafe(s, a));
+      const first = getRaids(s).raid!.safes[a]!.coins;
+      expect(first).toBeLessThan(cap);
+      const second = positionOf(s, (x) => x.kind === "coins" && x.units === 10.5);
+      s = ok(openSafe(s, second));
+      const view = getRaids(s).raid!;
+      expect(view.bagFull).toBe(true);
+      // Its own amount would have been the same as the first's; only the room left went in.
+      expect(raidContents({ ...s.raid!, opened: [] })[second]!.coins).toBeCloseTo(first, 6);
+      expect(view.safes[second]!.coins).toBeCloseTo(cap - first, 6);
+      expect(raidContents(s.raid!)[second]!.coins).toBeCloseTo(cap - first, 6);
+      expect(view.safes[a]!.coins + view.safes[second]!.coins).toBeCloseTo(view.coins, 6);
+      // Closed safes keep their own amounts for the end page.
+      const closedCoins = closed(s).filter((p) => s.raid!.safes[p]!.kind === "coins");
+      for (const p of closedCoins) expect(raidContents(s.raid!)[p]!.coins).toBeGreaterThan(0);
+    });
+
     it("every level and bag size at the unit limit: full exactly when the coins reach the cap", () => {
       for (const level of RAIDS.levels) {
         for (const stake of RAIDS.stakes) {

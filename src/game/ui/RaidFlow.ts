@@ -6,12 +6,12 @@ import type * as Phaser from "phaser";
 import type { ActionResult } from "../../core/actions";
 import type { GameEvent } from "../../core/events";
 import type { DefenseView } from "../../core/defense";
-import { openSafe, raidContents, startRaid, startRevenge, stopRaid, type RaidLevelView, type RaidsView, type RunningRaidView } from "../../core/raid";
+import { openSafe, raidContents, startRaid, startRevenge, stopRaid, type OpenedSafe, type RaidLevelView, type RaidsView, type RunningRaidView } from "../../core/raid";
 import type { GameState, RaidState } from "../../core/state";
 import { newestOpenRevenge, revengeBonusText, revengeLevelTexts, revengeLink, revengeNeedsEnergy, revengeRestLine, revengeTitle, revengeTooLate } from "../defenseTexts";
 import { runningMoment } from "../raidCast";
 import {
-  PICK_A_BAG,
+  pickBagRefusal,
   REST_OVER,
   energyMessage,
   energyText,
@@ -241,7 +241,7 @@ export class RaidFlow {
       this.parts.toast().show(message, MESSAGE_MS, MESSAGE_Y);
     };
     if (this.view.rest !== null) return refuse(restingMessage(this.view));
-    if (this.chosen === null) return refuse(PICK_A_BAG);
+    if (this.chosen === null) return refuse(pickBagRefusal(this.view));
     const stake = this.chosen;
     const result = this.parts.run((s) => startRaid(s, level.id, stake));
     if (result.ok) {
@@ -272,7 +272,7 @@ export class RaidFlow {
       this.sheet.nope(index);
       this.parts.toast().show(message, MESSAGE_MS, MESSAGE_Y);
     };
-    if (this.chosen === null) return refuse(PICK_A_BAG);
+    if (this.chosen === null) return refuse(pickBagRefusal(shown.view));
     const stake = this.chosen;
     const result = this.parts.run((s) => startRevenge(s, { entryId, levelId: level.id, stake }));
     if (result.ok) {
@@ -310,9 +310,11 @@ export class RaidFlow {
     if (!result.ok || !raid || !before) return;
     const level = this.view.levels.find((l) => l.id === raid.levelId)!;
     const end = result.events.find((e) => e.type === "raidEnded");
-    const contents = raidContents(raid);
+    const shields = result.events.find((e) => e.type === "shieldsGained")?.amount ?? 0;
+    // With this safe opened: a safe that fills the bag shows only what went in (UI check, finding 4).
+    const contents = raidContents(position === null ? raid : { ...raid, opened: [...raid.opened, position] });
     const finish = () => {
-      if (end) this.showEnd(end, raid, before, level, position, shieldsFull);
+      if (end) this.showEnd(end, contents, before, level, position, shieldsFull, shields);
       else this.showPage();
     };
     if (position === null) {
@@ -332,17 +334,25 @@ export class RaidFlow {
     });
   }
 
-  /** `before`: the raid before its last step. */
-  private showEnd(end: RaidEnded, raid: RaidState, before: RunningRaidView, level: RaidLevelView, position: number | null, shieldsFull: boolean): void {
-    const won = { coins: end.coins, energy: end.energy };
-    const moment = end.outcome === "alarm" ? "alarm" : won.coins > 0 || won.energy > 0 ? "robbed" : "nothing";
-    const last = position === null || end.outcome === "alarm" ? before.safes : before.safes.map((s, i) => (i === position ? raidContents(raid)[i]! : s));
+  /** `before`: the raid before its last step. `contents`: all its safes, the opened ones with what went into the bag. `shields`: those gained. */
+  private showEnd(
+    end: RaidEnded,
+    contents: OpenedSafe[],
+    before: RunningRaidView,
+    level: RaidLevelView,
+    position: number | null,
+    shieldsFull: boolean,
+    shields: number,
+  ): void {
+    const won = { coins: end.coins, energy: end.energy, shields };
+    const moment = end.outcome === "alarm" ? "alarm" : won.coins > 0 || won.energy > 0 || won.shields > 0 ? "robbed" : "nothing";
+    const last = position === null || end.outcome === "alarm" ? before.safes : before.safes.map((s, i) => (i === position ? contents[i]! : s));
     const pile = pileSize({ ...before, ...(end.outcome === "alarm" ? {} : won), safes: last, picksLeft: before.picksLeft - (last === before.safes ? 0 : 1) }, level);
     const rest = this.parts.view().rest;
     const revenge = end.kind === "revenge";
     const texts = raidEndTexts(end.outcome, won, before, end.stake, revenge ? before.targetName : null);
     const restText = revenge ? revengeRestLine(rest?.secondsLeft ?? null) : rest ? restLine(rest.length) : "";
-    this.sheet.showEnd(texts, runningRaidTexts(before).title, raidContents(raid).map((s) => safeText(s, shieldsFull)), end.opened, restText);
+    this.sheet.showEnd(texts, runningRaidTexts(before).title, contents.map((s) => safeText(s, shieldsFull)), end.opened, restText);
     this.sheet.showStage(before.targetId, moment, null, pile);
     if (end.outcome === "alarm") this.sheet.dropLoot();
     if (end.coins <= 0) return;

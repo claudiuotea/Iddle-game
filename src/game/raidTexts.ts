@@ -78,6 +78,8 @@ export function stakeTexts(view: RaidsView): StakeTexts[] {
 export function stakeNote(view: RaidsView, chosen: number | null): { text: string; danger: boolean } {
   const bags = bagsOf(view);
   const bag = bags.find((b) => b.stake === chosen);
+  const smallest = bags[0];
+  if (!bag && smallest && view.energy.amount < smallest.energy) return { text: notEnoughForABag(smallest), danger: false };
   if (!bag) return { text: "Pick a bag size. A bigger bag holds more loot.", danger: false };
   if (bag.stake > 1) {
     const alarms = view.levels.some((l) => l.safes.some((s) => s.safe.kind === "alarm"));
@@ -87,6 +89,18 @@ export function stakeNote(view: RaidsView, chosen: number | null): { text: strin
   const next = bags.find((b) => view.energy.amount < b.energy && b.secondsToEnergy !== null);
   if (next) return { text: `Enough for a ${bagName(next.stake)} in ${formatTimeMinutes(next.secondsToEnergy!)}`, danger: false };
   return { text: "Small bag: an alarm takes this raid's loot.", danger: false };
+}
+
+/** No bag can be paid for (UI check, finding 3): "Not enough energy: a Small bag ×1 in 39m". */
+function notEnoughForABag(smallest: RaidStakeView): string {
+  const when = smallest.secondsToEnergy === null ? "" : ` in ${formatTimeMinutes(smallest.secondsToEnergy)}`;
+  return `Not enough energy: a ${bagName(smallest.stake)}${when}`;
+}
+
+/** Said at a tap on a level before a bag is picked: pick one, or, when none can be paid for, how long until the smallest can. */
+export function pickBagRefusal(view: RaidsView): string {
+  const smallest = bagsOf(view)[0];
+  return smallest && view.energy.amount < smallest.energy ? stakeTooBig(view, smallest.stake) : PICK_A_BAG;
 }
 
 /** Said at a tap on a bag that the energy can't pay for. */
@@ -180,7 +194,10 @@ export function pileSize(raid: RunningRaidView, level: Pick<RaidLevelView, "safe
 export interface RaidLevelTexts {
   id: string;
   name: string;
-  /** The button: "Pick a bag" before a size is chosen, "REST" while resting, otherwise "RAID" or "RAID ×2". */
+  /**
+   * The button: "Pick a bag" before a size is chosen ("Need energy" when not even the smallest can be paid for), "REST" while resting,
+   * otherwise "RAID" or "RAID ×2".
+   */
   go: string;
   /** Under it: the energy of the chosen size, the time left of the rest, or nothing. */
   energy: string;
@@ -206,12 +223,17 @@ export function raidLevelTexts(level: RaidLevelView, chosen: number | null = 1, 
   const alarms = safes.reduce((sum, s) => sum + (s.safe.kind === "alarm" ? s.count : 0), 0);
   const list = (kinds: SafeDef["kind"][]) => safes.filter((s) => kinds.includes(s.safe.kind));
   const big = bag !== null && bag.stake > 1;
+  // The smallest bag needs more energy than there is (secondsToEnergy is 0 once there is enough).
+  const wait = level.stakes[0]?.secondsToEnergy;
+  const noBag = bag === null && wait !== 0 && wait !== undefined;
   const button =
     rest !== null
       ? { go: "REST", energy: formatTimeMinutes(rest), battery: false, canStart: false }
-      : bag === null
-        ? { go: "Pick a bag", energy: "", battery: false, canStart: false }
-        : { go: big ? `RAID ×${bag.stake}` : "RAID", energy: String(bag.energy), battery: true, canStart: bag.canStart };
+      : noBag
+        ? { go: "Need energy", energy: wait === null ? "" : formatTimeMinutes(wait), battery: false, canStart: false }
+        : bag === null
+          ? { go: "Pick a bag", energy: "", battery: false, canStart: false }
+          : { go: big ? `RAID ×${bag.stake}` : "RAID", energy: String(bag.energy), battery: true, canStart: bag.canStart };
   return {
     id: level.id,
     name: level.name,
@@ -239,10 +261,22 @@ export function notEnoughEnergy(energy: number, view: RaidsView): string {
   return `You need ${energy} energy${secondsToNext === null ? "" : `. Next one in ${formatClock(secondsToNext)}`}`;
 }
 
-/** "$1.2M", "$1.2M and 2 energy", "2 energy"; null for nothing. */
-function lootText(coins: number, energy: number): string | null {
-  const parts = [coins > 0 ? formatMoney(coins, "down") : null, energy > 0 ? `${energy} energy` : null].filter((p) => p !== null);
-  return parts.length > 0 ? parts.join(" and ") : null;
+/** "$1.2M", "$1.2M and 2 energy", "2 energy", "$1.2M, 2 energy and 1 shield"; null for nothing. */
+function lootText(coins: number, energy: number, shields = 0): string | null {
+  const parts = [
+    coins > 0 ? formatMoney(coins, "down") : null,
+    energy > 0 ? `${energy} energy` : null,
+    shields > 0 ? `${shields} ${shields === 1 ? "shield" : "shields"}` : null,
+  ].filter((p) => p !== null);
+  if (parts.length === 0) return null;
+  return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+/** What a raid brings home: coins, energy and shields (QA M6 §2.2: a shield is loot, not "nothing"). */
+export interface Loot {
+  coins: number;
+  energy: number;
+  shields?: number;
 }
 
 export interface RunningRaidTexts {
@@ -262,7 +296,7 @@ export interface RunningRaidTexts {
 export const BAG_FULL = "Bag full! Take the loot and go.";
 
 export function runningRaidTexts(raid: RunningRaidView): RunningRaidTexts {
-  const loot = lootText(raid.coins, raid.energy);
+  const loot = lootText(raid.coins, raid.energy, raid.shields);
   const safes = raid.picksLeft === 1 ? "safe" : "safes";
   const word = raid.kind === "revenge" ? "Revenge" : "Raid";
   const title = raid.stake > 1 ? `${word} ×${raid.stake}: ${raid.targetName}` : `${word}: ${raid.targetName}`;
@@ -290,21 +324,22 @@ export interface RaidEndTexts {
  */
 export function raidEndTexts(
   outcome: "stopped" | "finished" | "alarm",
-  won: { coins: number; energy: number },
-  lost: { coins: number; energy: number },
+  won: Loot,
+  lost: Loot,
   stake = 1,
   revengeOn: string | null = null,
 ): RaidEndTexts {
+  const text = (l: Loot) => lootText(l.coins, l.energy, l.shields ?? 0);
   if (revengeOn !== null) {
-    const loot = lootText(outcome === "alarm" ? lost.coins : won.coins, outcome === "alarm" ? lost.energy : won.energy);
+    const loot = text(outcome === "alarm" ? lost : won);
     if (outcome === "alarm") return { headline: `Alarm! ${revengeOn} gets away this time.`, note: loot === null ? "You had no loot yet." : `Left behind: ${loot}` };
     return { headline: loot === null ? "Nothing this time" : `Revenge! You got ${loot} back!`, note: "This is what was in all the safes." };
   }
   if (outcome === "alarm") {
-    const loot = lootText(lost.coins, lost.energy);
+    const loot = text(lost);
     if (stake > 1) return { headline: "Alarm! You had to run.", note: loot === null ? `Your ${bagName(stake)} brought nothing back.` : `Left behind: ${loot} (${bagName(stake)})` };
     return { headline: "Alarm! You had to run.", note: loot === null ? "You had no loot yet." : `Left behind: ${loot}` };
   }
-  const loot = lootText(won.coins, won.energy);
+  const loot = text(won);
   return { headline: loot === null ? "Nothing this time" : `You got ${loot}!`, note: "This is what was in all the safes." };
 }

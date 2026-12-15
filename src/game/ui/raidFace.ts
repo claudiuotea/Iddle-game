@@ -29,7 +29,7 @@ const LOOKS: Record<string, Look> = {
 const ANYONE: Look = { skin: 0xe8b48a, hat: "cap", color: 0x5f7fb8 };
 
 type Mood = "calm" | "worried" | "shocked" | "happy" | "angry";
-const MOOD: Record<RaidMoment, Mood> = { hello: "calm", found: "worried", jackpot: "shocked", empty: "happy", alarm: "happy", nothing: "happy", robbed: "angry" };
+const MOOD: Record<RaidMoment, Mood> = { hello: "calm", again: "shocked", found: "worried", jackpot: "shocked", empty: "happy", alarm: "happy", nothing: "happy", robbed: "angry" };
 
 export function drawFace(g: Phaser.GameObjects.Graphics, targetId: string, moment: RaidMoment): void {
   const look = Object.hasOwn(LOOKS, targetId) ? LOOKS[targetId]! : ANYONE;

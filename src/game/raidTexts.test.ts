@@ -8,7 +8,9 @@ import {
   bagName,
   energyMessage,
   energyText,
+  PICK_A_BAG,
   notEnoughEnergy,
+  pickBagRefusal,
   raidButtonTexts,
   raidEndTexts,
   raidLevelTexts,
@@ -227,5 +229,50 @@ describe("the end of a raid", () => {
     expect(raidEndTexts("alarm", none, { coins: 36000, energy: 0 }, 3).note).toBe("Left behind: $36K (Huge bag ×3)");
     expect(raidEndTexts("alarm", none, none, 2).note).toBe("Your Big bag ×2 brought nothing back.");
     expect(raidEndTexts("stopped", { coins: 36000, energy: 0 }, none, 3).headline).toBe("You got $36K!");
+  });
+});
+
+describe("no bag can be paid for (UI check, finding 3)", () => {
+  it("says when the smallest bag can be paid, and the rows need energy instead of a bag", () => {
+    const low = view(withEnergy(0, 1140));
+    expect(stakeNote(low, null)).toEqual({ text: "Not enough energy: a Small bag ×1 in 1m", danger: false });
+    // Each row: how long until its own smallest bag (Safe 1 energy, Bold 2, Reckless 3; one energy per 20 minutes).
+    expect(low.levels.map((l) => raidLevelTexts(l, null)).map((t) => [t.go, t.energy, t.battery, t.canStart])).toEqual([
+      ["Need energy", "1m", false, false],
+      ["Need energy", "21m", false, false],
+      ["Need energy", "41m", false, false],
+    ]);
+    expect(pickBagRefusal(low)).toBe(stakeTooBig(low, 1));
+    // With energy for a bag: pick one first.
+    const some = view(withEnergy(1));
+    expect(stakeNote(some, null).text).toBe("Pick a bag size. A bigger bag holds more loot.");
+    expect(raidLevelTexts(some.levels[0]!, null).go).toBe("Pick a bag");
+    // A level whose smallest bag needs more than there is says so even then.
+    expect(raidLevelTexts(some.levels[1]!, null).go).toBe("Need energy");
+    expect(pickBagRefusal(some)).toBe(PICK_A_BAG);
+    // Resting wins over the energy.
+    expect(raidLevelTexts(low.levels[0]!, null, 600).go).toBe("REST");
+  });
+});
+
+describe("a shield safe is loot (QA M6 §2.2)", () => {
+  const moon: GameState = { ...garage, eraIndex: CONTENT.eras.findIndex((e) => e.id === CONTENT.defense.era), energy: { amount: 9, refillSeconds: 0 } };
+
+  it("shows +1 shield on the tile, in the loot line and the stop button, and at the end", () => {
+    let s = ok(startRaid(moon, "bold", 1, CONTENT));
+    const p = raidLayout(s.raid!, CONTENT, moon).findIndex((x) => x.kind === "shield");
+    s = ok(openSafe(s, p, CONTENT));
+    const raid = view(s).raid!;
+    expect(raid.shields).toBe(1);
+    expect(safeText(raid.safes[p]!).text).toBe("+1 shield");
+    expect(runningRaidTexts(raid)).toMatchObject({ loot: "Loot: 1 shield", stop: "Stop and keep 1 shield" });
+    expect(raidEndTexts("stopped", { coins: 0, energy: 0, shields: 1 }, { coins: 0, energy: 0 }).headline).toBe("You got 1 shield!");
+    expect(raidEndTexts("stopped", { coins: 5000, energy: 2, shields: 1 }, { coins: 0, energy: 0 }).headline).toBe("You got $5K, 2 energy and 1 shield!");
+    expect(raidEndTexts("alarm", { coins: 0, energy: 0 }, { coins: 0, energy: 0, shields: 1 }).note).toBe("Left behind: 1 shield");
+    // With the shields full it adds nothing: the tile says so, and the loot stays empty.
+    const full = { ...s, defense: { ...s.defense, shields: CONTENT.shields.max } };
+    expect(view(full).raid!.shields).toBe(0);
+    expect(safeText(view(full).raid!.safes[p]!, true).text).toBe("Shields full");
+    expect(runningRaidTexts(view(full).raid!).loot).toBe("Loot: nothing yet");
   });
 });

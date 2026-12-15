@@ -272,7 +272,7 @@ describe("raids (M5a)", () => {
   });
 
   it("a player with good nerves stops where going on is worth less", () => {
-    const view = (safes: RunningRaidView["safes"]): RunningRaidView => ({ levelId: "reckless", stake: 1, kind: "normal", targetId: "", targetName: "", safes, picksLeft: 3 - safes.filter((x) => x !== null).length, coins: 0, energy: 0, alarmsLeft: 2, closedLeft: 8, canStop: true, maxCoins: Infinity, bagFull: false });
+    const view = (safes: RunningRaidView["safes"]): RunningRaidView => ({ levelId: "reckless", stake: 1, kind: "normal", targetId: "", targetName: "", safes, picksLeft: 3 - safes.filter((x) => x !== null).length, coins: 0, energy: 0, shields: 0, alarmsLeft: 2, closedLeft: 8, canStop: true, maxCoins: Infinity, bagFull: false });
     const coins = (units: number) => ({ safe: { kind: "coins" as const, units }, coins: 0, energy: 0, shields: 0 });
     // After one 25, going on is worth (50 + 3 × 33 + 2 × 28) / 8 = 25.6; after two, 40.0 against 50.
     expect(stopsRaid(view([coins(25)]), FIXTURE)).toBe(false);

@@ -517,6 +517,7 @@ export class LineCard {
     this.autoText.setVisible(false);
     this.mechLine1.setVisible(true);
     this.mechLine2.setVisible(true);
+    useFont(this.mechLine1, FONT.small);
     if (!view.mechanicAvailable) {
       this.mechBtn.setLook({ colors: MEANING.disabled, progress: null });
       this.mechLine1.setText("Mechanic").setPosition(128, 22);
@@ -553,9 +554,11 @@ export class LineCard {
     this.mechLine1.setVisible(true);
     this.mechLine2.setVisible(true);
     const color = t.canPay ? CSS.white : CSS.textDark;
+    // "Fix" in the button font (UI check, finding 5).
+    useFont(this.mechLine1, FONT.button);
     this.mechLine1.setText(t.line1).setPosition(112, 22);
     this.mechLine2.setText(t.price).setPosition(124, 56);
-    styleText(this.mechLine1, color, t.canPay ? FONT.small.stroke : 0);
+    styleText(this.mechLine1, color, t.canPay ? FONT.button.stroke : 0);
     styleText(this.mechLine2, color, t.canPay ? FONT.small.stroke : 0);
     fitWidth(this.mechLine2, 160);
     drawCoin(this.mechIcon, 124 - this.mechLine2.displayWidth / 2 - 20, 56, 26);
@@ -842,4 +845,11 @@ export class LineCard {
   get currentView(): LineView | null {
     return this.view;
   }
+}
+
+/** Gives a shared text the size and weight of a font token (only when they change: each change redraws the text). */
+function useFont(t: Phaser.GameObjects.Text, font: { size: number; weight: number }): void {
+  const size = `${font.size}px`;
+  if (t.style.fontSize !== size) t.setFontSize(size);
+  if (t.style.fontStyle !== String(font.weight)) t.setFontStyle(String(font.weight));
 }

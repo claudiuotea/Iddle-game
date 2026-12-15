@@ -7,7 +7,7 @@ import { ok } from "../core/testing";
 import { runningMoment, speech, type RaidMoment } from "./raidCast";
 import { isJackpot, jackpotUnits, pileSize } from "./raidTexts";
 
-const MOMENTS: RaidMoment[] = ["hello", "empty", "found", "jackpot", "alarm", "robbed", "nothing"];
+const MOMENTS: RaidMoment[] = ["hello", "again", "empty", "found", "jackpot", "alarm", "robbed", "nothing"];
 const workshop: GameState = { ...startState(4, typicalStart("workshop", CONTENT), CONTENT), energy: { amount: 10, refillSeconds: 0 } };
 const raidOf = (s: GameState) => getRaids(s).raid!;
 const level = (id: string) => getRaids(workshop).levels.find((l) => l.id === id)!;
@@ -49,5 +49,15 @@ describe("the mood and the pile", () => {
   it("knows no jackpot where all finds are equal", () => {
     expect(jackpotUnits(level("safe"))).toBe(Number.POSITIVE_INFINITY);
     expect(isJackpot({ kind: "coins", units: 2.5 }, jackpotUnits(level("safe")))).toBe(false);
+  });
+});
+
+describe("revenge and shields (UI check, finding 6; QA M6 §2.2)", () => {
+  it("the raider of a revenge says \"You again?!\" first; a found shield isn't laughed at as empty", () => {
+    const raid = raidOf(ok(startRaid(workshop, "safe")));
+    expect(runningMoment({ ...raid, kind: "revenge" }, 99)).toBe("again");
+    expect(speech("rita", "again")).toBe("You again?!");
+    expect(runningMoment({ ...raid, canStop: true }, 99)).toBe("empty");
+    expect(runningMoment({ ...raid, canStop: true, shields: 1 }, 99)).toBe("found");
   });
 });
