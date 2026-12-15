@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
-import { claimDayGift, claimGift, dayGiftOf, giftReady, localDay, milestoneAt, payReward, rewardValue, startDay, winBackStreak } from "./daily";
+import { claimDayGift, claimGift, dayGiftOf, giftReady, localDay, milestoneAt, payReward, rewardValue, startDay, trackDaily, winBackStreak } from "./daily";
+import type { GameEvent } from "./events";
+import { findMission } from "./missions";
+import { tapLine } from "./actions";
 import { collectDeposit } from "./deposit";
 import { changeEra } from "./eraChange";
 import { eraGoalCost } from "./actions";
@@ -413,5 +416,102 @@ describe("visit gifts: given by themselves on a real visit (M7 §3.6, AC 10, §1
     expect(midnight.events.some((e) => e.type === "giftClaimed")).toBe(false);
     const later = startDay({ ...midnight.state, elapsedSeconds: s.elapsedSeconds + gapSeconds }, DAY + 1);
     expect(later.events).toEqual([{ type: "giftClaimed", number: 1, gift: expect.any(Object) }]);
+  });
+});
+
+describe("trackDaily: missions pay at once (M7 §3.6, AC 11 and 12)", () => {
+  const taps = (n: number): GameEvent[] => Array.from({ length: n }, (_, i) => ({ type: "tapped", lineId: "x", totalTaps: i + 1 }));
+  const levels = (count: number): GameEvent => ({ type: "levelsBought", lineId: "x", count, cost: 1, level: 1 + count });
+  /** A day with the basic missions taps, levels and bonusLevels. */
+  const today = (s: GameState = on(inEra("workshop"), DAY).state): GameState => ({
+    ...s,
+    daily: { ...s.daily, missions: ["taps", "levels", "bonusLevels"].map((id) => ({ id, progress: 0 })), allDonePaid: false },
+  });
+  const allThree: GameEvent[] = [...taps(200), levels(25), { type: "levelsBought", lineId: "x", count: 50, cost: 1, level: 100 }];
+
+  it("counts events and pays a mission exactly once, when it reaches its target", () => {
+    const s = deepFreeze(today());
+    const half = trackDaily(s, taps(150));
+    expect(half.state.daily.missions[0]).toEqual({ id: "taps", progress: 150 });
+    expect(half.events).toHaveLength(150);
+    expect(half.state.coins).toBe(s.coins);
+    const done = trackDaily(half.state, taps(80));
+    expect(done.state.daily.missions[0]).toEqual({ id: "taps", progress: 200 });
+    const paid = done.events.filter((e) => e.type === "missionDone");
+    expect(paid).toEqual([{ type: "missionDone", id: "taps", slot: 0, gift: { ...rewardValue(half.state, findMission("taps")!.reward) } }]);
+    expect(done.state.coins).toBeGreaterThan(s.coins);
+    expect(done.state.stats.coinsEarnedThisRun).toBeGreaterThan(s.stats.coinsEarnedThisRun);
+    const again = trackDaily(done.state, taps(500));
+    expect(again.state).toEqual(done.state);
+    expect(again.events.some((e) => e.type === "missionDone")).toBe(false);
+  });
+
+  it("counts taps made through tapLine, and does nothing before the first day", () => {
+    let s = today();
+    const lineId = Object.keys(s.lines)[0]!;
+    const tapped = tapLine(s, lineId);
+    s = trackDaily(ok(tapped), tapped.ok ? tapped.events : []).state;
+    expect(s.daily.missions[0]!.progress).toBe(1);
+    const fresh = createInitialState(1);
+    expect(trackDaily(fresh, taps(300))).toEqual({ state: fresh, events: taps(300) });
+  });
+
+  it("gives the all-three bonus once from the table, seeded, paid at once", () => {
+    const s = today();
+    const r = trackDaily(deepFreeze(s), allThree);
+    const types = r.events.slice(allThree.length).map((e) => e.type);
+    expect(types.filter((t) => t === "missionDone")).toHaveLength(3);
+    const bonus = r.events.find((e) => e.type === "allMissionsDone");
+    expect(bonus).toMatchObject({ type: "allMissionsDone", reward: CONTENT.daily.allDoneTable[bonus?.type === "allMissionsDone" ? bonus.prize : 0]!.reward });
+    expect(r.state.daily.allDonePaid).toBe(true);
+    expect(r.state.rngState).not.toBe(s.rngState);
+    // The same save draws the same prize.
+    expect(trackDaily(s, allThree)).toEqual(r);
+    // Over many saves, every prize of the table comes up.
+    const prizes = new Set<number>();
+    for (let seed = 1; seed <= 300; seed++) {
+      const e = trackDaily({ ...s, rngState: seed }, allThree).events.find((x) => x.type === "allMissionsDone");
+      if (e?.type === "allMissionsDone") prizes.add(e.prize);
+    }
+    expect(prizes.size).toBe(CONTENT.daily.allDoneTable.length);
+    expect(trackDaily(r.state, allThree).events.some((e) => e.type === "allMissionsDone")).toBe(false);
+  });
+
+  it("pays a shield prize as coins at the max or before the Launch Pad", () => {
+    const shieldsOnly = { ...CONTENT, daily: { ...CONTENT.daily, allDoneTable: [{ weight: 1, reward: { shields: 1 } }] } };
+    const pad = on(inEra("launchPad"), DAY).state;
+    const room = trackDaily(today({ ...pad, defense: { ...pad.defense, shields: 0 } }), allThree, shieldsOnly);
+    expect(room.state.defense.shields).toBe(1);
+    expect(room.events).toContainEqual({ type: "shieldsGained", amount: 1, source: "bonus" });
+    const full = trackDaily(today({ ...pad, defense: { ...pad.defense, shields: shieldsMax(pad) } }), allThree, shieldsOnly);
+    const bonus = full.events.find((e) => e.type === "allMissionsDone");
+    expect(bonus).toMatchObject({ gift: { shields: 0, coins: expect.any(Number) } });
+    expect(bonus?.type === "allMissionsDone" && bonus.gift.coins).toBeGreaterThan(0);
+    const before = trackDaily(today(), allThree, shieldsOnly).events.find((e) => e.type === "allMissionsDone");
+    expect(before?.type === "allMissionsDone" && before.gift).toMatchObject({ shields: 0 });
+  });
+
+  it("wins a broken streak back when the last mission is done on the win-back day (the free way)", () => {
+    const broken = on(streakOf(12), DAY + 13, 2 * DAY_SECONDS).state;
+    expect(broken.daily.streak.winBack).toEqual({ count: 12, day: DAY + 13 });
+    const r = trackDaily(today(broken), allThree);
+    expect(r.events).toContainEqual({ type: "streakWonBack", count: 13, via: "missions" });
+    expect(r.state.daily.streak).toMatchObject({ count: 13, winBack: null });
+    // Not all done: the new streak stays.
+    expect(trackDaily(today(broken), taps(200)).state.daily.streak).toMatchObject({ count: 1, winBack: { count: 12 } });
+  });
+
+  it("draws the day's missions at startDay: new ones every day, one-visit only on a win-back day", () => {
+    const s = on(inEra("launchPad"), DAY).state;
+    expect(s.daily.missions).toHaveLength(CONTENT.daily.missionsPerDay);
+    expect(findMission(s.daily.missions[0]!.id)!.era).toBe("launchPad");
+    const next = on(trackDaily(s, taps(200)).state, DAY + 1).state;
+    expect(next.daily.missions.every((m) => m.progress === 0)).toBe(true);
+    expect(next.daily.allDonePaid).toBe(false);
+    for (let seed = 1; seed <= 20; seed++) {
+      const broken = on({ ...streakOf(5, inEra("launchPad")), rngState: seed }, DAY + 6, 2 * DAY_SECONDS).state;
+      expect(broken.daily.streak.winBack).not.toBeNull();
+      expect(broken.daily.missions.every((m) => findMission(m.id)!.oneVisit)).toBe(true);
+    }
   });
 });

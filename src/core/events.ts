@@ -7,7 +7,7 @@ import type { EraRef } from "./eraChange";
 import type { AwayReport } from "./offline";
 import type { SafeDef } from "../content";
 import type { PaidReward } from "./daily";
-import type { PerkDef } from "../content";
+import type { PerkDef, Reward } from "../content";
 import type { ShieldSource } from "./shields";
 import type { RaidKind } from "./state";
 import type { TurboCard } from "./turbo";
@@ -59,6 +59,10 @@ export type GameEvent =
   | { type: "dayGiftClaimed"; daysPlayed: number; gift: PaidReward }
   /** A visit gift, given by itself on a real visit: `number` is its number today. */
   | { type: "giftClaimed"; number: number; gift: PaidReward }
+  /** Today's mission in `slot` reached its target and was paid at once. */
+  | { type: "missionDone"; id: string; slot: number; gift: PaidReward }
+  /** All of today's missions are done: the bonus `prize` (index in daily.allDoneTable, drawn seeded) was paid. */
+  | { type: "allMissionsDone"; prize: number; reward: Reward; gift: PaidReward }
   | { type: "capsuleSent"; hours: number; pays: number }
   | { type: "capsuleCollected"; hours: number; pays: number }
   /** `amount`: money in the coin bag, or the most the sale can save; 0 for the boost. */

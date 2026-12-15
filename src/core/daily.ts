@@ -9,6 +9,8 @@ import type { GameEvent } from "./events";
 import { normalState } from "./modifiers";
 import { fillTurbo } from "./playTime";
 import { addEarnings, playIncomePerSecond } from "./production";
+import { drawMissions, findMission, missionCount } from "./missions";
+import { createRng } from "./rng";
 import { addShields, type ShieldSource } from "./shields";
 import { eraReached, type DailyMission, type DailyState, type GameState, type StreakState } from "./state";
 
@@ -153,15 +155,18 @@ export function startDay(state: GameState, today: number, content: Content = CON
 
   const next = nextStreak(state, today, content);
   const daysPlayed = daily.daysPlayed + 1;
+  // On a win-back day only one-visit missions (§11).
+  const drawn = drawMissions(state, next.streak.winBack !== null, content);
   const started: GameState = {
     ...state,
+    rngState: drawn.rngState,
     daily: {
       ...daily,
       day: today,
       daysPlayed,
       lastStreakSeconds: state.elapsedSeconds,
       giftClaimed: false,
-      missions: [],
+      missions: drawn.missions,
       allDonePaid: false,
       visitGifts: 0,
       streak: next.streak,
@@ -231,13 +236,64 @@ export function claimGift(state: GameState, content: Content = CONTENT): ActionR
   return { ok: true, state: gift.state, events: [{ type: "giftClaimed", number, gift: gift.paid }, ...gift.events] };
 }
 
-/** Today's missions are all done. */
+/** Today's missions are all done (there are some, and each has reached its target). */
 export function missionsAllDone(state: GameState, content: Content = CONTENT): boolean {
   const { missions } = state.daily;
-  return (
-    missions.length === content.daily.missionsPerDay &&
-    missions.every((m) => m.progress >= (content.daily.missions.find((d) => d.id === m.id)?.target ?? Number.POSITIVE_INFINITY))
-  );
+  return missions.length > 0 && missions.every((m) => m.progress >= (findMission(m.id, content)?.target ?? Number.POSITIVE_INFINITY));
+}
+
+/** Draws the all-three bonus from daily.allDoneTable by weight, with the state's seeded rng: the table index. */
+function drawPrize(state: GameState, content: Content): { prize: number; rngState: number } {
+  const table = content.daily.allDoneTable;
+  const rng = createRng(state.rngState);
+  let roll = rng.next() * table.reduce((sum, t) => sum + t.weight, 0);
+  let prize = 0;
+  while (prize < table.length - 1 && roll >= table[prize]!.weight) roll -= table[prize++]!.weight;
+  return { prize, rngState: rng.getState() };
+}
+
+/**
+ * Counts game events into today's missions (M7 §3.6). Called in exactly one place in the game (GameSession) and one in the simulator, with
+ * every batch of events (startDay's too). A mission pays at once when it reaches its target (missionDone). The last one draws the all-three
+ * bonus (allMissionsDone, seeded), and on a win-back day wins the streak back (winBackStreak "missions"). Returns the state and the events
+ * given, followed by the ones it made itself (which it doesn't count again).
+ */
+export function trackDaily(state: GameState, events: readonly GameEvent[], content: Content = CONTENT): { state: GameState; events: GameEvent[] } {
+  let s = state;
+  const added: GameEvent[] = [];
+  const { daily } = s;
+  if (daily.day !== null && daily.missions.length > 0 && events.length > 0) {
+    const finished: number[] = [];
+    const missions = daily.missions.map((m, slot) => {
+      const def = findMission(m.id, content);
+      if (def === undefined || m.progress >= def.target) return m;
+      const counted = events.reduce((sum, e) => sum + missionCount(def, e, content), 0);
+      if (counted <= 0) return m;
+      const progress = Math.min(def.target, m.progress + counted);
+      if (progress >= def.target) finished.push(slot);
+      return { ...m, progress };
+    });
+    if (missions.some((m, i) => m !== daily.missions[i])) s = { ...s, daily: { ...s.daily, missions } };
+    for (const slot of finished) {
+      const id = missions[slot]!.id;
+      const paid = payReward(s, findMission(id, content)!.reward, "daily", content);
+      s = paid.state;
+      added.push({ type: "missionDone", id, slot, gift: paid.paid }, ...paid.events);
+    }
+    if (finished.length > 0 && !s.daily.allDonePaid && missionsAllDone(s, content)) {
+      const drawn = drawPrize(s, content);
+      const reward = content.daily.allDoneTable[drawn.prize]!.reward;
+      const paid = payReward({ ...s, rngState: drawn.rngState, daily: { ...s.daily, allDonePaid: true } }, reward, "bonus", content);
+      s = paid.state;
+      added.push({ type: "allMissionsDone", prize: drawn.prize, reward, gift: paid.paid }, ...paid.events);
+      const won = winBackStreak(s, "missions", content);
+      if (won.ok) {
+        s = won.state;
+        added.push(...won.events);
+      }
+    }
+  }
+  return { state: s, events: [...events, ...added] };
 }
 
 /**
@@ -285,7 +341,7 @@ export function normalizeDaily(state: GameState, content: Content = CONTENT): Da
     ids.add(m.id);
     missions.push({ id: m.id, progress: count(m.progress, def.target) });
   }
-  const allDone = missions.length === missionsPerDay && missions.every((m) => m.progress >= pool.find((d) => d.id === m.id)!.target);
+  const allDone = missions.length > 0 && missions.every((m) => m.progress >= pool.find((d) => d.id === m.id)!.target);
 
   return {
     day,
