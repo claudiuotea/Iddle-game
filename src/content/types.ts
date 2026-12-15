@@ -159,6 +159,11 @@ export interface Content {
     era: string;
     /** No raid in the first seconds of each absence; only time after it counts towards the next raid. */
     graceSeconds: number;
+    /**
+     * An absence ends only with a real visit: collecting the deposit, or this many seconds of play. A shorter look at the game without a
+     * collect continues the same absence (its grace isn't given again). User decision 2026-12-15, after the full M6 check.
+     */
+    visitSeconds: number;
     /** A raid is due once this much counted time away has added up. */
     raidEverySeconds: number;
     /** The rolling "day" of the limit below. */
@@ -170,8 +175,8 @@ export interface Content {
     /** A theft takes a share of the deposit at that moment, uniform in [min, max] and drawn per theft with the saved rng... */
     stealShare: readonly [number, number];
     /**
-     * ...but all thefts of one absence together take at most this share of the deposit's coins (what it holds plus what was stolen from it in
-     * this absence), uniform in [min, max] and drawn once per absence, at its first theft, with the saved rng.
+     * ...but all thefts since the last collect together take at most this share of the deposit's coins (what it holds plus what was stolen
+     * from it since the last collect), uniform in [min, max] and drawn once, at the first theft after a collect, with the saved rng.
      */
     absenceTheftCap: readonly [number, number];
     /** A damaged line makes this share until it is repaired. */

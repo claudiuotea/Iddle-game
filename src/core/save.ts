@@ -101,7 +101,15 @@ const MIGRATIONS: Record<number, (raw: Raw, content: Content) => Raw> = {
     return {
       ...raw,
       saveVersion: 10,
-      defense: { shields: era && eraReached(era, content.defense.era, content) ? content.shields.atUnlock : 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1 },
+      defense: {
+        shields: era && eraReached(era, content.defense.era, content) ? content.shields.atUnlock : 0,
+        countedSeconds: 0,
+        damagedLineId: null,
+        log: [],
+        nextLogId: 1,
+        absence: null,
+        theft: null,
+      },
       raid: isObject(raw.raid) && era ? { ...raw.raid, maxCoins: raidLootCap(era, content) } : raw.raid,
     };
   },
@@ -183,6 +191,11 @@ function obj(raw: Raw, key: string): Raw {
 
 function objOrNull(raw: Raw, key: string): Raw | null {
   return raw[key] === null ? null : obj(raw, key);
+}
+
+/** An object or null, read by `read`; a missing key counts as null. */
+function optional<T>(raw: Raw, key: string, read: (value: Raw) => T): T | null {
+  return raw[key] === undefined || raw[key] === null ? null : read(obj(raw, key));
 }
 
 function numbers(raw: Raw, key: string): number[] {
@@ -285,6 +298,8 @@ function validate(raw: Raw, content: Content): GameState {
       stake: typeof raid.stake === "number" ? raid.stake : NaN,
       kind: (typeof raid.kind === "string" ? raid.kind : "") as RaidKind,
       maxCoins: typeof raid.maxCoins === "number" ? raid.maxCoins : NaN,
+      // Revenge raids of saves written before it existed have none (normalizeRaid looks the entry up); a broken one drops only the raid.
+      ...("revengeEntryId" in raid ? { revengeEntryId: typeof raid.revengeEntryId === "number" ? raid.revengeEntryId : NaN } : {}),
     },
     raidRestSeconds: num(raw, "raidRestSeconds"),
     capsule: capsule && { flightSeconds: num(capsule, "flightSeconds"), secondsLeft: num(capsule, "secondsLeft"), pays: num(capsule, "pays") },
@@ -295,6 +310,9 @@ function validate(raw: Raw, content: Content): GameState {
       damagedLineId: typeof defense.damagedLineId === "string" ? defense.damagedLineId : null,
       log: raidLog(defense),
       nextLogId: num(defense, "nextLogId"),
+      // Missing in saves written before they existed (2026-12-15, still version 10): no open absence, no theft since the last collect.
+      absence: optional(defense, "absence", (a) => ({ seconds: num(a, "seconds"), raids: num(a, "raids"), visitSeconds: num(a, "visitSeconds") })),
+      theft: optional(defense, "theft", (t) => ({ stolen: num(t, "stolen"), cap: num(t, "cap") })),
     },
   };
 }

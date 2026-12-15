@@ -21,12 +21,14 @@ function capLevelDef(capLevel: number, content: Content): Content["deposit"]["ca
 
 /**
  * Moves the deposit into coins (counted as run earnings now, not when it was earned) and restarts the
- * cap's fill time. Fails with "depositEmpty" when there is nothing to collect.
+ * cap's fill time. It ends the absence and the deposit's thefts (defense.ts). Fails with "depositEmpty" when there is nothing to collect.
  */
 export function collectDeposit(state: GameState, content: Content = CONTENT): ActionResult {
   const amount = state.deposit.amount;
   if (!(amount > 0)) return fail("depositEmpty");
-  const next = addEarnings({ ...state, deposit: { ...state.deposit, amount: 0, filledSeconds: 0 } }, amount, content);
+  // Collecting is a real visit: the absence ends, and the thefts start over with the deposit (user decisions 2026-12-15).
+  const defense = { ...state.defense, absence: null, theft: null };
+  const next = addEarnings({ ...state, deposit: { ...state.deposit, amount: 0, filledSeconds: 0 }, defense }, amount, content);
   return { ok: true, state: next, events: [{ type: "depositCollected", amount }] };
 }
 

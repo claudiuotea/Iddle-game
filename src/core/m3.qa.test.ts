@@ -294,7 +294,7 @@ describe("AC 26: saves from M2", () => {
       raid: null,
       raidRestSeconds: 0,
       capsule: null,
-      defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1 },
+      defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1, absence: null, theft: null },
       blueprints: 0,
       lastEraRuns: 0,
       help: { stuckSeconds: 0, pauseSeconds: 0, order: null },

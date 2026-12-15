@@ -290,6 +290,8 @@ describe("save", () => {
               { id: 3, raiderId: "rex", atSeconds: 10.25, outcome: "blocked", stolen: 0, damagedLineId: null, revenged: false, seen: true },
             ],
             nextLogId: 5,
+            absence: { seconds: 1900.5, raids: 1, visitSeconds: 20.5 },
+            theft: { stolen: 1234.5, cap: 0.25 },
           }
         : createInitialState(0, LIVE).defense,
     };
@@ -521,11 +523,51 @@ describe("save version 10: defending (M6b §3.2, AC 12)", () => {
 
   it("keeps a revenge raid only with its avenged log entry (M6a review, finding 2)", () => {
     const s = withEntry(ok(startRaid(inEra("launchPad"), "safe", 1, LIVE)), { raiderId: "rita", revenged: true });
-    const revenge = { ...s, raid: { ...s.raid!, kind: "revenge" as const, targetId: "rita" } };
+    const revenge = { ...s, raid: { ...s.raid!, kind: "revenge" as const, targetId: "rita", revengeEntryId: 1 } };
     expect(load(JSON.parse(serializeSave(revenge)))).toEqual(revenge);
     const notAvenged = { ...revenge, defense: { ...revenge.defense, log: [{ ...revenge.defense.log[0]!, revenged: false }] } };
     expect(load(JSON.parse(serializeSave(notAvenged))).raid).toBeNull();
     expect(load(JSON.parse(serializeSave({ ...revenge, raid: { ...revenge.raid, targetId: "rex" } }))).raid).toBeNull();
+    // A revenge raid saved before it kept its entry's id finds the entry in the log (and gets its id), or is dropped.
+    const { revengeEntryId: _, ...older } = revenge.raid;
+    expect(load(JSON.parse(serializeSave({ ...revenge, raid: older }))).raid).toEqual(revenge.raid);
+    expect(load(JSON.parse(serializeSave({ ...notAvenged, raid: older }))).raid).toBeNull();
+    // A normal raid never keeps an entry id.
+    expect(load(JSON.parse(serializeSave({ ...s, raid: { ...s.raid!, revengeEntryId: 1 } }))).raid).toEqual(s.raid);
+  });
+
+  it("keeps a revenge raid whose entry has left the full log, and drops one with an entry id the game can't have written (QA M6 §2.1)", () => {
+    const base = ok(startRaid(inEra("launchPad"), "safe", 1, LIVE));
+    // Entries 3-12 in the log (newest first); 1 and 2 have left it.
+    const log = Array.from({ length: LIVE.defense.logSize }, (_, i) => ({ id: 12 - i, raiderId: "rex", atSeconds: 4000, outcome: "blocked" as const, stolen: 0, damagedLineId: null, revenged: false, seen: true }));
+    const full: GameState = { ...base, elapsedSeconds: 5000, defense: { ...base.defense, log, nextLogId: 13 } };
+    const revenge = (fields: object, state: GameState = full): GameState["raid"] =>
+      load(JSON.parse(serializeSave({ ...state, raid: { ...base.raid!, kind: "revenge", targetId: "rita", ...fields } }))).raid;
+    expect(revenge({ revengeEntryId: 2 })).toMatchObject({ kind: "revenge", revengeEntryId: 2 });
+    expect(revenge({ revengeEntryId: 1 })).toMatchObject({ kind: "revenge", revengeEntryId: 1 });
+    // Forged: an id in the log that isn't avenged, a future id, not a whole number, below 1, missing with no avenged entry, or a log that
+    // isn't full (nothing has left it).
+    for (const revengeEntryId of [5, 13, 99, 1.5, 0, -1, "2", null]) expect(revenge({ revengeEntryId }), String(revengeEntryId)).toBeNull();
+    expect(revenge({})).toBeNull();
+    const notFull = { ...full, defense: { ...full.defense, log: log.slice(0, 9) } };
+    expect(revenge({ revengeEntryId: 2 }, notFull)).toBeNull();
+  });
+
+  it("reads the open absence and the thefts since the last collect, clamped; saves without them have none", () => {
+    const s = withEntry(inEra("launchPad"));
+    const raw = JSON.parse(serializeSave(s));
+    const defense = (fields: object) => load({ ...raw, defense: { ...raw.defense, ...fields } }).defense;
+    const { absence: _a, theft: _t, ...older } = raw.defense;
+    expect(load({ ...raw, defense: older }).defense).toEqual(s.defense);
+    expect(defense({ absence: { seconds: 100, raids: 1, visitSeconds: 10 } }).absence).toEqual({ seconds: 100, raids: 1, visitSeconds: 10 });
+    expect(defense({ absence: { seconds: -5, raids: 99, visitSeconds: -1 } }).absence).toEqual({ seconds: 0, raids: LIVE.defense.maxRaidsPerAbsence, visitSeconds: 0 });
+    // A visit that has lasted long enough has ended the absence.
+    expect(defense({ absence: { seconds: 100, raids: 1, visitSeconds: LIVE.defense.visitSeconds } }).absence).toBeNull();
+    expect(defense({ theft: { stolen: 1e308, cap: 9 } }).theft).toEqual({ stolen: LIVE.saveLimits.maxCoins, cap: LIVE.defense.absenceTheftCap[1] });
+    expect(defense({ theft: { stolen: -1, cap: 0 } }).theft).toEqual({ stolen: 0, cap: LIVE.defense.absenceTheftCap[0] });
+    for (const bad of [{ absence: 5 }, { absence: { seconds: "1", raids: 0, visitSeconds: 0 } }, { theft: { stolen: 1 } }, { theft: [] }]) {
+      expect(parseSave(JSON.stringify({ ...raw, defense: { ...raw.defense, ...bad } }), LIVE).ok, JSON.stringify(bad)).toBe(false);
+    }
   });
 
   it("has no defense before the Launch Pad, whatever the save says", () => {

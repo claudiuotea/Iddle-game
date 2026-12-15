@@ -98,6 +98,11 @@ export interface RaidState {
   opened: number[];
   /** The most coins this raid can bring home, fixed when it starts (raidLootCap then). */
   maxCoins: number;
+  /**
+   * Revenge only: the raid log entry it avenges. The raid keeps it, so it stays valid after the entry has left the log (QA M6 §2.1).
+   * Absent on normal raids (and on revenge raids of saves written before it existed).
+   */
+  revengeEntryId?: number;
 }
 
 /** A raid on the player while away (defense.ts), as the raid log keeps it. */
@@ -131,6 +136,29 @@ export interface DefenseState {
   log: RaidLogEntry[];
   /** Id of the next log entry; above every id in the log. */
   nextLogId: number;
+  /**
+   * The absence that is still open, or null after a real visit (a collect, or defense.visitSeconds of play). A return without one continues it:
+   * its grace isn't given again and its raids count on (user decision 2026-12-15, after the full M6 check).
+   */
+  absence: AbsenceState | null;
+  /** Thefts from the deposit since the last collect, or null if there was none since (the theft cap is shared by all of them). */
+  theft: TheftState | null;
+}
+
+export interface AbsenceState {
+  /** Game seconds away in it so far (the returns that continued it added up). */
+  seconds: number;
+  /** Raids in it so far, shielded ones included. */
+  raids: number;
+  /** Play since the last return; the absence ends when it reaches defense.visitSeconds. */
+  visitSeconds: number;
+}
+
+export interface TheftState {
+  /** Coins stolen from the deposit since the last collect. */
+  stolen: number;
+  /** The share of the deposit's coins they may take together (defense.absenceTheftCap, drawn at the first of them). */
+  cap: number;
 }
 
 /** The capsule on a flight or landed (capsule.ts). The reward is fixed when it starts. */
@@ -220,6 +248,9 @@ export const PRESTIGE_RULES: Record<string, "kept" | "reset"> = {
   "defense.nextLogId": "kept",
   /** The lines start over. */
   "defense.damagedLineId": "reset",
+  /** An era change is played, so the absence is over; the deposit starts over, and with it its thefts. */
+  "defense.absence": "reset",
+  "defense.theft": "reset",
 };
 
 export function lockedLine(): LineState {
@@ -256,7 +287,7 @@ export function createInitialState(seed: number, content: Content = CONTENT): Ga
     raid: null,
     raidRestSeconds: 0,
     capsule: null,
-    defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1 },
+    defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1, absence: null, theft: null },
   };
 }
 

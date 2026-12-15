@@ -11,7 +11,7 @@ import type { GameEvent } from "./events";
 import { normalState } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { createRng, type Rng } from "./rng";
-import { RAID_KINDS, eraReached, type GameState, type RaidKind, type RaidLogEntry, type RaidState } from "./state";
+import { RAID_KINDS, eraReached, type DefenseState, type GameState, type RaidKind, type RaidLogEntry, type RaidState } from "./state";
 
 /** What one kind of safe of a level pays, for a raid started now with one bag size. */
 export interface SafeView {
@@ -267,7 +267,7 @@ export function startRaid(state: GameState, levelId: string, stake = 1, content:
   if (!content.raids.stakes.includes(stake)) return fail("unknownStake");
   if (state.raidRestSeconds > 0) return fail("raidResting");
   if (state.energy.amount < level.energy * stake) return fail("notEnoughEnergy");
-  return beginRaid(state, level, stake, "normal", null, content);
+  return beginRaid(state, level, stake, null, content);
 }
 
 /**
@@ -299,20 +299,23 @@ export function startRevenge(state: GameState, choice: { entryId: number; levelI
   if (!content.raids.stakes.includes(choice.stake)) return fail("unknownStake");
   if (state.energy.amount < level.energy * choice.stake) return fail("notEnoughEnergy");
   const log = state.defense.log.map((e) => (e.id === entry.id ? { ...e, revenged: true } : e));
-  return beginRaid({ ...state, defense: { ...state.defense, log } }, level, choice.stake, "revenge", entry.raiderId, content);
+  return beginRaid({ ...state, defense: { ...state.defense, log } }, level, choice.stake, entry, content);
 }
 
 /**
- * Starts a raid whose checks have passed: pays the energy, and fixes the safes, the target (a random one if `targetId` is null), the loot's
- * unit and the loot cap. Everything random in a raid is rolled here, once.
+ * Starts a raid whose checks have passed: pays the energy, and fixes the safes, the target (the raider of the `avenged` log entry for
+ * revenge, a random one for a normal raid), the loot's unit and the loot cap. Everything random in a raid is rolled here, once.
  */
-function beginRaid(state: GameState, level: RaidLevelDef, stake: number, kind: RaidKind, targetId: string | null, content: Content): ActionResult {
+function beginRaid(state: GameState, level: RaidLevelDef, stake: number, avenged: RaidLogEntry | null, content: Content): ActionResult {
   const energy = level.energy * stake;
   const seed = state.rngState;
   const rng = createRng(seed);
   const safes = shuffledSafes(level, state, rng, content);
-  const target = targetId ?? pickRaider(state, rng, content);
+  const kind: RaidKind = avenged === null ? "normal" : "revenge";
+  const target = avenged?.raiderId ?? pickRaider(state, rng, content);
   const raid: RaidState = { levelId: level.id, targetId: target, unit: lootUnit(state, content), stake, kind, safes, seed, opened: [], maxCoins: raidLootCap(state, content) };
+  // Revenge keeps its entry's id: the entry may leave the log while the raid is open.
+  if (avenged !== null) raid.revengeEntryId = avenged.id;
   return {
     ok: true,
     state: { ...state, rngState: rng.getState(), energy: { ...state.energy, amount: state.energy.amount - energy }, raid },
@@ -378,12 +381,30 @@ export function normalizeRaid(state: GameState, content: Content): RaidState | n
   const safesPossible = safes.length >= picks && safes.length <= maxRaidSafes && safes.every((s) => safeWithin(s, maxSafeUnits, content.raids.energy.maxWithRewards));
   const openedPossible = opened.length < picks && new Set(opened).size === opened.length && opened.every((p) => safes[p] !== undefined && safes[p].kind !== "alarm");
   if (!safesPossible || !openedPossible) return null;
-  // A revenge raid needs its log entry, marked as avenged (M6a review, finding 2).
-  if (raid.kind === "revenge" && !state.defense.log.some((e) => e.raiderId === raid.targetId && e.revenged)) return null;
+  const { revengeEntryId, ...plain } = raid;
+  const avenged = raid.kind === "revenge" ? avengedEntryId(raid, state.defense, content) : null;
+  if (raid.kind === "revenge" && avenged === null) return null;
   const maxUnit = eraGoalCost(state, content) * content.raids.unitMaxGoalShare;
   // Like the unit: an edit can lower the cap but never raise it above what a raid started now could bring home.
   const maxCoins = Math.min(raidLootCap(state, content), Math.max(0, raid.maxCoins));
-  return { ...raid, unit: Math.min(maxUnit, Math.max(0, raid.unit)), seed: raid.seed >>> 0, maxCoins };
+  const fitted: RaidState = { ...plain, unit: Math.min(maxUnit, Math.max(0, raid.unit)), seed: raid.seed >>> 0, maxCoins };
+  return avenged === null ? fitted : { ...fitted, revengeEntryId: avenged };
+}
+
+/**
+ * The log entry a loaded revenge raid avenges, or null if the game can't have saved it (M6a review, finding 2; QA M6 §2.1). The entry is
+ * either still in the log, avenged and of the raid's raider, or it has left the log: then the log is full and the id is older than all of
+ * it. A revenge raid saved before the raid kept the id takes the newest avenged entry of its raider in the log.
+ */
+function avengedEntryId(raid: RaidState, defense: DefenseState, content: Content): number | null {
+  const { log } = defense;
+  const id = raid.revengeEntryId;
+  if (id === undefined) return log.find((e) => e.raiderId === raid.targetId && e.revenged)?.id ?? null;
+  if (!Number.isInteger(id) || id < 1 || id >= defense.nextLogId) return null;
+  const entry = log.find((e) => e.id === id);
+  if (entry) return entry.revenged && entry.raiderId === raid.targetId ? id : null;
+  const full = log.length >= Math.min(content.defense.logSize, content.saveLimits.maxRaidLog);
+  return full && log.every((e) => e.id > id) ? id : null;
 }
 
 /** The rest of a loaded save: within [0, the rest's length], and none before the era of raids. */

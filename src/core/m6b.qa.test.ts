@@ -97,9 +97,9 @@ describe("AC 3: timing of a raid", () => {
     const r = away(full, 31 * MIN);
     expect(r.report.raidIds.length).toBe(1);
     expect(entries(r.state, r.report.raidIds)[0]!.atSeconds).toBe(full.elapsedSeconds + GRACE);
-    // 100 absences of 29 min add nothing.
+    // 100 absences of 29 min add nothing (each ended by a real visit: a minute of play; user decision 2026-12-15, after the full check).
     let s = shields(pad(), 0);
-    for (let i = 0; i < 100; i++) s = tick(away(s, 29 * MIN).state, 30);
+    for (let i = 0; i < 100; i++) s = tick(away(s, 29 * MIN).state, 60);
     expect(s.defense.countedSeconds).toBe(0);
     expect(s.defense.log).toEqual([]);
   });
@@ -419,10 +419,10 @@ describe("AC 9: revenge", () => {
     expect(back.raid!.targetId).toBe(s.defense.log[0]!.raiderId);
   });
 
-  // BUG (QA M6b): normalizeRaid keeps a revenge raid only while the log still has its avenged entry, but the log keeps 10 entries and raids
-  // go on while the revenge raid is left open. After 4 daily absences (3 raids each) the entry is gone, and the next load drops the raid and
-  // the energy paid for it. Marked as an expected fail until fixed.
-  it.fails("an open revenge raid survives 4 days of absences that push its log entry out of the log, and the reload after it", () => {
+  // Was a BUG (QA M6b): normalizeRaid kept a revenge raid only while the log still had its avenged entry, but the log keeps 10 entries and raids
+  // go on while the revenge raid is left open. After 4 daily absences (3 raids each) the entry is gone, and the next load dropped the raid and
+  // the energy paid for it. Fixed: the raid keeps its entry's id.
+  it("an open revenge raid survives 4 days of absences that push its log entry out of the log, and the reload after it", () => {
     const s = afterTheft();
     const rev = ok(startRevenge(s, { entryId: s.defense.log[0]!.id, levelId: "bold", stake: 3 }));
     let x = rev;
@@ -543,7 +543,7 @@ describe("AC 12: saves", () => {
             if (!r.ok) continue;
             expect(r.migratedFrom).toBe(version);
             const expectShields = era === "workshop" ? 0 : 2;
-            expect(r.state.defense, label).toEqual({ shields: expectShields, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1 });
+            expect(r.state.defense, label).toEqual({ shields: expectShields, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1, absence: null, theft: null });
             if (st.raid) {
               expect(r.state.raid, label).toEqual({ ...st.raid, maxCoins: raidLootCap(st) });
               // Pays the same as before.

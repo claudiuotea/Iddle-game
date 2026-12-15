@@ -34,12 +34,14 @@ export const ECONOMY = {
   defense: {
     era: "launchPad",
     graceSeconds: 1800,
+    /** A real visit ends an absence: a collect, or this much play (user decision 2026-12-15, after the full M6 check). */
+    visitSeconds: 60,
     raidEverySeconds: 7200,
     windowSeconds: 86400,
     maxRaidsPerWindow: 3,
     maxRaidsPerAbsence: 3,
     stealShare: [0.3, 0.5],
-    /** User decision 2026-12-15: all thefts of one absence take at most 20-30% of the deposit's coins (drawn once per absence). */
+    /** User decisions 2026-12-15: all thefts since the last collect take at most 20-30% of the deposit's coins (drawn once, at the first). */
     absenceTheftCap: [0.2, 0.3],
     damagedPay: 0.5,
     repairIncomeSeconds: 900,

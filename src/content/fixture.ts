@@ -164,6 +164,7 @@ export const CONTENT: Content = {
   defense: {
     era: "moon",
     graceSeconds: 1800,
+    visitSeconds: 60,
     raidEverySeconds: 7200,
     windowSeconds: 86400,
     maxRaidsPerWindow: 3,

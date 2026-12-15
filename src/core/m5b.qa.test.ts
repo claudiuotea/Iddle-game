@@ -209,7 +209,7 @@ describe("AC 9: version 6 saves", () => {
       raid: { ...old.raid!, stake: 1, kind: "normal", maxCoins: raidLootCap(old) },
       raidRestSeconds: 0,
       turbo: { ...old.turbo, cards: ["boost", "bag", "energy"] },
-      defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1 },
+      defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1, absence: null, theft: null },
     });
     expect(load(V6)).toEqual(s);
     expect(reload(s)).toEqual(s);
