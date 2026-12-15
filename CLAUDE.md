@@ -35,6 +35,8 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
   `qa-tester` play of what is new, a short `architect` review) and stays on its branch. The full checks above run once on the whole milestone, then it
   is merged. Most things are refined later (M9, M10), so checks look for what is broken, not for polish.
 - These rules are not rigid: when a better way shows up, the main session proposes it and the user decides.
+  **Small, low-risk steps that are clearly good** (e.g. a tooling update that passed its waiting time, a tiny fix, a process tweak) the main session
+  just does and reports, with the reason (user, 2026-12-15). Real decisions (game rules, scope, plans, trade-offs) still go to the user first.
 - `architect`: plan and final review every milestone; short plans for small milestones.
 - `balance-designer`: rough numbers until M9. Each milestone gets one short simulator check, and only serious problems are fixed: a player
   who gets stuck, a trick that pays, an era or a visit with nothing to do, or a broken rule. Targets missed by a little wait. The fine
