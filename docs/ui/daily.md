@@ -366,6 +366,8 @@ It stays 1.8 s, the reward flies to its chip, the card slides back into DAILY. O
 
 The row at y 352 (§5.1): stamps filled = received, empty = still possible today. Right part (`font.small`):
 `Next visit gift in 1h 12m` / `Next visit gift: come back later` / `All visit gifts today!` (green) / `Claim today's gift first` (muted).
+(As built in M7: `Claim today's gift first` is not used, because visit gifts don't wait for the day's gift (M7 §11); `Next visit gift: in a moment`
+shows when the next one is due on the current visit.)
 
 ---
 

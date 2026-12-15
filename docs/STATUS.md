@@ -60,6 +60,11 @@ never in the release build, and the test build is never published as the real ga
   for real-player raids is built** (the clock is behind `src/game/clock.ts`, so only that file changes).
   Test: `it.fails` in `src/core/offline.exploit.test.ts`.
 
+- **Clock steps reach the daily rewards (M7, same fix as below: server time):** the day is the device's local calendar day. Moving the clock
+  forward a day at a time (and playing a real visit each time) gives a day's gift, missions and a streak day each time, so the streak's milestones
+  and their **perks that stay forever** can be reached in an hour. A day ahead is pulled back to tomorrow and a clock set back gives nothing again,
+  but forward steps can't be told from real days without a trusted clock. Single player only, worth less than editing coins; fix with server time.
+
 ## Put off (with the milestone that handles it)
 How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decision, 2026-12-10).
 **This list must be empty before launch** (user, 2026-12-11: balance everything once and carefully towards the end, design included, and don't forget it).
@@ -101,8 +106,8 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   and its first Launch Pad is 15-18% longer; the Fix price (15 minutes of total income) doesn't match the damage (half of one line), so consider pricing
   it by the damaged line; revenge on blocked raids makes being raided slightly profitable for shielded frequent players (check again with daily shields
   in M7 and ad shields in M8); the Optimizer in Galaxy loses a bit more than Active and Impulsive (night inside a short era).
-- **M7 and M10, the bottom bar is full:** Shop, Raid, Turbo, Capsule, Log (user's order, 2026-12-15; only the open ones, without gaps). The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
-  (2026-12-12); until then M7 only needs a place that works.
+- **M10, the bottom bar:** Shop, Raid, Turbo, Capsule, Daily since M7 (user's approval, 2026-12-15; only the open ones, without gaps; the LOG
+  button and the raid log screen were dropped). The user wants the places arranged in M10, when everything is there (2026-12-12).
 - **M10, the capsule:** Orbit also has a vehicle called "Space capsule", so one of the two could get another name or a clearly different look.
   Its landing message can be gone before "Welcome back" is closed, and the moving screen doesn't say that the rest of a flight's reward is given up.
 - **M10, from the user's test of M5a (2026-12-12):** the buttons seem too small; the settings, the deposit and the goal bar ("unlock") are too
@@ -111,8 +116,6 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   (ask the user what was meant: without the slide, or by itself).
 - **M5a playtest, whenever the user has time:** Settings → Test eras → Workshop. Is it clear what is at risk, and is "one more" tempting?
 - **From M6a (`docs/milestones/M6a.md` §3.6, §6, §7):**
-  - **M7:** a raid mission may not ask for several raids in one visit or in a row (at most 1 per hour is possible); count over the day;
-    "a raid with a big bag" is allowed. Long visits now have less to do (a 2-hour visit has 2 raids instead of up to 10): the capsule and the missions fill it.
   - **M8:** an ad never skips or shortens the rest; GDD §12.1's "Out of energy: +3" is offered only below 3 energy and when no rest runs.
   - **M9:** the Turbo energy card's value (+1 is worth less now that a raid costs 3; maybe +3), Bold's energy safe (+3, times the bag size), the rest's
     length, the loot cap (15%), and the simulated players' bag sizes per type (all take the biggest today). The user's idea that the energy numbers might
@@ -141,12 +144,29 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   - **M10 (from the full M6 check):** the empty space under the theft card when the deposit is empty (and the empty "You were away" row after a
     reload); check the "Too late for revenge" chip, the "Need energy" rows and the button-font "Fix" in a browser.
   - **M8:** "Fix later" opens "Pay or watch an ad" (decision D5); shields from a rewarded ad.
-  - **M7:** a daily shield from the login.
 - **M10, from the browser re-check of M6:** revenge from a several-raids card targets the newest raider, who may have stolen nothing (the cap was used up);
   it could pick the newest raider who actually stole.
 - **From the M6 final review (`docs/milestones/M6-review.md`):** M8: the "deposit collected ×2" ad goes through `collectDeposit` (it must count as a
   visit), Fix by ad is a `free` option of `repairLine`, the ad shield uses `addShields`. M9: rename `absenceTheftCap` (it is now a cap until the next
   collect). Highlight log: store the era or the safes in `raidEnded` so raids can be replayed.
+- **From M7 (`docs/milestones/M7.md` §12, "As built: batch 2"):**
+  - **M9, pacing:** the daily rewards make the first Garage of Active players 44% shorter (10:18 against 18:31 when the Garage was tuned; 15:44
+    without missions), and most types' Garage 33-50% shorter; later eras change by 0-17%. The balance test "takes Active players as long as when
+    tuning ended" is marked `it.fails` until M9 decides (smaller early rewards, rewards that start after the Garage, or a new target).
+  - **M9, the daily numbers:** day gifts, visit gifts, mission rewards, the surprise table and the milestone gifts are guesses; the daily share of
+    income is 0.2-2.3% (median per type). Perk sizes: with the perks of a realistic pace nothing changes much (first Galaxy 0-6% sooner); with all
+    perks at once the first Galaxy is 7-12% sooner and some eras 15-40% shorter (information only, user decision §11). The taps mission is the one
+    finished least (40% of days); missions of collecting twice 55%.
+  - **M9:** Idle players' win-backs (1.5 breaks offered, 0.6 won in the simulated 25 days); whether the win-back should allow two days of missions.
+  - **M10, the daily screens** (`docs/ui/daily.md` §8, placeholders in M7): the gift box art and its bursting open, rewards flying to the energy and
+    shield chips (M7 flies only coins), the streak number ticking with a flame flare on CLAIM, the perk card flying to what it changes, the
+    surprise box opening with stars (M7: the stamp card shakes), mission icons (M7: colored circles), the sunrise on a new day, the sound files
+    for the new hooks (`sfx.giftOpen`, `sfx.claim`, `sfx.streakBack`, `sfx.stamp`, `sfx.missionDone`, `sfx.surprise`, `sfx.newDay`), the TAP!
+    hint and the deposit chip's bounce for the GO of taps and deposit missions (M7: a highlighted card or a toast), the bars tweening when the sheet
+    opens. The revenge rows of the raid sheet are one REVENGE button in its title row in M7 (see "As built"). Check every daily screen at 320×568,
+    360×640 and 390×844. Unused raid log texts in `src/game/defenseTexts.ts` (LOG_TITLE, logEntryTexts, ...) can go with the M10 clean-up.
+  - **M10:** the native store-review dialog (M7 sends only the `review_ask_due` event).
+  - **Exploit-hunter (before launch):** the daily rules with the clock and saves (M7 had no exploit check, as decided).
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)

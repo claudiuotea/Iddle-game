@@ -115,7 +115,8 @@ Rules: `src/core/eraChange.ts`. Numbers: `prestige` in `src/content/constants.ts
 
 - Buying the era goal moves you to the next era. Only coins pay for it, as for every other price; the deposit has to be collected first.
 - **Reset:** coins, levels, mechanics, Shop upgrades, the deposit's contents and a capsule on its way (section 6.1).
-- **Kept:** Blueprints, deposit levels, energy, the Turbo meter, and later shields, purchases, daily login and mission progress.
+- **Kept:** Blueprints, deposit levels, energy, the Turbo meter, shields, and all of the daily systems (section 11: the day, the streak and its
+  perks, today's gifts, and today's missions with their progress); later purchases. An era change also counts as a real visit (section 11).
 
 ### 5.1 Blueprints
 
@@ -195,8 +196,10 @@ From Orbit on, the player can send a capsule away before leaving. It is back aft
 - Costs (M6a): every risk level costs **3** for a small bag; a big bag (×2) costs **6** and a huge bag (×3) **9** (§8.1). Revenge (M6b) uses the same costs.
 - Energy keeps refilling during the rest after a raid (§8.1). Nothing shortens the rest: not the Turbo energy card (+1), and not an ad (M8).
   Revenge (§8.3) doesn't wait for the rest and never starts, restarts or shortens it.
-- Other sources: an energy safe in Bold raids (+3, times the bag size); later rewarded ad (+3, limited per day, offered only below 3 energy and
-  when no rest runs), Turbo cards, daily login, missions.
+- Other sources: an energy safe in Bold raids (+3, times the bag size), the Turbo card (+1), and the daily systems (M7, section 11): some day gifts
+  (+2 or +3), every visit gift (+1), the harder missions (+1), the all-three surprise (+3, sometimes), and the streak milestones (+3 to +9). Before
+  the Workshop, energy rewards are paid as coins instead. Later a rewarded ad (+3, limited per day, offered only below 3 energy and when no rest runs).
+- **Streak perks (M7)** stay forever: day 7 raises the limit by 1 (to 11), day 60 makes the refill 10% faster.
 - **Energy is never sold** (user decision, 2026-12-10): not alone, not in a bundle or the starter pack, and not through the ad-free pass.
   Raids have random rewards, so paid energy would be close to a paid loot box (`docs/legal/legal-research.md` §2.1).
 
@@ -306,9 +309,11 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 ### 9.3 Shields
 
 - Hold at most **3**. Each blocks one raid. Shown as three pips under the energy in the HUD, from the Launch Pad on.
-- **Sources in M6b:** 2 on first reaching the Launch Pad (also for saves that were already there), and the shield safe in Bold raids (§8.2).
-- Later sources: daily login (M7), 1 rewarded ad per day (M8), bundles (never sold one at a time). A Reckless shield is not planned.
-- Later: the VIP pass raises the limit to 4.
+- **Sources:** 2 on first reaching the Launch Pad (also for saves that were already there), the shield safe in Bold raids (§8.2), and since M7
+  **1 with every day's gift** (from the Launch Pad on, only while there is room: never paid as coins instead) and sometimes the all-three surprise
+  (section 11). All of them go through one rule (`addShields` in `src/core/shields.ts`).
+- Later sources: 1 rewarded ad per day (M8), bundles (never sold one at a time). A Reckless shield is not planned.
+- **The day-100 streak perk** adds a 4th slot, forever (M7). Later the VIP pass raises the limit by one as well.
 
 ## 10. Tapping and the Turbo meter
 
@@ -329,9 +334,29 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 
 ## 11. Daily systems
 
-- **Login calendar (7 days, repeating):** coins, energy, a shield. Day 7 gives a free Reckless raid with no energy cost.
-- **3 daily missions,** e.g. "Raid twice", "Fill Turbo once", "Get Scooter to level 25". Rewards are energy and coins.
-- The day resets at local midnight.
+Built in M7 (`docs/milestones/M7.md`, screens `docs/ui/daily.md`). Rules: `src/core/daily.ts`, `missions.ts`, `perks.ts`, `review.ts`. Numbers:
+`src/content/daily.ts` (rough; tuned in M9). Coin rewards are seconds of the era's normal income, each capped at a share of the era goal.
+
+- **The day** is the player's local calendar day. A new day starts only on a **real visit** (a collect, 60 s of play, or an era change), so a
+  glance at the game doesn't use a day up. A clock set back gives nothing again; a clock set far ahead is pulled back to tomorrow.
+- **The day's gift** (once per day, claimed in a popup after "Welcome back", or on the Daily sheet): a 7-day cycle of coins, energy and Turbo
+  fills by days played (a broken streak never makes it smaller), plus **1 shield** from the Launch Pad on.
+- **Visit gifts:** up to 3 a day, given by themselves: the first with the day's first real visit, each later one on a new real visit after a
+  return, at least 3 h of game time after the last (coins and +1 energy).
+- **Streak:** days in a row. A missed day breaks it (but only if a whole day of game time passed too: a time-zone jump doesn't). A broken
+  streak of 2 or more days, with at most 3 days missed, can be **won back on the day of the return by finishing all of that day's missions**
+  (that day draws only missions that fit in one visit; an ad way comes in M8, never money). Kind words only: the streak "takes a break".
+- **Milestones** on day 7, 14, 30, 60, 100, 150, 200 and 365, then every 100 days: a big gift every time, and the first time ever a **perk that
+  stays forever**, in every era: +1 energy limit (7), deposit +30 min (14), +3% income (30), energy refills 10% faster (60), a 4th shield slot
+  (100), deposit +30 min (150), +3% income (200), +4% income and a badge (365). Perks are capped (income +10%, deposit +1 h).
+- **3 missions a day,** drawn with the saved random state from what is possible now: the first from the era's own missions, no two counting the
+  same thing, at most one about raids (one raid per mission, counted over the day). Each **pays the moment it is finished** (no claim). **All
+  three** give a small random surprise from a table listed beforehand (coins, energy, a Turbo fill or a shield; the odds aren't shown), revealed
+  when won. Never: missions that need being raided, betting words, or paying more for an alarm.
+- **Store review** (M7, core only): asked at good moments (an era change, raid loot, all missions, a milestone) from day 3 of play, never within
+  24 h of a loss (a theft or a raid alarm), at most every 30 days and 3 times in all. M7 only sends the event; the native dialog comes in M10.
+- **Screens:** the DAILY button (last in the bottom bar: Shop, Raid, Turbo, Capsule, Daily) with a `!` while the day's gift waits, the Daily
+  sheet (Today and Streak tabs), the gift popup, and small stamp cards for visit gifts, missions, the surprise and a won-back streak.
 
 ## 12. Monetization
 
@@ -541,7 +566,7 @@ From the early marketing research (`docs/marketing/in-game-features.md`). The ar
 | M2 | **Analytics interface** that does nothing yet (no provider). The simulator emits the same events, so real data can later be compared with the simulator's predictions. |
 | M5 | **Highlight log**: stores the seed and player inputs of big moments (era change, raid jackpot, revenge win) so they can be replayed exactly. |
 | M10 (moved from M5, 2026-12-12) | **Director mode**, **development builds only** (never in release builds): loads a scene in 9:16, 1:1 or 16:9 framing without debug text, so a script can record gameplay clips and store screenshots. The exploit-hunter checks that it can't be reached in a release build. |
-| M7 | Rules for when to ask for a store review (after happy moments only, from about day 3, never after a loss), as plain core logic. |
+| M7 (built) | Rules for when to ask for a store review (after happy moments only, from day 3 of play, never within 24 h of a loss, at most every 30 days and 3 times), as plain core logic (`src/core/review.ts`, section 11); the analytics event `review_ask_due`. |
 | M8, then "Connect the accounts" | Analytics and remote config, sharing one consent screen with ads: simulated in M8, the real provider when the accounts exist. |
 | M10 | Native review dialog, share image cards, install-source tracking, app links. |
 
