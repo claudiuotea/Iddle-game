@@ -10,6 +10,7 @@ import { normalState } from "./modifiers";
 import { fillTurbo } from "./playTime";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { drawMissions, findMission, missionCount } from "./missions";
+import { markReviewAsked, reviewAskDue, type ReviewMoment } from "./review";
 import { createRng } from "./rng";
 import { addShields, type ShieldSource } from "./shields";
 import { eraReached, type DailyMission, type DailyState, type GameState, type StreakState } from "./state";
@@ -253,47 +254,72 @@ function drawPrize(state: GameState, content: Content): { prize: number; rngStat
 }
 
 /**
- * Counts game events into today's missions (M7 §3.6). Called in exactly one place in the game (GameSession) and one in the simulator, with
- * every batch of events (startDay's too). A mission pays at once when it reaches its target (missionDone). The last one draws the all-three
- * bonus (allMissionsDone, seeded), and on a win-back day wins the streak back (winBackStreak "missions"). Returns the state and the events
- * given, followed by the ones it made itself (which it doesn't count again).
+ * Counts game events into today's missions and the review rule (M7 §3.6, §3.8). Called in exactly one place in the game (GameSession) and
+ * one in the simulator, with every batch of events (startDay's too). A mission pays at once when it reaches its target (missionDone). The
+ * last one draws the all-three bonus (allMissionsDone, seeded), and on a win-back day wins the streak back (winBackStreak "missions"). A
+ * theft or an alarm stamps the review's last loss; a good moment may emit reviewAskDue (and counts as an ask). Returns the state and the
+ * events given, followed by the ones it made itself (which it doesn't count again).
  */
 export function trackDaily(state: GameState, events: readonly GameEvent[], content: Content = CONTENT): { state: GameState; events: GameEvent[] } {
+  if (events.length === 0) return { state, events: [] };
+  const missions = countMissions(state, events, content);
+  const review = trackReview(missions.state, [...events, ...missions.events], content);
+  return { state: review.state, events: [...events, ...missions.events, ...review.events] };
+}
+
+function countMissions(state: GameState, events: readonly GameEvent[], content: Content): { state: GameState; events: GameEvent[] } {
+  const { daily } = state;
+  if (daily.day === null || daily.missions.length === 0) return { state, events: [] };
   let s = state;
   const added: GameEvent[] = [];
-  const { daily } = s;
-  if (daily.day !== null && daily.missions.length > 0 && events.length > 0) {
-    const finished: number[] = [];
-    const missions = daily.missions.map((m, slot) => {
-      const def = findMission(m.id, content);
-      if (def === undefined || m.progress >= def.target) return m;
-      const counted = events.reduce((sum, e) => sum + missionCount(def, e, content), 0);
-      if (counted <= 0) return m;
-      const progress = Math.min(def.target, m.progress + counted);
-      if (progress >= def.target) finished.push(slot);
-      return { ...m, progress };
-    });
-    if (missions.some((m, i) => m !== daily.missions[i])) s = { ...s, daily: { ...s.daily, missions } };
-    for (const slot of finished) {
-      const id = missions[slot]!.id;
-      const paid = payReward(s, findMission(id, content)!.reward, "daily", content);
-      s = paid.state;
-      added.push({ type: "missionDone", id, slot, gift: paid.paid }, ...paid.events);
-    }
-    if (finished.length > 0 && !s.daily.allDonePaid && missionsAllDone(s, content)) {
-      const drawn = drawPrize(s, content);
-      const reward = content.daily.allDoneTable[drawn.prize]!.reward;
-      const paid = payReward({ ...s, rngState: drawn.rngState, daily: { ...s.daily, allDonePaid: true } }, reward, "bonus", content);
-      s = paid.state;
-      added.push({ type: "allMissionsDone", prize: drawn.prize, reward, gift: paid.paid }, ...paid.events);
-      const won = winBackStreak(s, "missions", content);
-      if (won.ok) {
-        s = won.state;
-        added.push(...won.events);
-      }
+  const finished: number[] = [];
+  const missions = daily.missions.map((m, slot) => {
+    const def = findMission(m.id, content);
+    if (def === undefined || m.progress >= def.target) return m;
+    const counted = events.reduce((sum, e) => sum + missionCount(def, e, content), 0);
+    if (counted <= 0) return m;
+    const progress = Math.min(def.target, m.progress + counted);
+    if (progress >= def.target) finished.push(slot);
+    return { ...m, progress };
+  });
+  if (missions.some((m, i) => m !== daily.missions[i])) s = { ...s, daily: { ...s.daily, missions } };
+  for (const slot of finished) {
+    const id = missions[slot]!.id;
+    const paid = payReward(s, findMission(id, content)!.reward, "daily", content);
+    s = paid.state;
+    added.push({ type: "missionDone", id, slot, gift: paid.paid }, ...paid.events);
+  }
+  if (finished.length > 0 && !s.daily.allDonePaid && missionsAllDone(s, content)) {
+    const drawn = drawPrize(s, content);
+    const reward = content.daily.allDoneTable[drawn.prize]!.reward;
+    const paid = payReward({ ...s, rngState: drawn.rngState, daily: { ...s.daily, allDonePaid: true } }, reward, "bonus", content);
+    s = paid.state;
+    added.push({ type: "allMissionsDone", prize: drawn.prize, reward, gift: paid.paid }, ...paid.events);
+    const won = winBackStreak(s, "missions", content);
+    if (won.ok) {
+      s = won.state;
+      added.push(...won.events);
     }
   }
-  return { state: s, events: [...events, ...added] };
+  return { state: s, events: added };
+}
+
+/** The review moment an event is, if any. */
+function reviewMoment(e: GameEvent): ReviewMoment | null {
+  if (e.type === "eraChanged") return "eraChange";
+  if (e.type === "raidEnded" && e.coins > 0) return "raidLoot";
+  if (e.type === "allMissionsDone") return "allMissions";
+  if (e.type === "streakMilestone") return "milestone";
+  return null;
+}
+
+function trackReview(state: GameState, events: readonly GameEvent[], content: Content): { state: GameState; events: GameEvent[] } {
+  let s = state;
+  const loss = events.some((e) => (e.type === "raided" && e.outcome === "stolen") || (e.type === "raidEnded" && e.outcome === "alarm"));
+  if (loss) s = { ...s, review: { ...s.review, lastLossSeconds: s.elapsedSeconds } };
+  const moment = events.map(reviewMoment).find((m) => m !== null);
+  if (moment === undefined || !reviewAskDue(s, content)) return { state: s, events: [] };
+  return { state: markReviewAsked(s), events: [{ type: "reviewAskDue", moment }] };
 }
 
 /**

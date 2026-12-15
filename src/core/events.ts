@@ -8,6 +8,7 @@ import type { AwayReport } from "./offline";
 import type { SafeDef } from "../content";
 import type { PaidReward } from "./daily";
 import type { PerkDef, Reward } from "../content";
+import type { ReviewMoment } from "./review";
 import type { ShieldSource } from "./shields";
 import type { RaidKind } from "./state";
 import type { TurboCard } from "./turbo";
@@ -63,6 +64,8 @@ export type GameEvent =
   | { type: "missionDone"; id: string; slot: number; gift: PaidReward }
   /** All of today's missions are done: the bonus `prize` (index in daily.allDoneTable, drawn seeded) was paid. */
   | { type: "allMissionsDone"; prize: number; reward: Reward; gift: PaidReward }
+  /** A good moment to ask for a store review (review.ts); counted as an ask. M7: analytics only, the native dialog comes in M10. */
+  | { type: "reviewAskDue"; moment: ReviewMoment }
   | { type: "capsuleSent"; hours: number; pays: number }
   | { type: "capsuleCollected"; hours: number; pays: number }
   /** `amount`: money in the coin bag, or the most the sale can save; 0 for the boost. */
