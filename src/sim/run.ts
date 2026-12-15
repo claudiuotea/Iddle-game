@@ -16,6 +16,7 @@ import { EXTRA_PRESETS, MIXES, PRESETS, PRESET_NAMES, findPreset, mixCounts } fr
 import {
   agreementTable,
   crowdTable,
+  dailyTable,
   detailsText,
   eraTables,
   playerText,
@@ -29,6 +30,7 @@ import type { SimOptions } from "./simulate";
 import { eraIndexOf, startState, typicalStart } from "../core/eraStart";
 import { bandOf, judge } from "./targets";
 import { m6Study } from "./m6study";
+import { missionShares, summarizeDaily } from "./daily";
 
 const HELP = `Usage: npm run sim -- [options]
 
@@ -51,7 +53,8 @@ const HELP = `Usage: npm run sim -- [options]
   --workers <n>            worker threads (default: half the processor threads, at most 8)
   --save-eras <dir>        only write one save file per era, at its beginning (see README.md)
   --json <file>            also write the results as JSON, e.g. sim-reports/x.json
-  --all-perks              every player owns every streak perk from the start (M7: how much they change the pacing)
+  --all-perks              every player owns every streak perk from the start (M7: information for M9)
+  --no-perks               streak milestones give no perks (M7 §11: compare with the perks earned at the players' own pace)
   --m6-study <part>        the M6 study (docs/milestones/M6-sim.md): all or incoming (the same since M6a); with --runs, --seed and --set only
 `;
 
@@ -105,6 +108,7 @@ function readArguments() {
         json: { type: "string" },
         "m6-study": { type: "string" },
         "all-perks": { type: "boolean" },
+        "no-perks": { type: "boolean" },
       },
     }),
   );
@@ -112,6 +116,7 @@ function readArguments() {
     throw new UsageError("--compare can't be combined with --exact, --mix, --days, --until or --sweep");
   }
   if (values.days !== undefined && values.until !== undefined) throw new UsageError("--days can't be combined with --until");
+  if (values["all-perks"] && values["no-perks"]) throw new UsageError("--all-perks can't be combined with --no-perks");
   if (values.blueprints !== undefined && values.era === undefined) throw new UsageError("--blueprints needs --era");
   const { "save-eras": saveDir, set: _set, seed: _seed, ...others } = values;
   if (saveDir !== undefined && Object.keys(others).length > 0) throw new UsageError("--save-eras can only be combined with --seed and --set");
@@ -180,6 +185,8 @@ function report({ crowds, results }: { crowds: Crowd[]; results: CrowdRun[] }, o
   const repeats = repeatRows(rows);
   const whole = runRows(rows, content);
   const problems = findProblems(types, content);
+  const daily = rows.map((c) => summarizeDaily(c.id, c.name, c.runs));
+  const missions = missionShares(types.flatMap((t) => t.runs));
   const nameOf = eraNames(content);
   const lastEra = content.eras[content.eras.length - 1]!.name;
   const parts = [
@@ -188,9 +195,16 @@ function report({ crowds, results }: { crowds: Crowd[]; results: CrowdRun[] }, o
     ...(oneEra ? detailTexts : []),
     ...(oneEra ? [] : [runTable(whole, lastEra)]),
     ...(start ? [] : [`THE GARAGE\n${targetTable(targets)}`]),
+    dailyTable(daily, missions),
     problemTable(problems),
   ];
-  return { text: parts.join("\n\n"), json: { eras, repeats, whole, problems, ...(start ? {} : { targets }), ...(oneEra ? { summaries } : {}) } };
+  return { text: parts.join("\n\n"), json: { eras, repeats, whole, daily, missions, problems, ...(start ? {} : { targets }), ...(oneEra ? { summaries } : {}) } };
+}
+
+/** The content with streak milestones that give their gifts but no perks (--no-perks). */
+function withoutPerks(content: Content): Content {
+  const { streak } = content.daily;
+  return { ...content, daily: { ...content.daily, streak: { ...streak, milestones: streak.milestones.map((m) => ({ ...m, perk: null })) } } };
 }
 
 const eraNames = (content: Content) => (id: string): string => content.eras[eraIndexOf(id, content)]!.name;
@@ -224,7 +238,7 @@ async function main(): Promise<void> {
   const content = (args.set ?? []).reduce((c, text) => {
     const { path, value } = fromArguments(() => parseAssignment(text));
     return patch(c, path, value);
-  }, CONTENT);
+  }, args["no-perks"] ? withoutPerks(CONTENT) : CONTENT);
   if (args["save-eras"] !== undefined) return writeEraSaves(args["save-eras"], seed, content);
   const study = args["m6-study"];
   if (study !== undefined) {
@@ -252,6 +266,7 @@ async function main(): Promise<void> {
     ...(start ? [`from the beginning of ${nameOf(playedEra)} with ${start.blueprints} Blueprints`] : []),
     until.kind === "days" ? `${until.days} days` : start || untilEra !== firstEra ? `until the goal of ${nameOf(untilEra)}` : "until the goal",
     ...(args["all-perks"] ? ["all streak perks"] : []),
+    ...(args["no-perks"] ? ["no streak perks"] : []),
     ...(args.set ?? []),
   ].join(", ");
   const json: Record<string, unknown> = { settings };

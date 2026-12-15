@@ -3,6 +3,7 @@
  * Active time (game open) and elapsed time (including time away) are always kept apart. Times are in seconds.
  */
 import type { EraDef } from "../content";
+import type { DailyStats } from "./daily";
 import type { M6EraStats } from "./m6";
 import type { FinishBand } from "./targets";
 
@@ -121,6 +122,8 @@ export interface RunMetrics {
   /** Rules of the game that didn't hold (money that doesn't add up, a free purchase, a broken promise). Must stay empty. */
   brokenRules: string[];
   total: RunTotals;
+  /** What the daily systems gave over the whole run (M7). */
+  daily: DailyStats;
 }
 
 /** A player of a crowd. */

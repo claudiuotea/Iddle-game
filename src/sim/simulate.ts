@@ -22,9 +22,12 @@ import { applyPurchase, type PurchaseOption } from "../core/purchases";
 import { capsuleWorth, collectCapsule, sendCapsule } from "../core/capsule";
 import { getRaids, getRevenge, openSafe, revengeOpen, startRaid, startRevenge, stopRaid } from "../core/raid";
 import type { Rng } from "../core/rng";
+import { claimDayGift } from "../core/daily";
+import { findMission } from "../core/missions";
 import { createInitialState, currentEra, eraReached, type GameState } from "../core/state";
 import { getTurbo, pickTurboCard, type TurboCard } from "../core/turbo";
 import { getGoal } from "../core/view";
+import { WALL_START_MS, applyDaily, newDailyStats, noteDaily } from "./daily";
 import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RepeatRun, type RunMetrics, type RunTotals } from "./metrics";
 import { VARIATION, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
 import { checkRaidRules, damageCostPerHour, newM6Stats, newRaidRuleTally, withoutIncomingRaids } from "./m6";
@@ -73,10 +76,12 @@ export type RecordedAction =
   | { atSeconds: number; kind: "card"; card: TurboCard }
   | { atSeconds: number; kind: "raid"; step: { start: string; stake: number } | { revenge: number; start: string; stake: number } | { open: number } | "stop" }
   | { atSeconds: number; kind: "repair" }
-  | { atSeconds: number; kind: "capsule"; step: { send: number } | "collect" };
+  | { atSeconds: number; kind: "capsule"; step: { send: number } | "collect" }
+  /** Visit gifts come by themselves (startDay); only the day gift is claimed. */
+  | { atSeconds: number; kind: "daily"; step: "dayGift" };
 
-/** Fake wall clock at the start (ms since the epoch); the simulator never reads the real clock. */
-const WALL_START_MS = 1_700_000_000_000;
+/** Players who pick a Big bag while a mission asks for one (M7 §3.11). */
+const BIG_BAG_FOR_MISSIONS: ReadonlySet<string> = new Set(["active", "optimizer"]);
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const HOURS_PER_DAY = 24;
@@ -187,6 +192,8 @@ class PlayerRun {
   private readonly noRaids: Content;
   /** Being raided, for the broken-rule checks (m6.ts, checkRaidRules). */
   private raidRules = newRaidRuleTally();
+  /** What the daily systems gave (daily.ts). */
+  private readonly daily = newDailyStats();
 
   constructor(
     private readonly preset: PlayerTraits,
@@ -227,7 +234,7 @@ class PlayerRun {
     const { eras, repeats, options } = this;
     const gaveUp = !this.done && options.until.kind === "era";
     this.checkMoney("the whole run", this.startCoins + this.earned, this.state.coins + this.spent + this.leftBehind);
-    return { preset: this.preset.id, seed: options.seed, eras, repeats, gaveUp, brokenRules: [...this.brokenRules], total: this.totals() };
+    return { preset: this.preset.id, seed: options.seed, eras, repeats, gaveUp, brokenRules: [...this.brokenRules], total: this.totals(), daily: this.daily };
   }
 
   private get activeSeconds(): number {
@@ -300,8 +307,7 @@ class PlayerRun {
     const checked = checkRaidRules(this.raidRules, this.state, back, this.content);
     this.raidRules = checked.tally;
     for (const rule of checked.broken) this.brokenRules.add(rule);
-    this.setState(back.state);
-    this.track(back.events);
+    this.accept(back.state, back.events);
     const { mode, notStoredSeconds, earned } = back.report;
     if (mode === "none") return;
     if (mode === "short") this.addEarned(earned);
@@ -318,6 +324,34 @@ class PlayerRun {
       this.raidRules = { ...this.raidRules, stolenSinceCollect: 0 };
     }
     this.repairDamage();
+    this.claimDayGift();
+  }
+
+  /** Every player takes today's day gift at once (visit gifts come by themselves). */
+  private claimDayGift(): void {
+    const { daily } = this.state;
+    if (daily.day === null || daily.giftClaimed) return;
+    const claimed = claimDayGift(this.state, this.content);
+    if (!claimed.ok) throw new Error(`day gift failed: ${claimed.reason}`);
+    this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "daily", step: "dayGift" });
+    this.accept(claimed.state, claimed.events);
+  }
+
+  /** An open mission of today with this counter, or null. */
+  private openMission(count: string): { remaining: number } | null {
+    for (const m of this.state.daily.missions) {
+      const def = findMission(m.id, this.content);
+      if (def?.count === count && m.progress < def.target) return { remaining: def.target - m.progress };
+    }
+    return null;
+  }
+
+  /** Fast mode's averaged taps as tap events, for a taps mission (only as many as it still needs). */
+  private averagedTaps(count: number, lineId: LineId): GameEvent[] {
+    const open = count > 0 ? this.openMission("taps") : null;
+    if (open === null) return [];
+    const totalTaps = this.state.stats.totalTaps;
+    return Array.from({ length: Math.min(count, open.remaining) }, () => ({ type: "tapped", lineId, totalTaps }));
   }
 
 
@@ -376,6 +410,7 @@ class PlayerRun {
 
   /** Buys what was chosen (as often as a look allows) and starts idle manual lines. */
   private lookAtScreen(): void {
+    this.claimDayGift();
     if (this.decidedOnSale !== (this.state.turbo.sale !== null)) this.decide();
     this.takeHelpAndCards();
     this.collectLandedCapsule();
@@ -445,8 +480,10 @@ class PlayerRun {
     if (!eraReached(state, era, this.content) || state.raid !== null) return null;
     if (state.energy.amount < Math.min(...levels.map((l) => l.energy))) return null;
     if (spends === "lateInEra" ? state.coins < eraGoalCost(state, this.content) / 2 : spends !== "atOnce" && state.energy.amount < energyRefill(state, this.content).max) return null;
+    // Active players and optimizers take a Big bag (or bigger) while a mission asks for it.
+    const big = BIG_BAG_FOR_MISSIONS.has(this.preset.id) && this.openMission("bigBag") !== null;
     const bag = (stakes: { stake: number; canStart: boolean }[]) =>
-      stakes.filter((s) => s.canStart && (this.traits.raids.stake === "biggest" || s.stake === 1)).at(-1)?.stake ?? null;
+      stakes.filter((s) => s.canStart && (this.traits.raids.stake === "biggest" || s.stake === 1 || (big && s.stake === 2))).at(-1)?.stake ?? null;
     for (const entry of [...state.defense.log].reverse()) {
       if (!revengeOpen(state, entry, this.content)) continue;
       const stake = bag(getRevenge(state, entry.id, this.content)!.find((l) => l.id === level)!.stakes);
@@ -567,7 +604,7 @@ class PlayerRun {
     this.visitHadPurchase = false;
     this.brokeSince = null;
     this.waitingSinceVisit = null;
-    this.track(changed.events);
+    this.accept(changed.state, changed.events);
     this.decide();
   }
 
@@ -602,9 +639,15 @@ class PlayerRun {
     const raids = this.wantsRaid(this.state);
     const { capsule } = this.state;
     const flying = capsule !== null && capsule.secondsLeft > 0;
+    // The daily rewards come when the visit becomes real, and when a taps mission is done: a jump stops there, as exact play would.
+    const realIn = this.state.daily.visitSeconds === null ? null : this.content.defense.visitSeconds - this.state.daily.visitSeconds;
+    const tapsLeft = this.openMission("taps")?.remaining ?? null;
+    const tapsBy = (n: number) => tapsBefore(Math.min(n * lookSeconds, visitLength), this.traits) - tapsBefore(this.visitSeconds, this.traits);
     const enoughAt = (n: number) => {
       const { state } = this.jump(Math.min(n * lookSeconds, visitLength));
       return (
+        (realIn !== null && state.daily.visitSeconds === null) ||
+        (tapsLeft !== null && tapsBy(n) >= tapsLeft) ||
         canPay(state, cost) ||
         (waitsForOffer && this.secondsToOffer(state) <= 0) ||
         (fills && state.turbo.charge >= this.content.turbo.tapsToFill) ||
@@ -623,6 +666,8 @@ class PlayerRun {
       wait = Math.min(wait, turbo.restSeconds + (this.content.turbo.tapsToFill - turbo.charge) / perSecond);
     }
     if (flying) wait = Math.min(wait, capsule.secondsLeft);
+    if (realIn !== null) wait = Math.min(wait, realIn);
+    if (tapsLeft !== null) wait = Math.min(wait, tapsLeft / (this.traits.tapsPerSecond * this.traits.tapShare));
     // The end of the rest, or the next energy once the rest is over.
     const { refillSeconds } = energyRefill(this.state, this.content);
     if (!raids && this.state.raidRestSeconds > 0) wait = Math.min(wait, this.state.raidRestSeconds);
@@ -648,7 +693,8 @@ class PlayerRun {
     if (this.jumping) {
       const { state, events, tapEarned } = this.jump(toSeconds);
       this.era.tapEarned += tapEarned;
-      this.accept(state, events);
+      const taps = tapsBefore(toSeconds, this.traits) - tapsBefore(this.visitSeconds, this.traits);
+      this.accept(state, [...events, ...this.averagedTaps(taps, this.target)]);
     } else {
       const end = tapsBefore(toSeconds, this.traits);
       for (let n = tapsBefore(this.visitSeconds, this.traits); n < end; n++) {
@@ -688,7 +734,9 @@ class PlayerRun {
 
   // ---------- Bookkeeping ----------
 
-  private accept(state: GameState, events: GameEvent[]): void {
+  /** Every change of the state goes through here: the game's daily rules run after it, as in GameSession (daily.ts). */
+  private accept(changed: GameState, given: GameEvent[]): void {
+    const { state, events } = applyDaily(changed, given, this.content);
     this.setState(state);
     if (state.coins > this.highestCoins) this.highestCoins = state.coins;
     if (events.length > 0) this.track(events);
@@ -714,6 +762,8 @@ class PlayerRun {
   private track(events: GameEvent[]): void {
     const { analytics } = this.era;
     for (const e of toAnalytics(events, this.state, this.content)) analytics[e.name] = (analytics[e.name] ?? 0) + 1;
+    // Daily rewards are paid in coins (also the fallbacks of what can't be given yet).
+    this.addEarned(noteDaily(this.daily, events, this.state, this.content));
     for (const e of events) {
       if (e.type === "repairsCompleted") {
         if (e.via !== "away") this.addEarned(e.earned);

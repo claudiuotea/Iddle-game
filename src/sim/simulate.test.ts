@@ -2,14 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { CONTENT as FIXTURE } from "../content/fixture";
 import { tapLine } from "../core/actions";
 import { acceptRushOrder } from "../core/help";
-import { tick } from "../core/production";
+import { tickWithEvents } from "../core/production";
+import { claimDayGift } from "../core/daily";
+import { applyDaily } from "./daily";
 import { applyPurchase } from "../core/purchases";
 import { collectCapsule, sendCapsule } from "../core/capsule";
 import { typicalStart } from "../core/eraStart";
 import { repairLine } from "../core/defense";
 import { openSafe, startRaid, startRevenge, stopRaid, type RunningRaidView } from "../core/raid";
 import { createInitialState, type GameState } from "../core/state";
-import { ok } from "../core/testing";
 import { pickTurboCard } from "../core/turbo";
 import { patchContent } from "./patch";
 import { EXTRA_PRESETS, PRESETS, findPreset, playerSeed, type PlayerTraits } from "./players";
@@ -53,6 +54,8 @@ function replay(s: GameState, action: RecordedAction) {
       return "start" in action.step ? startRaid(s, action.step.start, action.step.stake, SLOW) : openSafe(s, action.step.open, SLOW);
     case "repair":
       return repairLine(s, SLOW);
+    case "daily":
+      return claimDayGift(s, SLOW);
   }
 }
 
@@ -68,9 +71,11 @@ describe("simulatePlayer", () => {
     }
   });
 
-  it("uses the numbers of the content: a cheaper goal comes sooner (M3 AC 11)", () => {
-    const cheap = patchContent(SLOW, "eras.garage.goal.cost", 300_000);
-    expect(play("active", 0, { content: cheap }).goalActive!).toBeLessThan(play("active", 0).goalActive!);
+  // Since M7 the daily rewards (capped by a share of the goal) are large in this 20-minute era: a cheaper goal also shrinks them, so the
+  // test raises the goal instead.
+  it("uses the numbers of the content: a dearer goal comes later (M3 AC 11)", () => {
+    const dear = patchContent(SLOW, "eras.garage.goal.cost", 7_500_000);
+    expect(play("active", 0, { content: dear }).goalActive!).toBeGreaterThan(play("active", 0).goalActive!);
   });
 
   it("gives the same result for the same seed, and different players for different seeds", () => {
@@ -125,19 +130,23 @@ describe("simulatePlayer", () => {
     const record: RecordedAction[] = [];
     const r = play("active", 0, { mode: "exact" }, record);
     let s = createInitialState(r.seed, SLOW);
+    // The daily rules run after every step, as in the game (GameSession) and the simulator.
+    const daily = (step: { state: GameState; events: Parameters<typeof applyDaily>[1] }) => applyDaily(step.state, step.events, SLOW).state;
     const advanceTo = (time: number) => {
       const gap = time - s.elapsedSeconds;
       const steps = Math.ceil(gap / 0.05);
-      for (let i = 0; i < steps; i++) s = tick(s, gap / steps, SLOW);
+      for (let i = 0; i < steps; i++) s = daily(tickWithEvents(s, gap / steps, SLOW));
     };
     for (const action of record) {
       advanceTo(action.atSeconds);
-      s = ok(replay(s, action));
+      const result = replay(s, action);
+      if (!result.ok) throw new Error(result.reason);
+      s = daily(result);
     }
     advanceTo(r.goalElapsed!);
     expect(Object.fromEntries(Object.entries(s.lines).map(([id, l]) => [id, l.level]))).toEqual(r.levels);
     expect(Math.abs(s.coins - r.coins)).toBeLessThanOrEqual(1e-6 * r.coins);
-    expect(record.length).toBeGreaterThan(1000);
+    expect(record.length).toBeGreaterThan(500);
   });
 
   it("stops at the limits and reports the goal as not reached (M3 AC 14)", () => {
@@ -410,5 +419,38 @@ describe("all streak perks (M7 §3.3)", () => {
     const perked = simulatePlayer(findPreset("active"), { ...options, allPerks: true });
     expect(perked.brokenRules).toEqual([]);
     expect(perked.total.earned).toBeGreaterThan(plain.total.earned);
+  });
+});
+
+describe("the daily systems (M7 §3.11)", () => {
+  const days = (preset: string, mode: SimOptions["mode"] = "fast", seed = 3, length = 6) =>
+    simulatePlayer(findPreset(preset), { content: ERAS, seed, mode, until: { kind: "days", days: length } }, []);
+
+  it("runs the game's daily rules: days and streaks start, the day gift is claimed every day, missions pay; the money adds up", () => {
+    for (const mode of MODES) {
+      const record: RecordedAction[] = [];
+      const r = simulatePlayer(findPreset("casual"), { content: ERAS, seed: 3, mode, until: { kind: "days", days: 6 } }, record);
+      expect(r.brokenRules).toEqual([]);
+      expect(r.daily.days).toBeGreaterThanOrEqual(6);
+      expect(r.daily.bestStreak).toBe(r.daily.days);
+      expect(record.filter((a) => a.kind === "daily")).toHaveLength(r.daily.days);
+      expect(r.daily.earned).toBeGreaterThan(0);
+      expect(Object.values(r.daily.missions).reduce((s, m) => s + m.done, 0)).toBeGreaterThan(0);
+      expect(Math.abs(r.total.coins + r.total.spent + r.total.leftBehind - r.total.earned)).toBeLessThanOrEqual(1e-6 * r.total.earned);
+    }
+  });
+
+  it("counts fast mode's averaged taps for a taps mission", () => {
+    const runs = [0, 1, 2, 3, 4, 5, 6, 7].map((seed) => days("active", "fast", seed, 3));
+    const taps = runs.flatMap((r) => (r.daily.missions.taps ? [r.daily.missions.taps] : []));
+    expect(taps.length).toBeGreaterThan(0);
+    expect(taps.some((m) => m.done > 0)).toBe(true);
+  });
+
+  it("a once-a-day player sometimes misses a day: the streak breaks and can be won back", () => {
+    const runs = Array.from({ length: 12 }, (_, seed) => days("idle", "fast", seed, 20));
+    expect(runs.reduce((n, r) => n + r.daily.breaks, 0)).toBeGreaterThan(0);
+    expect(runs.reduce((n, r) => n + r.daily.winBacks.offered, 0)).toBeGreaterThan(0);
+    for (const r of runs) expect(r.brokenRules).toEqual([]);
   });
 });

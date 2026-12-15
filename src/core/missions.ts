@@ -51,12 +51,15 @@ export function drawMissions(
   );
   const picked: MissionDef[] = [];
   const fits = (m: MissionDef) => !picked.some((p) => p.count === m.count || (isRaidMission(p) && isRaidMission(m)));
-  const pick = (from: MissionDef[]): void => {
+  const pick = (from: MissionDef[]): boolean => {
     const candidates = from.filter(fits);
     if (candidates.length > 0) picked.push(candidates[rng.int(0, candidates.length - 1)]!);
+    return candidates.length > 0;
   };
-  pick(open.filter((m) => m.era === eraId));
-  while (picked.length < content.daily.missionsPerDay && open.some(fits)) pick(open);
+  for (let slot = 0; slot < content.daily.missionsPerDay; slot++) {
+    const drawn = (slot === 0 && pick(open.filter((m) => m.era === eraId))) || pick(open);
+    if (!drawn) break;
+  }
   return { missions: picked.map((m) => ({ id: m.id, progress: 0 })), rngState: rng.getState() };
 }
 

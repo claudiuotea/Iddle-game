@@ -1,5 +1,6 @@
 /** Text and JSON output of the simulator. No clock and no randomness: the same results give the same text. */
 import type { AgreementRow } from "./compare";
+import type { DailySummary } from "./daily";
 import type { EraRow, ProblemCheck, RepeatRow, RunRow } from "./eras";
 import type { EraMetrics, PlayerExample, Quantiles, RunMetrics, Summary, TimelineEntry } from "./metrics";
 import type { TargetResult, Unit } from "./targets";
@@ -200,6 +201,31 @@ export function runTable(rows: RunRow[], lastEraName: string): string {
     ["Player type", "players", `first ${lastEraName} finished`, "Blueprints at the end", "highest money of any player", "rush orders", "share of income", "Turbo cards", "share of income", "raids", "alarms", "share of income", "capsule: share of income"],
     ...rows.map((r) => [r.who, String(r.players), spread(r.allErasDone, days), spread(r.blueprints, count), money(r.highestCoins), spread(r.orders, count), percent(r.ordersShare), spread(r.cards, count), percent(r.cardsShare), spread(r.raids, count), percent(r.alarmShare), percent(r.raidsShare), percent(r.capsuleShare)]),
   ])}`;
+}
+
+/** The daily systems per player type (M7 §3.11): what they give, missions, streaks, win-backs and shields. */
+export function dailyTable(rows: DailySummary[], missions: { id: string; drawn: number; finished: number }[]): string {
+  const milestoneDays = [...new Set(rows.flatMap((r) => r.milestones.map((m) => m.day)))].sort((a, b) => a - b);
+  const reached = (r: DailySummary, day: number) => {
+    const m = r.milestones.find((x) => x.day === day);
+    return m === undefined ? "-" : `${percent(m.share)} d${m.gameDay.median.toFixed(0)}`;
+  };
+  return [
+    "DAILY (p10 / median / p90; per player unless said; milestones: share who reach it, median game day)",
+    table([
+      ["Player type", "players", "days played", "share of income", "missions / day", "all 3 done", "best streak", "breaks", "win-backs offered", "won", "shields gained", "wasted"],
+      ...rows.map((r) => [
+        r.name, String(r.players), spread(r.days, count), spread(r.incomeShare, percent), r.missionsPerDay.toFixed(2), percent(r.allDoneDays), spread(r.bestStreak, count),
+        r.breaks.toFixed(2), r.winBacksOffered.toFixed(2), r.winBacksWon.toFixed(2), r.shieldsGained.toFixed(1), r.shieldsWasted.toFixed(1),
+      ]),
+    ]),
+    "",
+    ...(milestoneDays.length > 0
+      ? [table([["Streak milestones", ...milestoneDays.map((d) => `day ${d}`)], ...rows.map((r) => [r.name, ...milestoneDays.map((d) => reached(r, d))])]), ""]
+      : []),
+    "Missions (all players): drawn, and the share finished",
+    table([["mission", "drawn", "finished"], ...missions.map((m) => [m.id, String(m.drawn), percent(m.finished)])]),
+  ].join("\n");
 }
 
 /** The worst value of each check, and every one that blocks. */

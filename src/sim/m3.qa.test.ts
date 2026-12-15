@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
 import { tapLine } from "../core/actions";
 import { acceptRushOrder } from "../core/help";
-import { tick } from "../core/production";
+import { claimDayGift } from "../core/daily";
+import { tickWithEvents } from "../core/production";
 import { applyPurchase } from "../core/purchases";
 import { createInitialState } from "../core/state";
 import { findPreset, playerSeed } from "./players";
+import { applyDaily } from "./daily";
 import { simulatePlayer as simulate, type RecordedAction, type SimOptions } from "./simulate";
 import { withFirstEra } from "./testing";
 
@@ -30,7 +32,9 @@ describe("what the simulator reports, measured again (seed 3, live content)", ()
     for (let player = 0; player < 5; player++) {
       const record: RecordedAction[] = [];
       const run = simulatePlayer(findPreset(preset), options(preset, player, "exact"), record);
-      let s = createInitialState(0);
+      // M7: the daily rules run after every step, as in the game; the missions are drawn with the run's seed.
+      let s = createInitialState(run.seed);
+      const daily = (r: { state: typeof s; events: Parameters<typeof applyDaily>[1] }) => applyDaily(r.state, r.events, CONTENT).state;
       let lastMeaningful = 0;
       let longestStall = 0;
       let firstMechanic: number | null = null;
@@ -39,7 +43,7 @@ describe("what the simulator reports, measured again (seed 3, live content)", ()
       const taps: number[] = [];
       const playTo = (time: number) => {
         while (time - s.elapsedSeconds > 1e-9) {
-          s = tick(s, Math.min(0.5, time - s.elapsedSeconds));
+          s = daily(tickWithEvents(s, Math.min(0.5, time - s.elapsedSeconds)));
           if (s.coins >= CONTENT.eras[0]!.goal.cost) firstAffordableGoal ??= s.elapsedSeconds;
         }
       };
@@ -48,14 +52,20 @@ describe("what the simulator reports, measured again (seed 3, live content)", ()
         if (action.kind === "tap") {
           const tapped = tapLine(s, action.lineId);
           if (!tapped.ok) throw new Error(tapped.reason);
-          s = tapped.state;
+          s = daily(tapped);
           taps.push(action.atSeconds);
           continue;
         }
         if (action.kind === "order") {
           const accepted = acceptRushOrder(s, CONTENT);
           if (!accepted.ok) throw new Error(accepted.reason);
-          s = accepted.state;
+          s = daily(accepted);
+          continue;
+        }
+        if (action.kind === "daily") {
+          const claimed = claimDayGift(s);
+          if (!claimed.ok) throw new Error(claimed.reason);
+          s = daily(claimed);
           continue;
         }
         if (action.kind === "card" || action.kind === "raid" || action.kind === "capsule" || action.kind === "repair") throw new Error("no Turbo, raids, capsule or repairs in the first era");
@@ -63,7 +73,7 @@ describe("what the simulator reports, measured again (seed 3, live content)", ()
         const levelBefore = option.kind === "levels" ? s.lines[option.lineId]!.level : 0;
         const bought = applyPurchase(s, option);
         if (!bought.ok) throw new Error(bought.reason);
-        s = bought.state;
+        s = daily(bought);
         spent += (bought.events[0] as { cost: number }).cost;
         const levelAfter = option.kind === "levels" ? s.lines[option.lineId]!.level : 0;
         const meaningful = option.kind !== "levels" || CONTENT.lines.milestones.some((m) => levelBefore < m.level && m.level <= levelAfter);
