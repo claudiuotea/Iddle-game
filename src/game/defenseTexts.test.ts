@@ -102,7 +102,7 @@ describe("Welcome back with raid news (defending.md §2, §7.1)", () => {
       line3: "Your Jet earns half until fixed.",
     });
     expect(news.blocked).toBeNull();
-    expect(news.leftAfterRaid).toBe(true);
+    expect(news.leftAfterRaid).toBe("left after the raid");
   });
 
   it("says a line is still damaged when the theft damaged nothing new", () => {
@@ -113,7 +113,7 @@ describe("Welcome back with raid news (defending.md §2, §7.1)", () => {
   it("tells a theft from an empty deposit as damage only", () => {
     const news = raidNewsTexts(defense([entry({ stolen: 0 })]))!;
     expect([news.theft?.line1, news.theft?.line2]).toEqual(["Rocket Rita found your deposit empty,", "but damaged your Jet!"]);
-    expect(news.leftAfterRaid).toBe(false);
+    expect(news.leftAfterRaid).toBeNull();
     const nothing = raidNewsTexts(defense([entry({ stolen: 0, damagedLineName: null })], { damage: null }))!;
     expect([nothing.theft?.line1, nothing.theft?.line2, nothing.theft?.line3]).toEqual(["Rocket Rita found your deposit empty.", "", ""]);
   });
@@ -134,14 +134,14 @@ describe("Welcome back with raid news (defending.md §2, §7.1)", () => {
     )!;
     expect(three.theft).toEqual({ entryId: 4, raiderId: "countdown", line1: "You were raided 3 times", line2: "and lost $14K!", line3: "Your Jet earns half until fixed." });
     expect(three.blocked?.text).toBe("Your shield stopped Rocket Rita!");
-    expect(three.leftAfterRaid).toBe(true);
+    expect(three.leftAfterRaid).toBe("left after the raids");
     // Two raiders, or one raider twice: the same card.
     expect(raidNewsTexts(defense([rex(2), entry()]))!.theft).toMatchObject({ line1: "You were raided 2 times", line2: "and lost $13.4K!" });
     expect(raidNewsTexts(defense([rex(2), rex(1)]))!.theft).toMatchObject({ line1: "You were raided 2 times", line2: "and lost $2K!" });
     // Only empty deposits: nothing stolen, nothing left "after the raid".
     const empty = raidNewsTexts(defense([rex(2, { stolen: 0 }), entry({ stolen: 0 })]))!;
     expect([empty.theft?.line1, empty.theft?.line2, empty.theft?.line3]).toEqual(["You were raided 2 times", "but your deposit was empty.", "Your Jet earns half until fixed."]);
-    expect(empty.leftAfterRaid).toBe(false);
+    expect(empty.leftAfterRaid).toBeNull();
     // The card's lines stay short at every count (the longest money text included).
     const many = raidNewsTexts(defense([rex(3, { stolen: 1.43e33 }), rex(2), rex(1)]))!;
     expect(many.theft?.line1.length).toBeLessThanOrEqual(24);

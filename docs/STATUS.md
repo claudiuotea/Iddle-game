@@ -141,6 +141,8 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
     reload); check the "Too late for revenge" chip, the "Need energy" rows and the button-font "Fix" in a browser.
   - **M8:** "Fix later" opens "Pay or watch an ad" (decision D5); shields from a rewarded ad.
   - **M7:** a daily shield from the login.
+- **M10, from the browser re-check of M6:** revenge from a several-raids card targets the newest raider, who may have stolen nothing (the cap was used up);
+  it could pick the newest raider who actually stole.
 - **From the M6 final review (`docs/milestones/M6-review.md`):** M8: the "deposit collected ×2" ad goes through `collectDeposit` (it must count as a
   visit), Fix by ad is a `free` option of `repairLine`, the ad shield uses `addShields`. M9: rename `absenceTheftCap` (it is now a cap until the next
   collect). Highlight log: store the era or the safes in `raidEnded` so raids can be replayed.

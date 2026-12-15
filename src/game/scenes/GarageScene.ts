@@ -358,7 +358,7 @@ export class GarageScene extends Phaser.Scene {
     if (texts === null && !restLine) return null;
     const theft = texts?.theft ? defense.log.find((e) => e.id === texts.theft!.entryId) : undefined;
     return {
-      texts: texts ?? { theft: null, blocked: null, leftAfterRaid: false },
+      texts: texts ?? { theft: null, blocked: null, leftAfterRaid: null },
       // Collected first, so the deposit counts toward the price.
       fix: theft && defense.damage ? fixButtonTexts(defense.damage.repairCost, this.state.coins + this.state.deposit.amount) : null,
       revenge: theft ? revengeButtonTexts(theft, raids) : null,

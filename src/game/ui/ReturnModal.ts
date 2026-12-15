@@ -239,7 +239,7 @@ export class ReturnModal {
 
     this.amountText = addText(s, L.amountX + ox, L.amountY + oy, "$0", FONT.hero, CSS.coin, true).setOrigin(0.5);
     this.amountCoin = s.add.graphics();
-    const earnedByText = data.news?.texts.leftAfterRaid ? "left after the raid" : data.byMechanics ? "earned by your mechanics" : "earned while you were away";
+    const earnedByText = data.news?.texts.leftAfterRaid ? data.news.texts.leftAfterRaid : data.byMechanics ? "earned by your mechanics" : "earned while you were away";
     const earnedBy = addText(s, W / 2 + ox, L.subY + oy, earnedByText, FONT.small, CSS.lightMuted).setOrigin(0.5);
     this.bar = s.add.graphics().setPosition(ox, oy);
     this.barLabel = addText(s, L.bar.x + L.bar.w / 2 + ox, L.bar.y + L.bar.h / 2 + oy, "", FONT.small, CSS.white, true).setOrigin(0.5);

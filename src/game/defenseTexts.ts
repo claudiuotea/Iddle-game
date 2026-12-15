@@ -126,8 +126,8 @@ export interface RaidNewsTexts {
   theft: TheftCardTexts | null;
   /** The blocked raids not seen yet, as one row. */
   blocked: BlockedRowTexts | null;
-  /** The deposit amount is what is left after a theft. */
-  leftAfterRaid: boolean;
+  /** When the deposit amount is what is left after thefts, the words under it ("left after the raid(s)"); otherwise null. */
+  leftAfterRaid: string | null;
 }
 
 /**
@@ -171,7 +171,7 @@ export function raidNewsTexts(defense: DefenseView): RaidNewsTexts | null {
             shieldsLeft: defense.shields,
             maxShields: defense.maxShields,
           },
-    leftAfterRaid: thefts !== null && thefts.stolen > 0,
+    leftAfterRaid: thefts !== null && thefts.stolen > 0 ? (thefts.count === 1 ? "left after the raid" : "left after the raids") : null,
   };
 }
 
