@@ -26,7 +26,7 @@ import { getTurbo, pickTurboCard, type TurboCard } from "../core/turbo";
 import { getGoal } from "../core/view";
 import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RepeatRun, type RunMetrics, type RunTotals } from "./metrics";
 import { VARIATION, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
-import { damageCostPerHour, newM6Stats, withoutIncomingRaids } from "./m6";
+import { checkRaidRules, damageCostPerHour, newM6Stats, newRaidRuleTally, withoutIncomingRaids } from "./m6";
 import { eraIndexOf, startState, type EraStart } from "../core/eraStart";
 import {
   cheapestCost,
@@ -175,6 +175,8 @@ class PlayerRun {
 
   /** The content without raids on the player, for the M6 study's "what the absence would have earned". */
   private readonly noRaids: Content;
+  /** Being raided, for the broken-rule checks (m6.ts, checkRaidRules). */
+  private raidRules = newRaidRuleTally();
 
   constructor(
     private readonly preset: PlayerTraits,
@@ -284,6 +286,9 @@ class PlayerRun {
     const wallBack = wallNow + awaySeconds * MS_PER_SECOND;
     const back = returnFromAway(this.state, wallBack, this.content);
     if (this.options.m6) this.measureAway(this.state, wallBack, back);
+    const checked = checkRaidRules(this.raidRules, this.state, back, this.content);
+    this.raidRules = checked.tally;
+    for (const rule of checked.broken) this.brokenRules.add(rule);
     this.setState(back.state);
     this.track(back.events);
     const { mode, notStoredSeconds, earned } = back.report;
@@ -297,9 +302,13 @@ class PlayerRun {
       this.era.returns.lostSeconds += notStoredSeconds;
     }
     const collected = collectDeposit(this.state, this.content);
-    if (collected.ok) this.accept(collected.state, collected.events);
+    if (collected.ok) {
+      this.accept(collected.state, collected.events);
+      this.raidRules = { ...this.raidRules, stolenSinceCollect: 0 };
+    }
     this.repairDamage();
   }
+
 
   /**
    * The M6 study: what the raids of this absence took. The same return without raids on the player and without a damaged line gives what the
@@ -537,6 +546,8 @@ class PlayerRun {
     this.earned += capsuleWorth(this.state);
     const changed = changeEra(this.state, this.content);
     if (!changed.ok) throw new Error(`era change failed: ${changed.reason}`);
+    // The deposit starts over, and with it its thefts.
+    this.raidRules = { ...this.raidRules, stolenSinceCollect: 0 };
     const { blueprints, coins } = changed.state;
     if (blueprints !== promised.blueprintsAfter || coins !== promised.carried) this.brokenRules.add("the era change gives what the screen promised");
     this.state = changed.state;

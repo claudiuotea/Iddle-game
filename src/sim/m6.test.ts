@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
-import { typicalStart } from "../core/eraStart";
+import { startState, typicalStart } from "../core/eraStart";
+import { noteWallClock, returnFromAway } from "../core/offline";
+import { tick } from "../core/production";
+import { currentEra, type GameState } from "../core/state";
 import { presetJobs, runJob } from "./crowd";
-import { withoutIncomingRaids } from "./m6";
+import { checkRaidRules, newRaidRuleTally, withoutIncomingRaids } from "./m6";
 import type { RecordedAction, SimOptions } from "./simulate";
 import { simulatePlayer } from "./simulate";
 import { findPreset } from "./players";
@@ -55,5 +58,56 @@ describe("being raided in the simulator (M6b §3.9: the game's rules, measured)"
     const m = run.eras.map((e) => e.m6!);
     expect(m.reduce((n, x) => n + x.repairs, 0)).toBe(record.filter((a) => a.kind === "repair").length);
     expect(simulatePlayer(findPreset("idle"), { ...options(true), seed: 3 })).toEqual(run);
+  });
+});
+
+describe("broken-rule checks of being raided (M6 exploit finding 6)", () => {
+  const T0 = 1_700_000_000_000;
+  const HOUR = 3600;
+  const start = (shields = 0): GameState => {
+    const s = startState(7, typicalStart("launchPad", CONTENT), CONTENT);
+    const lines = Object.fromEntries(currentEra(s).lines.map((l, i) => [l.id, i < 2 ? { ...s.lines[l.id]!, level: 40, hasMechanic: true, repairing: true } : s.lines[l.id]!]));
+    return noteWallClock({ ...s, lines, defense: { ...s.defense, shields } }, T0);
+  };
+  const away = (s: GameState, hours: number) => returnFromAway(s, (s.wallClock.lastSeenMs ?? T0) + hours * HOUR * 1000);
+
+  it("finds nothing in the game's own returns", () => {
+    let s = start();
+    let tally = newRaidRuleTally();
+    for (let i = 0; i < 12; i++) {
+      const back = away(s, 9);
+      const checked = checkRaidRules(tally, s, back, CONTENT);
+      expect(checked.broken).toEqual([]);
+      tally = checked.tally;
+      s = tick(back.state, 60);
+    }
+    expect(tally.stolenSinceCollect).toBeGreaterThan(0);
+  });
+
+  it("reports each broken rule", () => {
+    const s = start();
+    const back = away(s, 30);
+    const raided = back.events.filter((e) => e.type === "raided");
+    expect(raided).toHaveLength(3);
+    const check = (forged: Partial<typeof back>, tally = newRaidRuleTally(), before = s) => checkRaidRules(tally, before, { ...back, ...forged }, CONTENT).broken;
+    expect(check({})).toEqual([]);
+    // A fourth raid in the same absence (and the same day).
+    expect(check({ events: [...back.events, raided[0]!] })).toEqual(["at most 3 raids in an absence", "at most 3 raids in any 24 h"]);
+    // The same absence went on from a return that already had raids.
+    const open = { ...s, defense: { ...s.defense, absence: { seconds: 3600, raids: 1, visitSeconds: 0 } } };
+    expect(check({}, { ...newRaidRuleTally(), absenceRaids: 1 }, open)).toEqual(["at most 3 raids in an absence"]);
+    // Raids of the last day count in the window.
+    const at = back.state.defense.log.map((e) => e.atSeconds);
+    expect(check({}, { ...newRaidRuleTally(), raidTimes: [Math.min(...at) - 60] })).toEqual(["at most 3 raids in any 24 h"]);
+    expect(check({}, { ...newRaidRuleTally(), raidTimes: [Math.min(...at) - 86400] })).toEqual([]);
+    // A theft above the cap, or above the deposit; coins held and energy taken.
+    const big = back.events.map((e) => (e.type === "raided" ? { ...e, stolen: back.state.deposit.amount } : e));
+    expect(check({ events: big })).toEqual(["the thefts since the last collect stay within the theft cap"]);
+    expect(check({ state: { ...back.state, deposit: { ...back.state.deposit, amount: -1 } } })).toContain("a theft is never above the deposit");
+    expect(check({ events: back.events.map((e) => (e.type === "raided" ? { ...e, stolen: -1 } : e)) })).toContain("a theft is never negative");
+    expect(check({ state: { ...back.state, coins: s.coins * 0.9 } })).toEqual(["being raided never takes the coins held"]);
+    expect(check({ state: { ...back.state, energy: { ...back.state.energy, amount: s.energy.amount - 1 } } })).toEqual(["being raided never takes energy"]);
+    // Earlier thefts on the same deposit count against the cap.
+    expect(check({}, { ...newRaidRuleTally(), stolenSinceCollect: back.state.deposit.amount })).toEqual(["the thefts since the last collect stay within the theft cap"]);
   });
 });
