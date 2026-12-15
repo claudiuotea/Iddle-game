@@ -95,6 +95,35 @@ describe("toAnalytics", () => {
     ]);
   });
 
+  it("maps the daily events with the streak and the era (M7 §3.9)", () => {
+    const s0 = createInitialState(1);
+    const s: GameState = { ...s0, daily: { ...s0.daily, streak: { ...s0.daily.streak, count: 4 } } };
+    const gift = { coins: 5, energy: 0, turbo: false, shields: 1 };
+    const events: GameEvent[] = [
+      { type: "dayStarted", day: 20_000, daysPlayed: 9, streak: 4 },
+      { type: "streakBroken", was: 12, winBackPossible: true },
+      { type: "streakWonBack", count: 13, via: "missions" },
+      { type: "streakMilestone", day: 7, perk: { energyCap: 1 }, gift },
+      { type: "dayGiftClaimed", daysPlayed: 9, gift },
+      { type: "giftClaimed", number: 2, gift },
+      { type: "missionDone", id: "taps", slot: 1, gift },
+      { type: "allMissionsDone", prize: 4, reward: { shields: 1 }, gift },
+      { type: "reviewAskDue", moment: "allMissions" },
+    ];
+    const era = s.eraIndex === 0 ? "garage" : "";
+    expect(toAnalytics(events, s)).toEqual([
+      { name: "day_started", params: { days_played: 9, streak: 4, era } },
+      { name: "streak_broken", params: { was: 12, win_back_possible: true, era } },
+      { name: "streak_won_back", params: { streak: 13, via: "missions", era } },
+      { name: "streak_milestone", params: { day: 7, new_perk: true, era } },
+      { name: "day_gift_claimed", params: { days_played: 9, streak: 4, shields: 1, era } },
+      { name: "visit_gift", params: { number: 2, streak: 4, era } },
+      { name: "mission_done", params: { mission: "taps", slot: 1, streak: 4, era } },
+      { name: "all_missions_done", params: { prize: 4, prize_kind: "shields", streak: 4, era } },
+      { name: "review_ask_due", params: { moment: "allMissions", era } },
+    ]);
+  });
+
   it("sinks: no-op drops, recording keeps", () => {
     const noop = new NoopAnalytics();
     expect(() => noop.track({ name: "x", params: {} })).not.toThrow();

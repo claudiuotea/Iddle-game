@@ -7,7 +7,7 @@ import { CONTENT, type Content } from "../content";
 import type { GameEvent } from "./events";
 import { normalState } from "./modifiers";
 import { playIncomePerSecond } from "./production";
-import type { GameState } from "./state";
+import { currentEra, type GameState } from "./state";
 
 const SECONDS_PER_MINUTE = 60;
 
@@ -35,6 +35,14 @@ export class RecordingAnalytics implements Analytics {
   }
 }
 
+/** What a paid prize mostly was (shields, then Turbo, energy, coins). */
+function prizeKind(gift: { coins: number; energy: number; turbo: boolean; shields: number }): string {
+  if (gift.shields > 0) return "shields";
+  if (gift.turbo) return "turbo";
+  if (gift.energy > 0) return "energy";
+  return "coins";
+}
+
 /**
  * The analytics events for a list of game events, in order. Frequent events (repairs, taps after the
  * first, level buys) are not sent. `state` is the state after the events.
@@ -42,6 +50,8 @@ export class RecordingAnalytics implements Analytics {
 export function toAnalytics(events: GameEvent[], state: GameState, content: Content = CONTENT): AnalyticsEvent[] {
   const out: AnalyticsEvent[] = [];
   const add = (name: string, params: AnalyticsParams = {}) => out.push({ name, params });
+  const era = () => currentEra(state, content).id;
+  const streak = () => state.daily.streak.count;
   for (const e of events) {
     switch (e.type) {
       case "returned": {
@@ -123,6 +133,34 @@ export function toAnalytics(events: GameEvent[], state: GameState, content: Cont
         break;
       case "capsuleCollected":
         add("capsule_collected", { hours: e.hours });
+        break;
+      // The daily events (M7 §3.9), with the streak and the era.
+      case "dayStarted":
+        add("day_started", { days_played: e.daysPlayed, streak: e.streak, era: era() });
+        break;
+      case "streakBroken":
+        add("streak_broken", { was: e.was, win_back_possible: e.winBackPossible, era: era() });
+        break;
+      case "streakWonBack":
+        add("streak_won_back", { streak: e.count, via: e.via, era: era() });
+        break;
+      case "streakMilestone":
+        add("streak_milestone", { day: e.day, new_perk: e.perk !== null, era: era() });
+        break;
+      case "dayGiftClaimed":
+        add("day_gift_claimed", { days_played: e.daysPlayed, streak: streak(), shields: e.gift.shields, era: era() });
+        break;
+      case "giftClaimed":
+        add("visit_gift", { number: e.number, streak: streak(), era: era() });
+        break;
+      case "missionDone":
+        add("mission_done", { mission: e.id, slot: e.slot, streak: streak(), era: era() });
+        break;
+      case "allMissionsDone":
+        add("all_missions_done", { prize: e.prize, prize_kind: prizeKind(e.gift), streak: streak(), era: era() });
+        break;
+      case "reviewAskDue":
+        add("review_ask_due", { moment: e.moment, era: era() });
         break;
       case "safeOpened":
       case "rushOrderDone":
