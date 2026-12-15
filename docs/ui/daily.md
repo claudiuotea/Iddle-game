@@ -535,3 +535,8 @@ spacing: no two things closer than 16 gu.
 4. **Missions pay at once** (no CLAIM); **all three give a small random bonus, revealed when won**. Applied: §7.
 5. **A day is the local calendar day. Day 7's free raid ticket is dropped**; day 7 is a streak milestone. Applied: §4, §9; the ticket design of v0.1 is removed.
 6. **Kept from v0.1:** the gift after "Welcome back" (§4.1), visit gifts given by themselves (§6), GO buttons (§7.4), touch targets of at least 96 gu.
+
+## Approval by the user (2026-12-15) — overrides anything above
+All recommendations approved (N1-N7, visit gifts automatic), except: **the raid log is dropped as a screen.** No LOG button, no "Raids on you" page.
+The raid sheet shows "Revenge" rows at the top only while a revenge is open (24 h); the RAID button carries the revenge count; "Welcome back"
+keeps its Revenge button for the newest thief. Bar: Shop, Raid, Turbo, Capsule, Daily.
