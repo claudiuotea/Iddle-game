@@ -1,14 +1,24 @@
 # Status and next steps
 
-Last updated: 2026-12-15 (M6 merged). Updated at the end of every milestone.
+Last updated: 2026-12-15 (M6 merged and pushed; M7 built on `m7-daily`, not checked yet). Updated at the end of every milestone.
 
 ## Resume here
 **M6 (raids and defending) is done and merged into `main`** (2026-12-15). Final review: `docs/milestones/M6-review.md`. Next:
 1. **Package updates, one at a time, between milestones** (user: wait until after the M6 merge): Phaser 4.3.0 from about 2026-12-24, alone, and check the
    flicker; then Vite, tsx and @types/node. **TypeScript 7.0.2 done (2026-12-15)**: no config or code changes needed, typecheck about 5x faster.
    Checked 2026-12-15: 0 vulnerabilities.
-2. **M7, starting with a plan** for the user's approval: daily login, missions, the daily shield, and the user's idea of small bonuses for coming back often.
-   From the M6 review: one `addShields` in `defense.ts` for every shield source, and a content test that the raid log holds at least the daily raid limit.
+2. **M7 (daily login, streaks, perks, visit gifts, missions) is BUILT on branch `m7-daily`** (pushed to GitHub, not merged; the website still shows M6).
+   Plan, all user decisions and "As built": `docs/milestones/M7.md` (§8, §9, §11 decisions; §10, §12 as built). Screens: `docs/ui/daily.md`.
+   Tests 1355 passed + 3 expected fails; typecheck and both builds pass; simulator: no serious problem. **Next session, in this order:**
+   a. Restart the dev server (`npm run dev`) and confirm the new code is served.
+   b. **The full M7 check, in parallel:** `qa-tester` in full (the implementer's browser list is at the end of M7.md §12), a short `balance-designer`
+      check, a quick `ui-designer` look (broken or confusing only). Then the **short `exploit-hunter` check** of the day, streaks and perks (user-approved).
+   c. Fixes by the `implementer`, the `architect`'s final review, merge into `main`, push (the user approved pushing).
+   **Open questions for the user from batch 2:**
+   - The daily rewards make the Garage 33-50% shorter (Active 10 min instead of 18). Proposed: leave it to M9 (smaller early rewards or rewards from
+     the Workshop on); the Garage balance test is `it.fails` until then.
+   - Revenge in the raid sheet is one REVENGE button in the title row (opens the newest, shows a count), not separate rows as designed. Keep it?
+   - Win-back: Idle players win back only 0.6 of 1.5 breaks. Allow two days to finish the missions? (proposed for M9)
 
 **M6 as built (all numbers rough, tuned in M9):**
 - **Own raid (M6a):** one raid at a time; bag sizes Small ×1 / Big ×2 / Huge ×3 for 3 / 6 / 9 energy, chosen every time (nothing preselected); every level pays
