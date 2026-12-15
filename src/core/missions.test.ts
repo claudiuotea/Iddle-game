@@ -67,6 +67,11 @@ describe("drawMissions (M7 §3.4, AC 11)", () => {
     }
   });
 
+  it("draws none when content asks for none", () => {
+    const none = { ...CONTENT, daily: { ...CONTENT.daily, missionsPerDay: 0 } };
+    expect(drawMissions(inEra("garage"), false, none).missions).toEqual([]);
+  });
+
   it("checks the conditions: unowned Shop items (as many as the target), a line without a mechanic, a locked line", () => {
     const galaxy = inEra("galaxy");
     const shop4 = findMission("shopItems4")!;
