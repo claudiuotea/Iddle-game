@@ -4,7 +4,7 @@
  */
 import { CONTENT, type Content } from "../content";
 import { eraGoalCost, fail, type ActionResult } from "./actions";
-import { withoutBoosts } from "./modifiers";
+import { normalState } from "./modifiers";
 import { addEnergy } from "./energy";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { eraReached, type GameState } from "./state";
@@ -39,7 +39,7 @@ export function getTurbo(state: GameState, content: Content = CONTENT): TurboVie
   const t = content.turbo;
   const { charge, cards, restSeconds, boostSeconds, sale } = state.turbo;
   const open = eraReached(state, t.era, content);
-  const income = playIncomePerSecond(withoutBoosts(state), content);
+  const income = playIncomePerSecond(normalState(state), content);
   return {
     open,
     charge,

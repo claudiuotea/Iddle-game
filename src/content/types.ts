@@ -55,8 +55,16 @@ export interface Milestone {
   multiplier: number;
 }
 
-/** What is in a safe. An alarm ends the raid and takes its loot. */
-export type SafeDef = { kind: "coins"; units: number } | { kind: "energy"; energy: number } | { kind: "empty" } | { kind: "alarm" };
+/**
+ * What is in a safe. An alarm ends the raid and takes its loot. A shield safe gives one shield (never multiplied by the bag size);
+ * before the era of defending it is rolled and shown as empty.
+ */
+export type SafeDef =
+  | { kind: "coins"; units: number }
+  | { kind: "energy"; energy: number }
+  | { kind: "shield" }
+  | { kind: "empty" }
+  | { kind: "alarm" };
 
 export interface RaidLevelDef {
   id: string;
@@ -133,11 +141,59 @@ export interface Content {
     /** The unit of loot: so many seconds of normal income, at most this share of the era goal. */
     unitIncomeSeconds: number;
     unitMaxGoalShare: number;
+    /** The coins one raid can bring home, as a share of the era goal (the bag size included). */
+    lootMaxGoalShare: number;
     /** Safes a raid may open. */
     picks: number;
+    /** Bag sizes, ascending, 1 first: a bag of s costs s × the level's energy and multiplies all loot by s. */
+    stakes: readonly number[];
+    /** Rest after a raid ends, in game seconds (play and away). */
+    restSeconds: number;
     levels: readonly RaidLevelDef[];
     /** Computer-controlled targets and the era from which each can be raided. Loot never depends on them. */
     targets: readonly { id: string; name: string; era: string }[];
+  };
+  /** Being raided while away (docs/milestones/M6b.md §3.1). Times are game seconds. */
+  defense: {
+    /** Id of the era from which the player is raided. */
+    era: string;
+    /** No raid in the first seconds of each absence; only time after it counts towards the next raid. */
+    graceSeconds: number;
+    /**
+     * An absence ends only with a real visit: collecting the deposit, or this many seconds of play. A shorter look at the game without a
+     * collect continues the same absence (its grace isn't given again). User decision 2026-12-15, after the full M6 check.
+     */
+    visitSeconds: number;
+    /** A raid is due once this much counted time away has added up. */
+    raidEverySeconds: number;
+    /** The rolling "day" of the limit below. */
+    windowSeconds: number;
+    /** Most raids in one window, shielded ones included. */
+    maxRaidsPerWindow: number;
+    /** Most raids in one absence, shielded ones included. */
+    maxRaidsPerAbsence: number;
+    /** A theft takes a share of the deposit at that moment, uniform in [min, max] and drawn per theft with the saved rng... */
+    stealShare: readonly [number, number];
+    /**
+     * ...but all thefts since the last collect together take at most this share of the deposit's coins (what it holds plus what was stolen
+     * from it since the last collect), uniform in [min, max] and drawn once, at the first theft after a collect, with the saved rng.
+     */
+    absenceTheftCap: readonly [number, number];
+    /** A damaged line makes this share until it is repaired. */
+    damagedPay: number;
+    /** The repair costs so many seconds of normal income. */
+    repairIncomeSeconds: number;
+    /** Revenge is possible so long after a raid, and pays this much more loot. */
+    revengeSeconds: number;
+    revengeBonus: number;
+    /** Entries kept in the raid log. */
+    logSize: number;
+  };
+  shields: {
+    /** Most shields a player can hold. */
+    max: number;
+    /** Shields given when the era of defending is reached. */
+    atUnlock: number;
   };
   /** The capsule (docs/milestones/M5c.md). */
   capsule: {
@@ -192,5 +248,9 @@ export interface Content {
     /** An open raid's safes: how many, and the units of loot in one. Well above any level's, so that a level can change. */
     maxRaidSafes: number;
     maxSafeUnits: number;
+    /** Highest bag size of a loaded raid, so that a raid stays valid if an update removes a size from raids.stakes. */
+    maxRaidStake: number;
+    /** Most entries of a loaded raid log. */
+    maxRaidLog: number;
   };
 }

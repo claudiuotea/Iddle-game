@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createInitialState, type GameState } from "../core/state";
 import { withLineFields } from "../core/testing";
 import { getGarageView, type BuyAmount } from "../core/view";
-import { eraButtonTexts, eraTitle, goalStripData, incomeTexts, levelGainText } from "./screenTexts";
+import { eraButtonTexts, eraTitle, goalStripData, incomeTexts, levelGainText, navPlaces } from "./screenTexts";
 
 vi.mock("../content", () => import("../content/fixture"));
 
@@ -117,5 +117,15 @@ describe("goalStripData", () => {
       const ready = goalStripData(goal("unlockLine", "motorbike", "Motorbike", true), { kind: "offer", ...order });
       expect(ready).toMatchObject({ label: "Unlock Motorbike!", offer: null, icon: "goal" });
     });
+  });
+});
+
+describe("navPlaces", () => {
+  it("puts the open buttons after the Shop in priority order, without gaps (user decision 2026-12-15)", () => {
+    // Raid, Turbo, Capsule, Log.
+    expect(navPlaces([false, false, false, false])).toEqual([null, null, null, null]);
+    expect(navPlaces([true, false, false, false])).toEqual([1, null, null, null]);
+    expect(navPlaces([true, true, false, true])).toEqual([1, 2, null, 3]);
+    expect(navPlaces([true, true, true, true])).toEqual([1, 2, 3, 4]);
   });
 });

@@ -255,7 +255,7 @@ export function tickWithPlay(
 }
 
 /**
- * Moves game time forward by seconds (>= 0) without production, refills energy, and drops tap stamps that fell out
+ * Moves game time forward by seconds (>= 0) without production, refills energy, runs the capsule and the raid rest, and drops tap stamps that fell out
  * of the tap window (they can no longer limit a tap).
  */
 export function advanceGameTime(state: GameState, seconds: number, content: Content = CONTENT): GameState {
@@ -264,11 +264,25 @@ export function advanceGameTime(state: GameState, seconds: number, content: Cont
   const windowStart = elapsedSeconds - content.taps.windowSeconds;
   const stale = state.recentTapTimes.some((t) => t <= windowStart);
   const recentTapTimes = stale ? state.recentTapTimes.filter((t) => t > windowStart) : state.recentTapTimes;
-  return { ...state, elapsedSeconds, recentTapTimes, energy: refillEnergy(state, seconds, content), capsule: flyOn(state.capsule, seconds) };
+  return {
+    ...state,
+    elapsedSeconds,
+    recentTapTimes,
+    energy: refillEnergy(state, seconds, content),
+    capsule: flyOn(state.capsule, seconds),
+    raidRestSeconds: countDown(state.raidRestSeconds, seconds),
+  };
 }
 
-/** A rest this small counts as landed (float noise of many small steps). */
+/** A rest this small counts as landed or over (float noise of many small steps). */
 const LANDED_SECONDS = 1e-6;
+
+/** The raid rest after `seconds`: 0 once it is (nearly) over, so one long step and many short ones agree. */
+function countDown(secondsLeft: number, seconds: number): number {
+  if (secondsLeft === 0) return 0;
+  const left = secondsLeft - seconds;
+  return left > LANDED_SECONDS ? left : 0;
+}
 
 function flyOn(capsule: CapsuleState | null, seconds: number): CapsuleState | null {
   if (capsule === null || capsule.secondsLeft === 0) return capsule;

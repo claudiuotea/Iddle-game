@@ -31,6 +31,10 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
 ### How deep to check (user decision, 2026-12-10)
 **What the next milestone will change anyway waits; what gets more expensive to fix later is checked now.**
 - `qa-tester`: every milestone, in full. Mistakes in money or saves end up under everything built later.
+- **A milestone built in parts** (user decision, 2026-12-14, from M6 on): each part gets only a brief check (tests, typecheck, build, a short
+  `qa-tester` play of what is new, a short `architect` review) and stays on its branch. The full checks above run once on the whole milestone, then it
+  is merged. Most things are refined later (M9, M10), so checks look for what is broken, not for polish.
+- These rules are not rigid: when a better way shows up, the main session proposes it and the user decides.
 - `architect`: plan and final review every milestone; short plans for small milestones.
 - `balance-designer`: rough numbers until M9. Each milestone gets one short simulator check, and only serious problems are fixed: a player
   who gets stuck, a trick that pays, an era or a visit with nothing to do, or a broken rule. Targets missed by a little wait. The fine
@@ -58,6 +62,8 @@ Give agents the plan file and the requirements, not another agent's reasoning, s
 - The Claude in Chrome extension is usually **not available to background agents**. Their fallback is headless
   Chrome driven through the DevTools protocol, with a separate profile per run in `.tmp/` (git-ignored, inside the
   project; delete it afterwards), at their own address. The implementer never uses a browser.
+  The project path contains spaces: pass the profile folder as a plain quoted path, never URL-encoded (`%20`), or Chrome
+  creates a stray folder outside the project (happened twice in M6).
 - Make a checkpoint commit after the implementer finishes and before checks start, so checker additions stay separate.
 - **Restart the dev server before checks start** (Vite once kept serving a stale file after a large rewrite), and
   confirm a changed file is served, e.g. `curl -s http://localhost:5173/<changed file> | grep -c <new code>`.

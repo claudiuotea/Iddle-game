@@ -6,6 +6,7 @@
 import { CONTENT, type Content } from "../content";
 import { cannotPay, eraGoalCost, fail, type ActionResult } from "./actions";
 import { capsuleWorth } from "./capsule";
+import type { GameEvent } from "./events";
 import { withoutBoosts } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { roundPrice } from "./price";
@@ -140,10 +141,11 @@ export function changeEra(state: GameState, content: Content = CONTENT): ActionR
   const { next, from, to, cost, earned, blueprints, blueprintsAfter, leftover, carried } = calculate(state, content);
   const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
-  return {
-    ok: true,
-    // Not through addEarnings: the moved money already counted in the old run.
-    state: startEra(state, { ...next, blueprints: blueprintsAfter, coins: carried }, content),
-    events: [{ type: "eraChanged", from, to, cost, earned, blueprints, blueprintsAfter, carried, leftBehind: leftover - carried }],
-  };
+  // Not through addEarnings: the moved money already counted in the old run.
+  const started = startEra(state, { ...next, blueprints: blueprintsAfter, coins: carried }, content);
+  const events: GameEvent[] = [{ type: "eraChanged", from, to, cost, earned, blueprints, blueprintsAfter, carried, leftBehind: leftover - carried }];
+  // Reaching the era of defending gives the first shields (startEra).
+  const shields = started.defense.shields - state.defense.shields;
+  if (shields > 0) events.push({ type: "shieldsGained", amount: shields, source: "unlock" });
+  return { ok: true, state: started, events };
 }

@@ -6,7 +6,7 @@ import { changeEra } from "./eraChange";
 import { startState, typicalStart } from "./eraStart";
 import { returnFromAway } from "./offline";
 import { tick } from "./production";
-import { openSafe, startRaid, stopRaid } from "./raid";
+import { openSafe, raidLootCap, startRaid, stopRaid } from "./raid";
 import { parseSave, serializeSave } from "./save";
 import type { GameState } from "./state";
 import { ok } from "./testing";
@@ -31,8 +31,33 @@ const chiSquare = (counts: number[]): number => {
   return counts.reduce((sum, n) => sum + (n - expected) ** 2 / expected, 0);
 };
 
+/** The raid levels of M5a (ce81911). M6a changed the costs and the safes, so the checksums run on these. */
+const M5A_CONTENT: typeof CONTENT = {
+  ...CONTENT,
+  raids: {
+    ...CONTENT.raids,
+    levels: [
+      { id: "safe", name: "Safe", energy: 1, safes: [{ safe: { kind: "coins", units: 2.5 }, count: 6 }, { safe: { kind: "empty" }, count: 3 }] },
+      {
+        id: "bold",
+        name: "Bold",
+        energy: 2,
+        safes: [
+          { safe: { kind: "coins", units: 7 }, count: 3 },
+          { safe: { kind: "coins", units: 3 }, count: 3 },
+          { safe: { kind: "energy", energy: 2 }, count: 1 },
+          { safe: { kind: "empty" }, count: 1 },
+          { safe: { kind: "alarm" }, count: 1 },
+        ],
+      },
+      CONTENT.raids.levels[2]!,
+    ],
+  },
+};
+
 describe("AC 1: raids pay what they paid in M5a", () => {
-  // Checksums of 2,000 raids per level (5 eras, 400 seeds, 1 to 3 picks), made by running this loop with the code of ce81911.
+  // Checksums of 2,000 raids per level (5 eras, 400 seeds, 1 to 3 picks), made by running this loop with the code of ce81911,
+  // on the M5a levels.
   it.each([
     ["safe", 263827491],
     ["bold", 879943164],
@@ -45,11 +70,11 @@ describe("AC 1: raids pay what they paid in M5a", () => {
     for (const era of RAID_ERAS) {
       for (let i = 0; i < 400; i++) {
         let s: GameState = { ...inEra(era, seedOf(i)), energy: { amount: 3 + (i % 48), refillSeconds: 0 } };
-        let r: ActionResult = startRaid(s, level);
+        let r: ActionResult = startRaid(s, level, 1, M5A_CONTENT);
         s = ok(r);
         const picks = [i % 9, (i * 5 + 1) % 9, (i * 7 + 2) % 9].filter((p, k, all) => all.indexOf(p) === k).slice(0, 1 + (i % 3));
-        for (const p of picks) if (s.raid) s = ok((r = openSafe(s, p)));
-        if (s.raid) s = ok((r = stopRaid(s)));
+        for (const p of picks) if (s.raid) s = ok((r = openSafe(s, p, M5A_CONTENT)));
+        if (s.raid) s = ok((r = stopRaid(s, M5A_CONTENT)));
         const e = r.ok ? r.events.at(-1) : undefined;
         if (e?.type !== "raidEnded") throw new Error("the raid didn't end");
         add(JSON.stringify([era, i, e.outcome, e.coins, e.units, e.energy, s.coins, s.energy.amount, s.rngState, s.stats.coinsEarnedThisRun]));
@@ -177,7 +202,15 @@ describe("AC 9: version 6 saves", () => {
     const old = JSON.parse(V6) as GameState;
     const s = load(V6);
     // The sale runs, so it isn't drawn and the offer is certain.
-    expect(s).toEqual({ ...old, saveVersion: 8, capsule: null, turbo: { ...old.turbo, cards: ["boost", "bag", "energy"] } });
+    expect(s).toEqual({
+      ...old,
+      saveVersion: 10,
+      capsule: null,
+      raid: { ...old.raid!, stake: 1, kind: "normal", maxCoins: raidLootCap(old) },
+      raidRestSeconds: 0,
+      turbo: { ...old.turbo, cards: ["boost", "bag", "energy"] },
+      defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1, absence: null, theft: null },
+    });
     expect(load(V6)).toEqual(s);
     expect(reload(s)).toEqual(s);
     const end = ok(openSafe(ok(openSafe(s, 1)), 2));
@@ -193,7 +226,7 @@ describe("AC 9: version 6 saves", () => {
       const first = CONTENT.eras.find((e) => e.id === "workshop")!.lines;
       const lines = Object.fromEntries(first.map((l, i) => [l.id, { level: i === 0 ? 5 : 0, hasMechanic: false, repairing: false, progress: 0, repairsCompleted: 0 }]));
       const s = load(JSON.stringify({ ...old, eraIndex: 1, lines, raid: { ...raid, unit: 1 } }));
-      expect(s.raid).toEqual({ ...raid, unit: 1 });
+      expect(s.raid).toEqual({ ...raid, unit: 1, stake: 1, kind: "normal", maxCoins: raidLootCap({ eraIndex: 1, lastEraRuns: 0 }) });
     }
   });
 

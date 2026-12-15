@@ -9,6 +9,7 @@
 import type { Content, LineId } from "../content";
 import { cannotPay, eraGoalCost, tapLine, type ActionResult } from "../core/actions";
 import { toAnalytics } from "../core/analytics";
+import { repairCost, repairLine } from "../core/defense";
 import { collectDeposit } from "../core/deposit";
 import { changeEra, previewEraChange } from "../core/eraChange";
 import { isMeaningful, type GameEvent } from "../core/events";
@@ -18,13 +19,14 @@ import { noteWallClock, returnFromAway } from "../core/offline";
 import { lineStats, tapProgress, tickWithEvents, tickWithPlay } from "../core/production";
 import { applyPurchase, type PurchaseOption } from "../core/purchases";
 import { capsuleWorth, collectCapsule, sendCapsule } from "../core/capsule";
-import { getRaids, openSafe, startRaid, stopRaid } from "../core/raid";
+import { getRaids, getRevenge, openSafe, revengeOpen, startRaid, startRevenge, stopRaid } from "../core/raid";
 import type { Rng } from "../core/rng";
 import { createInitialState, currentEra, eraReached, type GameState } from "../core/state";
 import { getTurbo, pickTurboCard, type TurboCard } from "../core/turbo";
 import { getGoal } from "../core/view";
 import { INCOME_SAMPLE_SECONDS, type EraMetrics, type RepeatRun, type RunMetrics, type RunTotals } from "./metrics";
 import { VARIATION, playerStreams, vary, varyTraits, type PlayerTraits } from "./players";
+import { checkRaidRules, damageCostPerHour, newM6Stats, newRaidRuleTally, withoutIncomingRaids } from "./m6";
 import { eraIndexOf, startState, type EraStart } from "../core/eraStart";
 import {
   cheapestCost,
@@ -49,6 +51,8 @@ export interface SimOptions {
   until: { kind: "era"; era: string } | { kind: "days"; days: number };
   /** Start at the beginning of this era. Default: a new game. */
   start?: EraStart;
+  /** Take the M6 study's measurements (src/sim/m6.ts): being raided, repairs, revenge, wasted energy. The rules are the game's either way. */
+  m6?: boolean;
 }
 
 /** A real action of an exact run, at its game time (for the replay test). */
@@ -57,7 +61,8 @@ export type RecordedAction =
   | { atSeconds: number; kind: "buy"; option: PurchaseOption }
   | { atSeconds: number; kind: "order" }
   | { atSeconds: number; kind: "card"; card: TurboCard }
-  | { atSeconds: number; kind: "raid"; step: { start: string } | { open: number } | "stop" }
+  | { atSeconds: number; kind: "raid"; step: { start: string; stake: number } | { revenge: number; start: string; stake: number } | { open: number } | "stop" }
+  | { atSeconds: number; kind: "repair" }
   | { atSeconds: number; kind: "capsule"; step: { send: number } | "collect" };
 
 /** Fake wall clock at the start (ms since the epoch); the simulator never reads the real clock. */
@@ -108,6 +113,7 @@ const newEraTally = (active: number, state: GameState) => ({
   raidsEarned: 0,
   capsuleEarned: 0,
   returns: { count: 0, countLost: 0, lostSeconds: 0 },
+  m6: newM6Stats(),
   analytics: {} as Record<string, number>,
   earned: 0,
   spent: 0,
@@ -139,8 +145,6 @@ class PlayerRun {
   /** A sale was active when the player decided: its end changes the prices. */
   private decidedOnSale = false;
   private visitEnd = 0;
-  /** This visit's energy is being spent (players who wait until it is full). */
-  private spendingEnergy = false;
 
   private lostToCap = false;
   /** Active time since when nothing is affordable, or null. */
@@ -169,6 +173,11 @@ class PlayerRun {
   private alarms = 0;
   private visits = 0;
 
+  /** The content without raids on the player, for the M6 study's "what the absence would have earned". */
+  private readonly noRaids: Content;
+  /** Being raided, for the broken-rule checks (m6.ts, checkRaidRules). */
+  private raidRules = newRaidRuleTally();
+
   constructor(
     private readonly preset: PlayerTraits,
     private readonly options: SimOptions,
@@ -180,6 +189,7 @@ class PlayerRun {
     this.decisions = streams.decisions;
     this.visitRng = streams.visits;
     this.savingRng = streams.saving;
+    this.noRaids = withoutIncomingRaids(options.content);
     this.state = options.start ? startState(options.seed, options.start, options.content) : createInitialState(options.seed, options.content);
     const { until } = options;
     if (until.kind === "era" && eraIndexOf(until.era, options.content) < this.state.eraIndex) throw new Error(`the run starts after "${until.era}"`);
@@ -242,7 +252,6 @@ class PlayerRun {
     this.visits++;
     this.era.visits++;
     this.visitHadPurchase = false;
-    this.spendingEnergy = false;
     this.savesThisVisit = this.savingRng.next() < this.traits.savesBetweenVisits;
     this.decide();
     const { lookSeconds } = this.traits;
@@ -268,14 +277,19 @@ class PlayerRun {
     this.era.longestEmptyRun = Math.max(this.era.longestEmptyRun, this.era.emptyRun);
   }
 
-  /** Time away: the game's own path (last stamp, return, collect), with a fake wall clock. */
+  /** Time away: the game's own path (last stamp, return with the raids on the player, collect, repair), with a fake wall clock. */
   private comeBack(awaySeconds: number): void {
     this.visitStart += this.visitSeconds;
     this.visitSeconds = 0;
     const wallNow = WALL_START_MS + this.state.elapsedSeconds * MS_PER_SECOND;
     if (this.state.wallClock.lastSeenMs !== null) this.state = noteWallClock(this.state, wallNow, this.content);
-    const back = returnFromAway(this.state, wallNow + awaySeconds * MS_PER_SECOND, this.content);
-    this.state = back.state;
+    const wallBack = wallNow + awaySeconds * MS_PER_SECOND;
+    const back = returnFromAway(this.state, wallBack, this.content);
+    if (this.options.m6) this.measureAway(this.state, wallBack, back);
+    const checked = checkRaidRules(this.raidRules, this.state, back, this.content);
+    this.raidRules = checked.tally;
+    for (const rule of checked.broken) this.brokenRules.add(rule);
+    this.setState(back.state);
     this.track(back.events);
     const { mode, notStoredSeconds, earned } = back.report;
     if (mode === "none") return;
@@ -288,7 +302,63 @@ class PlayerRun {
       this.era.returns.lostSeconds += notStoredSeconds;
     }
     const collected = collectDeposit(this.state, this.content);
-    if (collected.ok) this.accept(collected.state, collected.events);
+    if (collected.ok) {
+      this.accept(collected.state, collected.events);
+      this.raidRules = { ...this.raidRules, stolenSinceCollect: 0 };
+    }
+    this.repairDamage();
+  }
+
+
+  /**
+   * The M6 study: what the raids of this absence took. The same return without raids on the player and without a damaged line gives what the
+   * absence would have earned; thefts and damage are the difference.
+   */
+  private measureAway(before: GameState, wallBack: number, back: ReturnType<typeof returnFromAway>): void {
+    const m6 = this.era.m6;
+    m6.returns++;
+    if (back.report.awaySeconds >= this.content.offline.returnScreenSeconds) m6.longReturns++;
+    let stolen = 0;
+    let thefts = 0;
+    for (const e of back.events) {
+      if (e.type !== "raided") continue;
+      if (e.outcome === "blocked") m6.blocked++;
+      else thefts++;
+      stolen += e.stolen;
+    }
+    if (back.report.mode !== "deposit") return;
+    const plain = { ...before, defense: { ...before.defense, damagedLineId: null } };
+    const gross = returnFromAway(plain, wallBack, this.noRaids).report.earned;
+    const damage = Math.max(0, gross - back.report.earned);
+    m6.thefts += thefts;
+    m6.stolen += stolen;
+    m6.damageLost += damage;
+    m6.offlineGross += gross;
+    if (thefts > 0) m6.returnsRaided++;
+    if (gross > 0) m6.worstShare = Math.max(m6.worstShare, (stolen + damage) / gross);
+    if (gross > 0) m6.worstTheftShare = Math.max(m6.worstTheftShare, stolen / gross);
+  }
+
+  /** On return the player repairs a damaged line, if the coins pay for it (else they try again at the next return). */
+  private repairDamage(): void {
+    const lineId = this.state.defense.damagedLineId;
+    if (lineId === null) return;
+    const cost = repairCost(this.state, this.content);
+    const m6 = this.era.m6;
+    if (!canPay(this.state, cost)) {
+      if (this.options.m6) m6.repairsUnaffordable++;
+      return;
+    }
+    const perHour = damageCostPerHour(this.state, lineId, this.content);
+    const repaired = repairLine(this.state, this.content);
+    if (!repaired.ok) throw new Error(`repair failed: ${repaired.reason}`);
+    this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "repair" });
+    if (this.options.m6) {
+      m6.repairs++;
+      m6.repairCost += cost;
+      if (perHour > 0) m6.repairHoursSum += cost / perHour;
+    }
+    this.accept(repaired.state, repaired.events);
   }
 
   // ---------- Looks and purchases ----------
@@ -347,14 +417,33 @@ class PlayerRun {
     if (card === "sale") this.decide();
   }
 
+  /** Whether the player starts a raid now: revenge if one is open, else a normal raid (one, then the rest). */
   private wantsRaid(state: GameState): boolean {
+    return this.nextRaid(state) !== null;
+  }
+
+  /**
+   * The raid the player would start now, or null: revenge on the oldest raider that can still be avenged first (it doesn't wait for the rest),
+   * else a normal raid. The bag size is the player's (plain, or the biggest the energy pays for); the player's habit of spending energy holds
+   * for both.
+   */
+  private nextRaid(state: GameState): { entryId: number | null; stake: number } | null {
+    const { era, levels } = this.content.raids;
     const { level, spends } = this.traits.raids;
-    const { era, energy, levels } = this.content.raids;
-    if (!eraReached(state, era, this.content)) return false;
-    if (state.energy.amount < levels.find((l) => l.id === level)!.energy) return false;
-    if (spends === "lateInEra") return state.coins >= eraGoalCost(state, this.content) / 2;
-    // A player who waits for full energy then spends all of it in this visit.
-    return spends === "atOnce" || state.energy.amount >= energy.max || this.spendingEnergy;
+    // Cheap checks first: this runs at every look.
+    if (!eraReached(state, era, this.content) || state.raid !== null) return null;
+    if (state.energy.amount < Math.min(...levels.map((l) => l.energy))) return null;
+    if (spends === "lateInEra" ? state.coins < eraGoalCost(state, this.content) / 2 : spends !== "atOnce" && state.energy.amount < this.content.raids.energy.max) return null;
+    const bag = (stakes: { stake: number; canStart: boolean }[]) =>
+      stakes.filter((s) => s.canStart && (this.traits.raids.stake === "biggest" || s.stake === 1)).at(-1)?.stake ?? null;
+    for (const entry of [...state.defense.log].reverse()) {
+      if (!revengeOpen(state, entry, this.content)) continue;
+      const stake = bag(getRevenge(state, entry.id, this.content)!.find((l) => l.id === level)!.stakes);
+      if (stake !== null) return { entryId: entry.id, stake };
+    }
+    if (state.raidRestSeconds > 0) return null;
+    const stake = bag(getRaids(state, this.content).levels.find((l) => l.id === level)!.stakes);
+    return stake === null ? null : { entryId: null, stake };
   }
 
   private collectLandedCapsule(): void {
@@ -379,19 +468,30 @@ class PlayerRun {
 
   /** A whole raid at one look; its few seconds are left out. Safes are opened from the first position on: the order is random anyway. */
   private playRaid(): void {
-    this.spendingEnergy = true;
+    const { content } = this;
     const act = (result: ActionResult, step: Extract<RecordedAction, { kind: "raid" }>["step"]) => {
       if (!result.ok) throw new Error(`raid failed: ${result.reason}`);
       this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "raid", step });
       this.accept(result.state, result.events);
     };
     const { level, nerves } = this.traits.raids;
-    this.raids++;
-    act(startRaid(this.state, level, this.content), { start: level });
-    for (let position = 0; this.state.raid !== null; position++) {
-      if (nerves === "stopsWell" && stopsRaid(getRaids(this.state, this.content).raid!, this.content)) act(stopRaid(this.state, this.content), "stop");
-      else act(openSafe(this.state, position, this.content), { open: position });
+    const { entryId, stake } = this.nextRaid(this.state) ?? { entryId: null, stake: 1 };
+    const started = entryId === null ? startRaid(this.state, level, stake, content) : startRevenge(this.state, { entryId, levelId: level, stake }, content);
+    if (!started.ok) {
+      // The player only raids when the view says a raid can start: core refusing it is a broken rule (M6a §5.1, AC 12).
+      this.brokenRules.add(`a raid starts only when the rules allow it (${started.reason})`);
+      return;
     }
+    this.raids++;
+    act(started, entryId === null ? { start: level, stake } : { revenge: entryId, start: level, stake });
+    if (entryId !== null && this.options.m6) this.era.m6.revenges++;
+    for (let position = 0; this.state.raid !== null; position++) {
+      const view = getRaids(this.state, content).raid!;
+      // A full bag can only be taken home.
+      if (view.bagFull || (nerves === "stopsWell" && stopsRaid(view, content))) act(stopRaid(this.state, content), "stop");
+      else act(openSafe(this.state, position, content), { open: position });
+    }
+    if (this.options.m6) this.era.m6.raids++;
   }
 
   private endBroke(): void {
@@ -446,6 +546,8 @@ class PlayerRun {
     this.earned += capsuleWorth(this.state);
     const changed = changeEra(this.state, this.content);
     if (!changed.ok) throw new Error(`era change failed: ${changed.reason}`);
+    // The deposit starts over, and with it its thefts.
+    this.raidRules = { ...this.raidRules, stolenSinceCollect: 0 };
     const { blueprints, coins } = changed.state;
     if (blueprints !== promised.blueprintsAfter || coins !== promised.carried) this.brokenRules.add("the era change gives what the screen promised");
     this.state = changed.state;
@@ -510,8 +612,10 @@ class PlayerRun {
       wait = Math.min(wait, turbo.restSeconds + (this.content.turbo.tapsToFill - turbo.charge) / perSecond);
     }
     if (flying) wait = Math.min(wait, capsule.secondsLeft);
+    // The end of the rest, or the next energy once the rest is over.
     const { refillSeconds } = this.content.raids.energy;
-    if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
+    if (!raids && this.state.raidRestSeconds > 0) wait = Math.min(wait, this.state.raidRestSeconds);
+    else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
       wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
     }
     const guess = look + Math.ceil(wait / lookSeconds);
@@ -574,9 +678,21 @@ class PlayerRun {
   // ---------- Bookkeeping ----------
 
   private accept(state: GameState, events: GameEvent[]): void {
-    this.state = state;
+    this.setState(state);
     if (state.coins > this.highestCoins) this.highestCoins = state.coins;
     if (events.length > 0) this.track(events);
+  }
+
+  /** Every new state; in the M6 study it also counts energy that couldn't refill because it was at its limit. */
+  private setState(state: GameState): void {
+    const before = this.state;
+    this.state = state;
+    const seconds = state.elapsedSeconds - before.elapsedSeconds;
+    if (!this.options.m6 || seconds <= 0 || !eraReached(before, this.content.raids.era, this.content)) return;
+    // Only refills happen while time passes: what the time could refill, minus what it did.
+    const { refillSeconds } = this.content.raids.energy;
+    const refilled = state.energy.amount - before.energy.amount + (state.energy.refillSeconds - before.energy.refillSeconds) / refillSeconds;
+    this.era.m6.energyWasted += Math.max(0, seconds / refillSeconds - refilled);
   }
 
   private addEarned(amount: number): void {
@@ -608,6 +724,11 @@ class PlayerRun {
           this.addEarned(e.amount);
           this.era.cardsWorth += e.amount;
         }
+      } else if (e.type === "lineRepaired") {
+        // Not a purchase: money spent to undo the damage.
+        if (!(e.cost > 0)) this.brokenRules.add("no repair is free");
+        this.spent += e.cost;
+        this.era.spent += e.cost;
       } else if (e.type === "eraChanged") {
         // Not a purchase of the era. Nothing is in the deposit here: every return collects it.
         this.spent += e.cost;
@@ -724,6 +845,7 @@ class PlayerRun {
       raidsEarned: era.raidsEarned,
       capsuleEarned: era.capsuleEarned,
       returns: era.returns,
+      ...(this.options.m6 ? { m6: era.m6 } : {}),
       capHours: this.content.deposit.capLevels[state.deposit.capLevel]!.hours,
       analytics: era.analytics,
       earned: era.earned,

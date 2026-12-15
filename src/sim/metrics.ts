@@ -3,6 +3,7 @@
  * Active time (game open) and elapsed time (including time away) are always kept apart. Times are in seconds.
  */
 import type { EraDef } from "../content";
+import type { M6EraStats } from "./m6";
 import type { FinishBand } from "./targets";
 
 /** A meaningful purchase: line unlock, mechanic, shop item, deposit cap, or levels that reach a speed milestone. */
@@ -93,6 +94,8 @@ export interface EraMetrics {
   capsuleEarned: number;
   /** Returns from time away; lostSeconds = away time after the deposit was full, on countLost of them. */
   returns: { count: number; countLost: number; lostSeconds: number };
+  /** Only in the M6 study (SimOptions.m6). */
+  m6?: M6EraStats;
   capHours: number;
   /** Analytics events by name. */
   analytics: Record<string, number>;

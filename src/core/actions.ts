@@ -35,6 +35,10 @@ export type ActionFailure =
   /** startRaid: before the era of raids. */
   | "raidsLocked"
   | "notEnoughEnergy"
+  /** startRaid: a bag size that isn't offered. */
+  | "unknownStake"
+  /** startRaid: the rest after the last raid still runs. */
+  | "raidResting"
   /** startRaid and changeEra: a raid has to be ended first. */
   | "raidRunning"
   /** openSafe and stopRaid: no raid has started. */
@@ -42,11 +46,19 @@ export type ActionFailure =
   | "safeOpen"
   /** stopRaid: at least one safe has to be opened. */
   | "nothingOpened"
+  /** openSafe: the raid's coins have reached its loot cap; only stopping is left. */
+  | "bagFull"
   /** sendCapsule: before its era, or while a flight isn't collected yet. */
   | "capsuleLocked"
   | "capsuleAway"
   /** collectCapsule: none has landed. */
-  | "capsuleNotBack";
+  | "capsuleNotBack"
+  /** repairLine: no line is damaged. */
+  | "nothingDamaged"
+  /** startRevenge: no raid log entry with this id. */
+  | "unknownEntry"
+  /** startRevenge: already taken, or too long ago. */
+  | "revengeOver";
 
 export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 

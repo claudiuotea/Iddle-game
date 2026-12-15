@@ -59,6 +59,8 @@ export interface LineView {
   mechanicCost: number;
   mechanicSaleOff: number;
   canHireMechanic: boolean;
+  /** A raider damaged it: it pays less (already in its pay and income) until it is repaired (getDefense). */
+  damaged: boolean;
 }
 
 export interface ShopItemView {
@@ -236,6 +238,7 @@ function lineView(state: GameState, lineId: LineId, buyAmount: BuyAmount, conten
     mechanicCost: mechanicPrice,
     mechanicSaleOff: saleOff(state, (s) => mechanicCost(s, lineId, content)),
     canHireMechanic: mechanicAvailable && !line.hasMechanic && canPay(state, mechanicPrice),
+    damaged: state.defense.damagedLineId === lineId,
   };
 }
 

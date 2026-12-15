@@ -5,6 +5,7 @@
 import * as Phaser from "phaser";
 import type { LineView } from "../../core/view";
 import { formatMoney, formatRate, formatTime } from "../format";
+import { damagedPayNote, damagedRibbon, fixButtonTexts } from "../defenseTexts";
 import { levelGainText } from "../screenTexts";
 import { saleMark } from "../turboTexts";
 import { Button } from "./Button";
@@ -51,6 +52,8 @@ export interface LineCardCallbacks {
   onMechanic(lineId: string): void;
   onUnlock(lineId: string): void;
   onLockedTap(lineId: string): void;
+  /** Fix the damage a raider did (in the mechanic's place while damaged). */
+  onFix(lineId: string): void;
 }
 
 /** Extra facts the card needs that are about other cards. */
@@ -63,6 +66,8 @@ export interface CardContext {
   coins: number;
   /** A rush order for this vehicle is running. */
   rush: boolean;
+  /** What fixing this line costs, if it is the damaged one (docs/ui/defending.md §3). */
+  fix: { cost: number } | null;
 }
 
 export class LineCard {
@@ -105,6 +110,7 @@ export class LineCard {
   private readonly unlockTitle: Phaser.GameObjects.Text;
   private readonly unlockPrice: Phaser.GameObjects.Text;
   private readonly unlockCoin: Phaser.GameObjects.Graphics;
+  private readonly ribbon: Phaser.GameObjects.Container;
   private readonly tapZone: Phaser.GameObjects.Zone;
   private readonly lockedZone: Phaser.GameObjects.Zone;
 
@@ -116,7 +122,7 @@ export class LineCard {
   private fastPopAmount = 0;
   private fastPopCount = 0;
   private livePops = 0;
-  private prev = { levelBonus: false, canBuyLevel: false, canHire: false, canUnlock: false };
+  private prev = { levelBonus: false, canBuyLevel: false, canHire: false, canUnlock: false, canFix: false };
   private lastMechPulse = 0;
   private lastUnlockPulse = 0;
 
@@ -182,7 +188,7 @@ export class LineCard {
     this.levelBtn.face.add([this.levelTitle, this.levelSub, this.levelBonus, this.levelCoin, this.levelPrice]);
 
     // Mechanic slot (x 452–676).
-    this.mechBtn = new Button(scene, 452, 184, 224, 80, { onPress: () => cb.onMechanic(lineId) });
+    this.mechBtn = new Button(scene, 452, 184, 224, 80, { onPress: () => (this.view?.damaged ? cb.onFix(lineId) : cb.onMechanic(lineId)) });
     this.mechIcon = scene.add.graphics();
     this.mechLine1 = addText(scene, 112, 22, "", FONT.small, CSS.white, true).setOrigin(0.5);
     this.mechLine2 = addText(scene, 112, 56, "", FONT.small, CSS.white, true).setOrigin(0.5);
@@ -198,6 +204,15 @@ export class LineCard {
     this.unlockSale = new Tag(scene, 618, 2);
     this.unlockBtn.face.add([this.unlockTitle, this.unlockCoin, this.unlockPrice, this.unlockSale]);
     this.rushTag = new Tag(scene, STAGE.x + 44, STAGE.y + STAGE.h - 16, MEANING.goal);
+
+    // The damage ribbon at the bottom of the stage (defending.md §3).
+    this.ribbon = scene.add.container(STAGE.x, STAGE.y + STAGE.h - 32).setVisible(false);
+    const rg = scene.add.graphics();
+    rg.fillStyle(MEANING.danger.fill, 1);
+    rg.fillRoundedRect(0, 0, STAGE.w, 32, { tl: 0, tr: 0, bl: 16, br: 16 });
+    rg.lineStyle(3, COLOR.outline, 1);
+    rg.strokeRoundedRect(0, 0, STAGE.w, 32, { tl: 0, tr: 0, bl: 16, br: 16 });
+    this.ribbon.add([rg, addText(scene, STAGE.w / 2, 16, damagedRibbon(), FONT.tiny, CSS.white, true).setOrigin(0.5)]);
 
     // Tap area: the card above its buttons (reacts on pointerdown).
     const toGu = (p: Phaser.Input.Pointer) => ({ x: p.x / getRenderScale(), y: p.y / getRenderScale() });
@@ -229,6 +244,7 @@ export class LineCard {
       this.mechBtn,
       this.unlockBtn,
       this.rushTag,
+      this.ribbon,
       this.tapZone,
       this.lockedZone,
       this.tapHint,
@@ -259,9 +275,9 @@ export class LineCard {
    * Where the "−$X" spend text starts for a purchase on this card: the pressed button's top edge,
    * above its price (garage-screen.md §9 #5).
    */
-  spendAnchor(kind: "level" | "mechanic" | "unlock"): { x: number; y: number } {
+  spendAnchor(kind: "level" | "mechanic" | "unlock" | "fix"): { x: number; y: number } {
     if (kind === "level") return this.levelBtn.topEdgeAt(this.levelPrice.x - this.levelPrice.displayWidth / 2);
-    if (kind === "mechanic") return this.mechBtn.topEdgeAt(this.mechLine2.x);
+    if (kind === "mechanic" || kind === "fix") return this.mechBtn.topEdgeAt(this.mechLine2.x);
     return this.unlockBtn.topEdgeAt(this.unlockPrice.x + this.unlockPrice.displayWidth / 2);
   }
 
@@ -277,7 +293,7 @@ export class LineCard {
     const lockedLater = locked && !view.isNextUnlock;
     const fast = view.status === "automated" && view.repairSeconds < FAST_MODE_SECONDS;
 
-    const key = `${view.status}|${view.isNextUnlock}`;
+    const key = `${view.status}|${view.isNextUnlock}|${view.damaged}`;
     if (key !== this.visualKey) {
       this.visualKey = key;
       this.drawStatic(view);
@@ -294,6 +310,7 @@ export class LineCard {
     this.mechBtn.setVisible(!locked);
     this.unlockBtn.setVisible(locked && view.isNextUnlock);
     this.mechanic.setVisible(view.status === "automated");
+    this.ribbon.setVisible(!locked && view.damaged);
     this.lockIcon.setVisible(locked && view.isNextUnlock);
     this.lockQuestion.setVisible(lockedLater);
     this.tapZone.input!.enabled = !locked;
@@ -314,7 +331,8 @@ export class LineCard {
 
     this.lvText.setText(`Lv ${view.level}`);
     const timePart = view.repairSeconds >= FAST_MODE_SECONDS ? formatTime(view.repairSeconds) : "super fast";
-    this.statsText.setText(`${formatMoney(view.payPerRepair, "down", true)} / repair · ${timePart}`);
+    const half = view.damaged ? ` ${damagedPayNote()}` : "";
+    this.statsText.setText(`${formatMoney(view.payPerRepair, "down", true)} / repair${half} · ${timePart}`);
     this.updateMilestone(view);
     this.updateRepairBar(view, fast, dtMs);
     this.updateLevelButton(view, ctx);
@@ -338,7 +356,7 @@ export class LineCard {
     this.bg.fillRoundedRect(0, 6, CARD_W, CARD_H, 20);
     this.bg.fillStyle(lockedLater ? COLOR.cardDim : COLOR.card, 1);
     this.bg.fillRoundedRect(0, 0, CARD_W, CARD_H, 20);
-    this.bg.lineStyle(4, COLOR.outline, 1);
+    this.bg.lineStyle(4, !locked && view.damaged ? MEANING.danger.fill : COLOR.outline, 1);
     this.bg.strokeRoundedRect(0, 0, CARD_W, CARD_H, 20);
 
     this.stage.clear();
@@ -362,7 +380,7 @@ export class LineCard {
     // "Unlock <previous> first" text stay at full opacity in text.dark so they stay readable.
     const faded = lockedLater ? LOCKED_LATER_ALPHA : 1;
     for (const part of [this.bg, this.stage, this.vehicle, this.lockQuestion]) part.setAlpha(faded);
-    this.statsText.setColor(lockedLater ? CSS.textDark : CSS.textMuted);
+    this.statsText.setColor(lockedLater ? CSS.textDark : !locked && view.damaged ? CSS.danger : CSS.textMuted);
   }
 
   private updateMilestone(view: LineView): void {
@@ -479,6 +497,11 @@ export class LineCard {
   private updateMechanicSlot(view: LineView, ctx: CardContext, timeMs: number): void {
     const g = this.mechIcon;
     g.clear();
+    if (view.damaged && ctx.fix !== null) {
+      this.updateFixButton(ctx.fix.cost, ctx.coins, timeMs);
+      return;
+    }
+    this.prev.canFix = false;
     if (view.status === "automated") {
       this.mechBtn.setLook({ colors: MEANING.auto, progress: null, flat: true, chipFill: COLOR.card });
       this.autoText.setVisible(true);
@@ -494,6 +517,7 @@ export class LineCard {
     this.autoText.setVisible(false);
     this.mechLine1.setVisible(true);
     this.mechLine2.setVisible(true);
+    useFont(this.mechLine1, FONT.small);
     if (!view.mechanicAvailable) {
       this.mechBtn.setLook({ colors: MEANING.disabled, progress: null });
       this.mechLine1.setText("Mechanic").setPosition(128, 22);
@@ -520,6 +544,39 @@ export class LineCard {
       this.lastMechPulse = timeMs;
     }
     this.prev.canHire = affordable;
+  }
+
+  /** Fix in the mechanic's place while the line is damaged: green when affordable, and it pulses (defending.md §3). */
+  private updateFixButton(cost: number, coins: number, timeMs: number): void {
+    const t = fixButtonTexts(cost, coins);
+    this.mechBtn.setLook({ colors: t.canPay ? MEANING.buy : MEANING.disabled, progress: t.canPay ? null : t.progress });
+    this.autoText.setVisible(false);
+    this.mechLine1.setVisible(true);
+    this.mechLine2.setVisible(true);
+    const color = t.canPay ? CSS.white : CSS.textDark;
+    // "Fix" in the button font (UI check, finding 5).
+    useFont(this.mechLine1, FONT.button);
+    this.mechLine1.setText(t.line1).setPosition(112, 22);
+    this.mechLine2.setText(t.price).setPosition(124, 56);
+    styleText(this.mechLine1, color, t.canPay ? FONT.button.stroke : 0);
+    styleText(this.mechLine2, color, t.canPay ? FONT.small.stroke : 0);
+    fitWidth(this.mechLine2, 160);
+    drawCoin(this.mechIcon, 124 - this.mechLine2.displayWidth / 2 - 20, 56, 26);
+    if (t.canPay && (!this.prev.canFix || timeMs - this.lastMechPulse > 1200)) {
+      this.mechBtn.pulse(1.08, 300);
+      this.lastMechPulse = timeMs;
+    }
+    this.prev.canFix = t.canPay;
+  }
+
+  /** Fixed: the card is whole again (the sparks and the slot's pop come in M10). */
+  fixedFeedback(): void {
+    this.spawnPop("FIXED!");
+    this.scene.tweens.add({ targets: this.mechBtn, scale: { from: 1.15, to: 1 }, duration: T.pop, ease: "Back.out" });
+  }
+
+  fixNope(): void {
+    this.mechBtn.nope();
   }
 
   private updateUnlockButton(view: LineView, ctx: CardContext, timeMs: number): void {
@@ -788,4 +845,11 @@ export class LineCard {
   get currentView(): LineView | null {
     return this.view;
   }
+}
+
+/** Gives a shared text the size and weight of a font token (only when they change: each change redraws the text). */
+function useFont(t: Phaser.GameObjects.Text, font: { size: number; weight: number }): void {
+  const size = `${font.size}px`;
+  if (t.style.fontSize !== size) t.setFontSize(size);
+  if (t.style.fontStyle !== String(font.weight)) t.setFontStyle(String(font.weight));
 }

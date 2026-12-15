@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { roundPrice } from "../core/price";
-import { CONTENT } from "./index";
+import { CONTENT, type RaidLevelDef, type SafeDef } from "./index";
 import { GARAGE } from "./garage";
 
 const ascending = (values: number[]) => values.every((v, i) => i === 0 || v > values[i - 1]!);
@@ -185,5 +185,80 @@ describe("rules in content", () => {
 
   it("has the offline thresholds of M2 §3.3 and §7", () => {
     expect(CONTENT.offline).toEqual({ minAwaySeconds: 60, returnScreenSeconds: 1800, maxAwaySeconds: 2_592_000, maxClockDebtSeconds: 86_400 });
+  });
+});
+
+describe("raids (M6a §3.1)", () => {
+  const { raids } = CONTENT;
+  /** One energy is worth 5 units (docs/milestones/M5a.md §3.2): an energy safe counts with it. */
+  const PER_ENERGY = 5;
+
+  /** Exact value of a plain raid in units for a player who always takes the better of "stop" and "one more" (as in M5a §3.2). */
+  function bestPlay(level: RaidLevelDef): number {
+    const worth = (s: SafeDef) => (s.kind === "coins" ? s.units : s.kind === "energy" ? s.energy * PER_ENERGY : 0);
+    const value = (left: number[], loot: number, picks: number): number => {
+      if (picks === 0) return loot;
+      const closed = left.reduce((a, b) => a + b, 0);
+      const more = level.safes.reduce((sum, { safe }, i) => {
+        if (left[i] === 0 || safe.kind === "alarm") return sum;
+        return sum + (left[i]! / closed) * value(left.map((n, j) => (j === i ? n - 1 : n)), loot + worth(safe), picks - 1);
+      }, 0);
+      return picks === raids.picks ? more : Math.max(loot, more);
+    };
+    return value(level.safes.map((s) => s.count), 0, raids.picks);
+  }
+
+  it("has the three levels with unchanged ids, each costing 3 energy", () => {
+    expect(raids.levels.map((l) => l.id)).toEqual(["safe", "bold", "reckless"]);
+    for (const level of raids.levels) expect(level.energy, level.id).toBe(3);
+  });
+
+  it("pays 5 units per energy at every level with good play", () => {
+    for (const level of raids.levels) expect(bestPlay(level) / level.energy, level.id).toBeCloseTo(PER_ENERGY, 1);
+  });
+
+  it("has the bag sizes 1, 2 and 3, a 1-hour rest, and a loot cap above one plain jackpot", () => {
+    expect(raids.stakes).toEqual([1, 2, 3]);
+    expect(raids.restSeconds).toBe(3600);
+    expect(CONTENT.saveLimits.maxRaidStake).toBe(Math.max(...raids.stakes));
+    expect(raids.lootMaxGoalShare).toBe(0.15);
+    // A plain raid's single best safe is never cut by the cap.
+    const bestSafe = Math.max(...raids.levels.flatMap((l) => l.safes.map(({ safe }) => (safe.kind === "coins" ? safe.units : 0))));
+    expect(bestSafe * raids.unitMaxGoalShare).toBeLessThan(raids.lootMaxGoalShare);
+  });
+});
+
+describe("defending (M6b §3.1)", () => {
+  const { defense, shields, raids, saveLimits } = CONTENT;
+
+  it("opens in the Launch Pad with the decided limits (rough until M9)", () => {
+    expect(defense.era).toBe("launchPad");
+    expect(CONTENT.eras.some((e) => e.id === defense.era)).toBe(true);
+    expect(defense.graceSeconds).toBeLessThan(defense.raidEverySeconds);
+    // Frequent short visits can't bring more raids than one long absence.
+    expect(defense.maxRaidsPerAbsence).toBeLessThanOrEqual(defense.maxRaidsPerWindow);
+    for (const [low, high] of [defense.stealShare, defense.absenceTheftCap]) expect(0 < low && low <= high && high < 1).toBe(true);
+    expect(defense.damagedPay).toBeGreaterThan(0);
+    expect(defense.damagedPay).toBeLessThan(1);
+    expect(defense.revengeBonus).toBeGreaterThan(1);
+    expect(defense.logSize).toBeLessThanOrEqual(saveLimits.maxRaidLog);
+    expect(shields.atUnlock).toBeLessThanOrEqual(shields.max);
+  });
+
+  it("gives Bold one shield safe in place of its empty one: still 5 units per energy", () => {
+    const bold = raids.levels.find((l) => l.id === "bold")!;
+    expect(bold.safes.filter((s) => s.safe.kind === "shield")).toEqual([{ safe: { kind: "shield" }, count: 1 }]);
+    expect(bold.safes.some((s) => s.safe.kind === "empty")).toBe(false);
+  });
+
+  it("keeps every level's safes within the save limits", () => {
+    for (const level of raids.levels) {
+      expect(level.safes.reduce((n, s) => n + s.count, 0), level.id).toBeLessThanOrEqual(saveLimits.maxRaidSafes);
+      expect(level.safes.reduce((n, s) => n + s.count, 0), level.id).toBeGreaterThanOrEqual(raids.picks);
+      for (const { safe } of level.safes) {
+        if (safe.kind === "coins") expect(safe.units).toBeLessThanOrEqual(saveLimits.maxSafeUnits);
+        if (safe.kind === "energy") expect(safe.energy * Math.max(...raids.stakes)).toBeLessThanOrEqual(raids.energy.maxWithRewards);
+      }
+    }
   });
 });

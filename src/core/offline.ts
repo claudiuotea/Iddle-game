@@ -8,6 +8,7 @@
  * jump accepts at most offline.maxAwaySeconds, and the deposit cap limits what that time earns.
  */
 import { CONTENT, type Content } from "../content";
+import { creditAwayWithRaids } from "./defense";
 import { depositCapSeconds } from "./deposit";
 import type { GameEvent } from "./events";
 import { withoutBoosts } from "./modifiers";
@@ -31,6 +32,10 @@ export interface AwayReport {
   clock: ClockCheck;
   /** Wall seconds since the last stamp, before the clock rules (null on the first stamp). */
   rawDeltaSeconds: number | null;
+  /** Ids of the raid log entries of the raids in this absence, in order (defense.ts). */
+  raidIds: number[];
+  /** A raid rest was running when the absence started and ended in it. */
+  raidRestEnded: boolean;
 }
 
 const MS_PER_SECOND = 1000;
@@ -97,7 +102,8 @@ export function creditAway(
 
 /**
  * Credits the time since the last stamp. Under offline.minAwaySeconds it pays into coins like
- * online play (at the normal income). Longer, it goes into the deposit (creditAway); game time advances by the full accepted time.
+ * online play (at the normal income). Longer, it goes into the deposit, and raiders may come (creditAwayWithRaids); game time advances by the
+ * full accepted time.
  */
 export function returnFromAway(
   state: GameState,
@@ -111,6 +117,8 @@ export function returnFromAway(
   let creditedSeconds = 0;
   let earned = 0;
   let events: GameEvent[] = [];
+  let raidIds: number[] = [];
+  let raided: GameEvent[] = [];
 
   if (clock === "first" || clock === "backward") {
     mode = "none";
@@ -122,17 +130,19 @@ export function returnFromAway(
     events = produced.completed.map((c) => ({ type: "repairsCompleted", ...c, via: "away" }));
   } else {
     mode = "deposit";
-    const credit = creditAway(next, awaySeconds, content);
+    const credit = creditAwayWithRaids(next, awaySeconds, content);
     next = credit.state;
-    ({ creditedSeconds, earned } = credit);
+    ({ creditedSeconds, earned, raidIds } = credit);
+    raided = credit.events;
     events = credit.completed.map((c) => ({ type: "repairsCompleted", ...c, via: "away" }));
   }
 
   const notStoredSeconds = mode === "deposit" ? awaySeconds - creditedSeconds : 0;
-  const report: AwayReport = { mode, awaySeconds, creditedSeconds, notStoredSeconds, earned, clock, rawDeltaSeconds };
+  const raidRestEnded = state.raidRestSeconds > 0 && next.raidRestSeconds === 0;
+  const report: AwayReport = { mode, awaySeconds, creditedSeconds, notStoredSeconds, earned, clock, rawDeltaSeconds, raidIds, raidRestEnded };
   const firstSeenMs = next.wallClock.firstSeenMs ?? wallNowMs;
   const daysSinceInstall = Math.max(0, Math.floor((wallNowMs - firstSeenMs) / MS_PER_DAY));
-  return { state: next, report, events: [{ type: "returned", report, daysSinceInstall }, ...events] };
+  return { state: next, report, events: [{ type: "returned", report, daysSinceInstall }, ...raided, ...events] };
 }
 
 /** Whether the "Welcome back" screen is due for this return (decision §7.1: 30 minutes or more away). */

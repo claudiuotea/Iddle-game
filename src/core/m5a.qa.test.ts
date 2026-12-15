@@ -19,16 +19,16 @@ const REFILL = 20 * 60;
 const HOUR = 3600;
 const T0 = 1_700_000_000_000;
 
-/** §3.2, the nine safes: coins in U, "e" = +2 energy, "x" = alarm. */
+/** §3.2, the nine safes: coins in U, "e" = +3 energy, "x" = alarm. Since M6a (M6a.md §3.1) every level costs 3 and the safes are scaled. */
 type Plan = number | "e" | "x";
 const PLAN: Record<string, { energy: number; safes: Plan[] }> = {
-  safe: { energy: 1, safes: [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 0, 0, 0] },
-  bold: { energy: 2, safes: [7, 7, 7, 3, 3, 3, "e", 0, "x"] },
+  safe: { energy: 3, safes: [7.5, 7.5, 7.5, 7.5, 7.5, 7.5, 0, 0, 0] },
+  bold: { energy: 3, safes: [10.5, 10.5, 10.5, 4.5, 4.5, 4.5, "e", 0, "x"] },
   reckless: { energy: 3, safes: [25, 25, 8, 8, 8, 3, 3, "x", "x"] },
 };
 const LEVELS = Object.keys(PLAN);
 /** 1 energy counts as 5U in §3.2. */
-const worth = (p: Plan): number | null => (p === "x" ? null : p === "e" ? 10 : p);
+const worth = (p: Plan): number | null => (p === "x" ? null : p === "e" ? 15 : p);
 const asPlan = (s: SafeDef): Plan => (s.kind === "coins" ? s.units : s.kind === "energy" ? "e" : s.kind === "alarm" ? "x" : 0);
 const sorted = (list: Plan[]) => list.map(String).sort();
 
@@ -42,7 +42,7 @@ const reload = (s: GameState): GameState => {
   if (!r.ok) throw new Error(r.error);
   return r.state;
 };
-const positionsOf = (s: GameState, want: Plan) => raidContents(s.raid!).flatMap(({ safe }, i) => (asPlan(safe) === want ? [i] : []));
+const positionsOf = (s: GameState, want: Plan) => raidContents(s.raid!, Infinity).flatMap(({ safe }, i) => (asPlan(safe) === want ? [i] : []));
 
 /** All ways to play: after `stopAfter` safes, or "well": stop when the average of going on is lower. */
 type Policy = 1 | 2 | 3 | "well";
@@ -148,9 +148,9 @@ describe("M5a QA: AC 2, the refill", () => {
 
   it("starts from zero when energy is paid from full, and keeps its progress when paid below full", () => {
     const full = ok(startRaid(tick(at("workshop", 10), 999), "safe"));
-    expect(full.energy).toEqual({ amount: 9, refillSeconds: 0 });
-    expect(tick(full, REFILL - 1).energy.amount).toBe(9);
-    expect(tick(full, REFILL).energy.amount).toBe(10);
+    expect(full.energy).toEqual({ amount: 7, refillSeconds: 0 });
+    expect(tick(full, REFILL - 1).energy.amount).toBe(7);
+    expect(tick(full, REFILL).energy.amount).toBe(8);
     const some = ok(startRaid(tick(at("workshop", 6), 1000), "reckless"));
     expect(some.energy).toEqual({ amount: 3, refillSeconds: 1000 });
   });
@@ -163,7 +163,7 @@ describe("M5a QA: AC 2, the refill", () => {
     // Refilled to full during the raid: the reward comes on top.
     const s = ok(startRaid(at("workshop", 10), "bold"));
     const waited = tick(ok(openSafe(s, positionsOf(s, "e")[0]!)), 5 * HOUR);
-    expect(ok(stopRaid(waited)).energy).toEqual({ amount: 12, refillSeconds: 0 });
+    expect(ok(stopRaid(waited)).energy).toEqual({ amount: 13, refillSeconds: 0 });
   });
 });
 
@@ -185,7 +185,7 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
           const shown = new Map(getRaids(before).levels.find((l) => l.id === id)!.safes.map((s) => [String(asPlan(s.safe)), s.coins]));
           let s = reload(ok(startRaid(before, id)));
           expect(10 - s.energy.amount).toBe(PLAN[id]!.energy);
-          const layout = raidContents(s.raid!).map((c) => asPlan(c.safe));
+          const layout = raidContents(s.raid!, Infinity).map((c) => asPlan(c.safe));
           expect(sorted(layout)).toEqual(sorted(PLAN[id]!.safes));
           let coins = 0;
           let energy = 0;
@@ -198,11 +198,11 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
             expect(openSafe(reload(s), position)).toEqual(opened);
             s = reload(ok(opened));
             if (p === "x") {
-              expect(s).toEqual({ ...last, raid: null });
+              expect(s).toEqual({ ...last, raid: null, raidRestSeconds: 3600 });
               break;
             }
             coins += shown.get(String(p))!;
-            energy += p === "e" ? 2 : 0;
+            energy += p === "e" ? 3 : 0;
             if (n === 3) {
               expect(s.raid).toBeNull();
               expect((s.coins - last.coins) / Math.max(1, coins)).toBeCloseTo(coins / Math.max(1, coins), 6);
@@ -213,7 +213,7 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
             }
             expect(s.coins).toBe(last.coins);
             expect(s.energy).toEqual(last.energy);
-            expect(raidContents(s.raid!).map((c) => asPlan(c.safe))).toEqual(layout);
+            expect(raidContents(s.raid!, Infinity).map((c) => asPlan(c.safe))).toEqual(layout);
             if (n === stopAfter) {
               const ended = reload(ok(stopRaid(s)));
               expect((ended.coins - s.coins) / Math.max(1, coins)).toBeCloseTo(coins / Math.max(1, coins), 6);
@@ -238,12 +238,12 @@ describe("M5a QA: AC 3, 4, 6, a raid from start to end", () => {
 
   it("what happens before the raid ends doesn't change the next raid, and the next one is another one", () => {
     const s = ok(startRaid(at("workshop"), "reckless"));
-    const next = (x: GameState) => raidContents(ok(startRaid({ ...x, energy: { amount: 10, refillSeconds: 0 } }, "reckless")).raid!).map((c) => asPlan(c.safe));
+    const next = (x: GameState) => raidContents(ok(startRaid({ ...x, energy: { amount: 10, refillSeconds: 0 }, raidRestSeconds: 0 }, "reckless")).raid!, Infinity).map((c) => asPlan(c.safe));
     const good = positionsOf(s, 8)[0]!;
     const stopped = ok(stopRaid(ok(openSafe(s, good))));
     const alarm = ok(openSafe(s, positionsOf(s, "x")[0]!));
     expect(next(stopped)).toEqual(next(alarm));
-    expect(next(stopped)).not.toEqual(raidContents(s.raid!).map((c) => asPlan(c.safe)));
+    expect(next(stopped)).not.toEqual(raidContents(s.raid!, Infinity).map((c) => asPlan(c.safe)));
   });
 
   it("raid_ended has level, safes opened, outcome, loot, seed and picks", () => {
@@ -279,9 +279,9 @@ describe("M5a QA: AC 5 and 12, averages and the chance of an alarm", () => {
         let value = 0;
         let alarms = 0;
         for (let i = 0; i < N; i++) {
-          s = ok(startRaid({ ...s, coins: 0, energy: { amount: 10, refillSeconds: 0 } }, id));
+          s = ok(startRaid({ ...s, coins: 0, energy: { amount: 10, refillSeconds: 0 }, raidRestSeconds: 0 }, id));
           const { unit } = s.raid!;
-          const layout = raidContents(s.raid!).map((c) => asPlan(c.safe));
+          const layout = raidContents(s.raid!, Infinity).map((c) => asPlan(c.safe));
           const left = s.energy.amount;
           const closed = [...PLAN[id]!.safes];
           let loot = 0;
@@ -325,7 +325,7 @@ describe("M5a QA: AC 5 and 12, averages and the chance of an alarm", () => {
         let s = ok(startRaid(at("workshop", 10, {}, seed), id));
         for (let position = 0; s.raid !== null; position++) {
           const { opened } = s.raid;
-          const closed = raidContents(s.raid).filter((_, i) => !opened.includes(i));
+          const closed = raidContents(s.raid, Infinity).filter((_, i) => !opened.includes(i));
           const view = getRaids(s).raid!;
           expect([view.alarmsLeft, view.closedLeft]).toEqual([closed.filter((c) => c.safe.kind === "alarm").length, closed.length]);
           s = ok(openSafe(s, position));
@@ -384,7 +384,7 @@ describe("M5a QA: AC 8, the era change", () => {
         raid = ok(openSafe(raid, position));
       }
       const moved = ok(changeEra(raid));
-      expect(moved.energy).toEqual({ amount: 36, refillSeconds: 0 });
+      expect(moved.energy).toEqual({ amount: 34, refillSeconds: 0 });
       expect(moved.raid).toBeNull();
       const low = ok(changeEra({ ...s, energy: { amount: 3, refillSeconds: 700 } }));
       expect(low.energy).toEqual({ amount: 3, refillSeconds: 700 });

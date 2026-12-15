@@ -10,9 +10,22 @@ import { shopItemLineLocked } from "./actions";
 import { depositCapSeconds } from "./deposit";
 import { normalizeCapsule } from "./capsule";
 import { normalizeEnergy } from "./energy";
-import { normalizeRaid } from "./raid";
+import { normalizeDefense } from "./defense";
+import { normalizeRaid, normalizeRaidRest, raidLootCap } from "./raid";
 import { TURBO_CARDS, drawCards, type TurboCard } from "./turboDraw";
-import { SAVE_VERSION, freshLines, isLastEra, lockedLine, rebaseGameTime, type GameState, type LineState } from "./state";
+import {
+  RAID_OUTCOMES,
+  SAVE_VERSION,
+  eraReached,
+  freshLines,
+  isLastEra,
+  lockedLine,
+  rebaseGameTime,
+  type GameState,
+  type LineState,
+  type RaidKind,
+  type RaidLogEntry,
+} from "./state";
 
 /** Thrown by serializeSave for a state that can't be saved faithfully. */
 export class SaveWriteError extends Error {}
@@ -79,7 +92,36 @@ const MIGRATIONS: Record<number, (raw: Raw, content: Content) => Raw> = {
   6: (raw) => ({ ...raw, saveVersion: 7, turbo: isObject(raw.turbo) ? { ...raw.turbo, cards: [] } : raw.turbo }),
   // v7 (M5b) -> v8 (M5c): the capsule is at home.
   7: (raw) => ({ ...raw, saveVersion: 8, capsule: null }),
+  // v8 (M5c) -> v9 (M6a): an open raid was a plain one; nobody rests.
+  8: (raw) => ({ ...raw, saveVersion: 9, raid: isObject(raw.raid) ? { ...raw.raid, stake: 1, kind: "normal" } : raw.raid, raidRestSeconds: 0 }),
+  // v9 (M6a) -> v10 (M6b): nobody has been raided. A player already in the era of defending gets its shields; an open raid keeps the loot cap
+  // it had (the cap of its era). A save with a broken era is left for validate to refuse.
+  9: (raw, content) => {
+    const era = knownEra(raw, content);
+    return {
+      ...raw,
+      saveVersion: 10,
+      defense: {
+        shields: era && eraReached(era, content.defense.era, content) ? content.shields.atUnlock : 0,
+        countedSeconds: 0,
+        damagedLineId: null,
+        log: [],
+        nextLogId: 1,
+        absence: null,
+        theft: null,
+      },
+      raid: isObject(raw.raid) && era ? { ...raw.raid, maxCoins: raidLootCap(era, content) } : raw.raid,
+    };
+  },
 };
+
+/** The era of a raw save, if it is one the content has (runs of the last era counted only in it, as normalize does). */
+function knownEra(raw: Raw, content: Content): { eraIndex: number; lastEraRuns: number } | null {
+  const { eraIndex, lastEraRuns } = raw;
+  if (typeof eraIndex !== "number" || !Number.isInteger(eraIndex) || eraIndex < 0 || eraIndex >= content.eras.length) return null;
+  if (typeof lastEraRuns !== "number" || !Number.isFinite(lastEraRuns)) return null;
+  return { eraIndex, lastEraRuns: isLastEra({ eraIndex }, content) ? count(lastEraRuns) : 0 };
+}
 
 class SaveError extends Error {
   constructor(
@@ -151,6 +193,11 @@ function objOrNull(raw: Raw, key: string): Raw | null {
   return raw[key] === null ? null : obj(raw, key);
 }
 
+/** An object or null, read by `read`; a missing key counts as null. */
+function optional<T>(raw: Raw, key: string, read: (value: Raw) => T): T | null {
+  return raw[key] === undefined || raw[key] === null ? null : read(obj(raw, key));
+}
+
 function numbers(raw: Raw, key: string): number[] {
   const v = raw[key];
   if (!Array.isArray(v) || !v.every((x) => typeof x === "number" && Number.isFinite(x))) throw new SaveError(`${key} must be a list of numbers`);
@@ -201,6 +248,7 @@ function validate(raw: Raw, content: Content): GameState {
   const energy = obj(raw, "energy");
   const raid = objOrNull(raw, "raid");
   const capsule = objOrNull(raw, "capsule");
+  const defense = obj(raw, "defense");
 
   return {
     saveVersion: SAVE_VERSION,
@@ -246,9 +294,43 @@ function validate(raw: Raw, content: Content): GameState {
       safes: raidSafes(raid),
       seed: num(raid, "seed"),
       opened: numbers(raid, "opened"),
+      // A stake, kind or loot cap the game can't have written drops only the raid (normalizeRaid), not the whole save.
+      stake: typeof raid.stake === "number" ? raid.stake : NaN,
+      kind: (typeof raid.kind === "string" ? raid.kind : "") as RaidKind,
+      maxCoins: typeof raid.maxCoins === "number" ? raid.maxCoins : NaN,
+      // Revenge raids of saves written before it existed have none (normalizeRaid looks the entry up); a broken one drops only the raid.
+      ...("revengeEntryId" in raid ? { revengeEntryId: typeof raid.revengeEntryId === "number" ? raid.revengeEntryId : NaN } : {}),
     },
+    raidRestSeconds: num(raw, "raidRestSeconds"),
     capsule: capsule && { flightSeconds: num(capsule, "flightSeconds"), secondsLeft: num(capsule, "secondsLeft"), pays: num(capsule, "pays") },
+    defense: {
+      shields: num(defense, "shields"),
+      countedSeconds: num(defense, "countedSeconds"),
+      // A damaged line the game can't have written is dropped (normalize), not the whole save.
+      damagedLineId: typeof defense.damagedLineId === "string" ? defense.damagedLineId : null,
+      log: raidLog(defense),
+      nextLogId: num(defense, "nextLogId"),
+      // Missing in saves written before they existed (2026-12-15, still version 10): no open absence, no theft since the last collect.
+      absence: optional(defense, "absence", (a) => ({ seconds: num(a, "seconds"), raids: num(a, "raids"), visitSeconds: num(a, "visitSeconds") })),
+      theft: optional(defense, "theft", (t) => ({ stolen: num(t, "stolen"), cap: num(t, "cap") })),
+    },
   };
+}
+
+/** The raid log: a list is required; an entry the game can't have written (wrong types, unknown outcome, non-finite numbers) is dropped. */
+function raidLog(defense: Raw): RaidLogEntry[] {
+  const { log } = defense;
+  if (!Array.isArray(log)) throw new SaveError("defense.log is not a list");
+  const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+  return log.flatMap((e: unknown): RaidLogEntry[] => {
+    if (!isObject(e)) return [];
+    const { id, raiderId, atSeconds, outcome, stolen, damagedLineId, revenged, seen } = e;
+    const known = RAID_OUTCOMES.find((o) => o === outcome);
+    if (!finite(id) || typeof raiderId !== "string" || !finite(atSeconds) || known === undefined || !finite(stolen)) return [];
+    if (typeof revenged !== "boolean" || typeof seen !== "boolean") return [];
+    if (damagedLineId !== null && typeof damagedLineId !== "string") return [];
+    return [{ id, raiderId, atSeconds, outcome: known, stolen, damagedLineId, revenged, seen }];
+  });
 }
 
 function turboCards(turbo: Raw): TurboCard[] {
@@ -269,7 +351,7 @@ function raidSafes(raid: Raw): SafeDef[] {
     const kind = str(safe, "kind");
     if (kind === "coins") return { kind, units: num(safe, "units") };
     if (kind === "energy") return { kind, energy: num(safe, "energy") };
-    if (kind === "empty" || kind === "alarm") return { kind };
+    if (kind === "empty" || kind === "alarm" || kind === "shield") return { kind };
     throw new SaveError(`unknown kind of safe "${kind}"`);
   });
 }
@@ -361,7 +443,19 @@ function normalize(raw: GameState, content: Content): GameState {
   const recentTapTimes = state.recentTapTimes
     .filter((t) => t > now - content.taps.windowSeconds && t <= now)
     .slice(-content.taps.maxPerSecond);
-  const fitted: GameState = { ...withLines, shopOwned, recentTapTimes, help, turbo, energy: normalizeEnergy(state.energy, content), raid: normalizeRaid({ ...withLines, shopOwned }, content), capsule: normalizeCapsule(state, content) };
+  const defense = normalizeDefense(withLines, content);
+  const fitted: GameState = {
+    ...withLines,
+    shopOwned,
+    recentTapTimes,
+    help,
+    turbo,
+    energy: normalizeEnergy(state.energy, content),
+    raid: normalizeRaid({ ...withLines, shopOwned, defense }, content),
+    raidRestSeconds: normalizeRaidRest(state, content),
+    capsule: normalizeCapsule(state, content),
+    defense,
+  };
   return turbo.charge >= content.turbo.tapsToFill ? withCards(fitted, state.turbo.cards, content) : fitted;
 }
 

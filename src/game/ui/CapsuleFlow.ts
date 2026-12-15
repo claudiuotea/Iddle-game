@@ -15,6 +15,10 @@ const REWARD_COINS = 12;
 
 export class CapsuleFlow {
   private readonly button: CapsuleButton;
+  /** The button's place in the bottom bar (BottomNav.ts arranges the places). */
+  get navRoot(): Phaser.GameObjects.Container {
+    return this.button.root;
+  }
   private readonly sheet: CapsuleSheet;
 
   constructor(

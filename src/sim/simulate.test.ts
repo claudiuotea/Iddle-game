@@ -6,7 +6,8 @@ import { tick } from "../core/production";
 import { applyPurchase } from "../core/purchases";
 import { collectCapsule, sendCapsule } from "../core/capsule";
 import { typicalStart } from "../core/eraStart";
-import { openSafe, startRaid, stopRaid, type RunningRaidView } from "../core/raid";
+import { repairLine } from "../core/defense";
+import { openSafe, startRaid, startRevenge, stopRaid, type RunningRaidView } from "../core/raid";
 import { createInitialState, type GameState } from "../core/state";
 import { ok } from "../core/testing";
 import { pickTurboCard } from "../core/turbo";
@@ -48,7 +49,10 @@ function replay(s: GameState, action: RecordedAction) {
       return action.step === "collect" ? collectCapsule(s, SLOW) : sendCapsule(s, action.step.send, SLOW);
     case "raid":
       if (action.step === "stop") return stopRaid(s, SLOW);
-      return "start" in action.step ? startRaid(s, action.step.start, SLOW) : openSafe(s, action.step.open, SLOW);
+      if ("revenge" in action.step) return startRevenge(s, { entryId: action.step.revenge, levelId: action.step.start, stake: action.step.stake }, SLOW);
+      return "start" in action.step ? startRaid(s, action.step.start, action.step.stake, SLOW) : openSafe(s, action.step.open, SLOW);
+    case "repair":
+      return repairLine(s, SLOW);
   }
 }
 
@@ -247,9 +251,29 @@ describe("raids (M5a)", () => {
     }
   });
 
+  it("one raid, then the rest; the biggest bag the energy pays for; never a refused start (M6a §3.8, AC 12)", () => {
+    const content = slowedEras(FIXTURE);
+    for (const { id } of PRESETS) {
+      for (const mode of MODES) {
+        if (mode === "exact" && id === "optimizer") continue;
+        const record: RecordedAction[] = [];
+        const { total, brokenRules } = simulatePlayer(findPreset(id), { content, seed: 5, mode, until: { kind: "days", days: 4 } }, record);
+        expect(brokenRules, id).toEqual([]);
+        if (mode === "fast") continue;
+        const all = record.flatMap((a) => (a.kind === "raid" && typeof a.step === "object" && "start" in a.step ? [{ at: a.atSeconds, stake: a.step.stake, revenge: "revenge" in a.step }] : []));
+        expect(all.length, id).toBe(total.raids);
+        // Revenge (M6b) doesn't wait for the rest and doesn't change it: normal raids keep their distance.
+        const starts = all.filter((x) => !x.revenge);
+        starts.slice(1).forEach((x, i) => expect(x.at - starts[i]!.at, id).toBeGreaterThanOrEqual(content.raids.restSeconds));
+        expect(all.every((x) => content.raids.stakes.includes(x.stake))).toBe(true);
+        if (starts.length > 2) expect(starts.some((x) => x.stake > 1), id).toBe(true);
+      }
+    }
+  });
+
   it("a player with good nerves stops where going on is worth less", () => {
-    const view = (safes: RunningRaidView["safes"]): RunningRaidView => ({ levelId: "reckless", targetId: "", targetName: "", safes, picksLeft: 3 - safes.filter((x) => x !== null).length, coins: 0, energy: 0, alarmsLeft: 2, closedLeft: 8, canStop: true });
-    const coins = (units: number) => ({ safe: { kind: "coins" as const, units }, coins: 0 });
+    const view = (safes: RunningRaidView["safes"]): RunningRaidView => ({ levelId: "reckless", stake: 1, kind: "normal", targetId: "", targetName: "", safes, picksLeft: 3 - safes.filter((x) => x !== null).length, coins: 0, energy: 0, shields: 0, alarmsLeft: 2, closedLeft: 8, canStop: true, maxCoins: Infinity, bagFull: false });
+    const coins = (units: number) => ({ safe: { kind: "coins" as const, units }, coins: 0, energy: 0, shields: 0 });
     // After one 25, going on is worth (50 + 3 × 33 + 2 × 28) / 8 = 25.6; after two, 40.0 against 50.
     expect(stopsRaid(view([coins(25)]), FIXTURE)).toBe(false);
     expect(stopsRaid(view([coins(25), coins(25)]), FIXTURE)).toBe(true);

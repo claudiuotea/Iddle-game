@@ -1,15 +1,23 @@
 /**
- * Bottom nav (docs/ui/garage-screen.md §7). Draws the bar and the Shop (slot 1). Slot 2 is the
- * Turbo (TurboButton.ts), slot 3 the raids (RaidButton.ts), slot 4 the capsule (CapsuleButton.ts); slot 5 is the raid log in M6. The buy-amount toggle sits beside
- * the goal strip (BuyToggle.ts).
+ * Bottom nav (docs/ui/garage-screen.md §7). Draws the bar and the Shop (always the first place). The others follow in the order the user
+ * chose (2026-12-15), only those already open, with no gaps: RAID (RaidButton.ts), Turbo (TurboButton.ts), CAPSULE (CapsuleButton.ts) and
+ * LOG (LogButton.ts); `arrangeNav` places them. The buy-amount toggle sits beside the goal strip (BuyToggle.ts).
  */
 import * as Phaser from "phaser";
+import { navPlaces } from "../screenTexts";
 import { COLOR, CSS, DEPTH, FONT, H, HIT_PAD, MEANING, T, W, addText, getLook } from "./theme";
 
 const TOP = 1152;
 const SLOT_W = 128;
 const SLOT_H = 112;
 const SLOT_X = [88, 224, 360, 496, 632];
+
+/** Moves the shown buttons (in priority order) to their places. */
+export function arrangeNav(roots: readonly Phaser.GameObjects.Container[]): void {
+  navPlaces(roots.map((r) => r.visible)).forEach((place, i) => {
+    if (place !== null) roots[i]!.x = SLOT_X[place]!;
+  });
+}
 
 /** One place of the bar: an icon that dips when pressed, and a large touch area. */
 export function navSlot(scene: Phaser.Scene, index: number, onTap: () => void): { root: Phaser.GameObjects.Container; icon: Phaser.GameObjects.Container } {

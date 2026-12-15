@@ -4,7 +4,7 @@
  */
 import { CONTENT, type Content } from "../content";
 import { eraGoalCost, fail, type ActionResult } from "./actions";
-import { withoutBoosts } from "./modifiers";
+import { normalState } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
 import { eraReached, type CapsuleState, type GameState } from "./state";
 
@@ -20,7 +20,7 @@ export interface CapsuleView {
 const SECONDS_PER_HOUR = 3600;
 
 export function getCapsule(state: GameState, content: Content = CONTENT): CapsuleView {
-  const income = playIncomePerSecond(withoutBoosts(state), content);
+  const income = playIncomePerSecond(normalState(state), content);
   const goal = eraGoalCost(state, content);
   const { capsule } = state;
   return {

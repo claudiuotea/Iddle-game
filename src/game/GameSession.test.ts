@@ -186,4 +186,19 @@ describe("GameSession", () => {
       expect(storage.data).toBe(other);
     });
   });
+
+  it("saves that the raid news was seen, so Welcome back doesn't open again for it (M6b AC 11)", () => {
+    const base = automated();
+    const news: GameState = {
+      ...base,
+      eraIndex: 2,
+      defense: { ...base.defense, log: [{ id: 1, raiderId: "rex", atSeconds: 0, outcome: "blocked", stolen: 0, damagedLineId: null, revenged: false, seen: false }], nextLogId: 2 },
+    };
+    const { session, storage } = setup(news);
+    session.start();
+    expect(session.state.defense.log.every((e) => e.seen)).toBe(false);
+    session.seeRaidNews();
+    expect(session.state.defense.log.every((e) => e.seen)).toBe(true);
+    expect(stored(storage).defense.log.every((e) => e.seen)).toBe(true);
+  });
 });

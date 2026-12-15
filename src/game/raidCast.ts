@@ -3,7 +3,7 @@ import type { RunningRaidView } from "../core/raid";
 import { isJackpot } from "./raidTexts";
 
 /** What has just happened to them. */
-export type RaidMoment = "hello" | "empty" | "found" | "jackpot" | "alarm" | "robbed" | "nothing";
+export type RaidMoment = "hello" | "again" | "empty" | "found" | "jackpot" | "alarm" | "robbed" | "nothing";
 
 interface Lines {
   hello: string;
@@ -32,6 +32,8 @@ const CAST: Record<string, Lines> = {
 const ANYONE: Lines = { hello: "Who's there?", found: "Hey, that's mine!", jackpot: "No, not that one!", alarm: "Got you!", robbed: "I'll be ready next time." };
 
 export function speech(targetId: string, moment: RaidMoment): string {
+  // Revenge: the raider who came to the player's garage is surprised to see them (defending.md §5.2).
+  if (moment === "again") return "You again?!";
   if (moment === "empty") return "Haha, empty!";
   if (moment === "nothing") return "Come again soon!";
   return (Object.hasOwn(CAST, targetId) ? CAST[targetId]! : ANYONE)[moment];
@@ -39,7 +41,8 @@ export function speech(targetId: string, moment: RaidMoment): string {
 
 /** How the character feels during a raid: it follows from what is open, so a raid that was left looks the same again. */
 export function runningMoment(raid: RunningRaidView, best: number): RaidMoment {
-  if (!raid.canStop) return "hello";
+  if (!raid.canStop) return raid.kind === "revenge" ? "again" : "hello";
   if (raid.safes.some((s) => s !== null && isJackpot(s.safe, best))) return "jackpot";
-  return raid.coins > 0 || raid.energy > 0 ? "found" : "empty";
+  // A shield is loot too (QA M6 §2.2): the raider doesn't laugh at it.
+  return raid.coins > 0 || raid.energy > 0 || raid.shields > 0 ? "found" : "empty";
 }

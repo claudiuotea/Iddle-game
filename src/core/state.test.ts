@@ -17,7 +17,7 @@ describe("game state", () => {
   it("starts a new game: 0 coins, Bicycle level 1 manual and idle, Scooter and Motorbike locked", () => {
     const s = createInitialState(42);
     expect(s.saveVersion).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(10);
     expect(s.rngState).toBe(42);
     expect(s.coins).toBe(0);
     expect(s.elapsedSeconds).toBe(0);
@@ -83,12 +83,14 @@ describe("game state", () => {
   it("rebaseGameTime moves exactly the game-time stamps (elapsedSeconds, recentTapTimes)", () => {
     // The list of game-time stamp fields. A milestone adding one (energy, boosts, raid timers) adds it here
     // and to rebaseGameTime.
-    const GAME_TIME_STAMPS = ["elapsedSeconds", "recentTapTimes"];
+    const GAME_TIME_STAMPS = ["defense", "elapsedSeconds", "recentTapTimes"];
     const base = createInitialState(1);
+    const entry = { id: 1, raiderId: "rex", atSeconds: 70, outcome: "stolen" as const, stolen: 5, damagedLineId: null, revenged: false, seen: false };
     const s = {
       ...base,
       elapsedSeconds: 100,
       recentTapTimes: [99.5, 100],
+      defense: { ...base.defense, shields: 2, countedSeconds: 50, log: [entry], nextLogId: 2 },
       coins: 7,
       deposit: { amount: 3, filledSeconds: 30, capLevel: 1 },
       wallClock: { lastSeenMs: 5000, firstSeenMs: 1000 },
@@ -96,6 +98,8 @@ describe("game state", () => {
     const shifted = rebaseGameTime(s, 60);
     expect(shifted.elapsedSeconds).toBe(60);
     expect(shifted.recentTapTimes).toEqual([59.5, 60]);
+    // Only the log's stamps move; the counter is a duration.
+    expect(shifted.defense).toEqual({ ...s.defense, log: [{ ...entry, atSeconds: 30 }] });
     const changed = (Object.keys(s) as (keyof typeof s)[]).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(shifted[k]));
     expect(changed.sort()).toEqual(GAME_TIME_STAMPS);
     expect(s.elapsedSeconds).toBe(100);
@@ -126,6 +130,18 @@ describe("game state", () => {
     expect(after.lines.cart!.level).toBe(1);
     expect(after.lines.van!.level).toBe(0);
     expect(Object.keys(after).sort()).toEqual(Object.keys(start).sort());
+  });
+
+  it("startEra gives the first shields once, when the era of defending is reached (M6b §3.5)", () => {
+    const start = (from: number, to: number, shields = 0, lastEraRuns = 0) =>
+      startEra({ ...createInitialState(1), eraIndex: from, defense: { ...createInitialState(1).defense, shields, damagedLineId: "cart" } }, { eraIndex: to, lastEraRuns, blueprints: 0, coins: 0 });
+    expect(CONTENT.defense.era).toBe("moon");
+    expect(start(0, 1).defense.shields).toBe(0);
+    expect(start(1, 2).defense).toEqual({ ...createInitialState(1).defense, shields: 2 });
+    expect(start(0, 2).defense.shields).toBe(2);
+    expect(start(1, 2, 2).defense.shields).toBe(3);
+    // Inside the last era nothing more comes.
+    expect(start(2, 2, 1, 1).defense.shields).toBe(1);
   });
 
   it("startEra refuses a state with a field nobody classified", () => {

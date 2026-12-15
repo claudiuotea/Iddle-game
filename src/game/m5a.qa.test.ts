@@ -26,7 +26,7 @@ describe("M5a QA: the game killed after every step of a raid", () => {
     expect(game.session.run((x) => startRaid(x, "safe")).ok).toBe(true);
     restart();
     const { unit } = game.session.state.raid!;
-    const filled = raidContents(game.session.state.raid!).flatMap((c, i) => (c.safe.kind === "coins" ? [i] : []));
+    const filled = raidContents(game.session.state.raid!, Infinity).flatMap((c, i) => (c.safe.kind === "coins" ? [i] : []));
     for (const [i, position] of [filled[0]!, filled[1]!].entries()) {
       expect(game.session.run((x) => openSafe(x, position)).ok).toBe(true);
       restart();
@@ -36,8 +36,8 @@ describe("M5a QA: the game killed after every step of a raid", () => {
     expect(game.session.run(stopRaid).ok).toBe(true);
     restart();
     expect(game.session.state.raid).toBeNull();
-    expect(game.session.state.energy.amount).toBe(3);
-    expect((game.session.state.coins - coins) / (5 * unit)).toBeCloseTo(1, 9);
+    expect(game.session.state.energy.amount).toBe(1);
+    expect((game.session.state.coins - coins) / (15 * unit)).toBeCloseTo(1, 9);
     expect(game.session.run(stopRaid).ok).toBe(false);
   });
 });
@@ -47,7 +47,7 @@ describe("M5a QA: the alarm text", () => {
     const seen = new Map<string, { opened: number; alarms: number }>();
     let s = startState(77, typicalStart("workshop", CONTENT), CONTENT);
     for (let i = 0; i < 30_000; i++) {
-      const started = startRaid({ ...s, energy: { amount: 10, refillSeconds: 0 } }, i % 2 ? "bold" : "reckless");
+      const started = startRaid({ ...s, energy: { amount: 10, refillSeconds: 0 }, raidRestSeconds: 0 }, i % 2 ? "bold" : "reckless");
       if (!started.ok) throw new Error(started.reason);
       s = started.state;
       for (let position = i % 5; s.raid !== null; position++) {

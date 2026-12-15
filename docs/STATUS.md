@@ -1,20 +1,23 @@
 # Status and next steps
 
-Last updated: 2026-12-12 (M5c merged). Updated at the end of every milestone.
+Last updated: 2026-12-15 (M6 merged). Updated at the end of every milestone.
 
 ## Resume here
-**M5c (the Orbit capsule) is done and merged into `main`** (2026-12-12). Next:
-**M5 is complete:** QA and final review passed (`docs/milestones/M5-review.md`), pushed to GitHub and the website.
-1. **M6, starting with a plan** for the user's approval. It includes the one-raid change (below), moved there from M5 by the user (2026-12-12).
+**M6 (raids and defending) is done and merged into `main`** (2026-12-15). Final review: `docs/milestones/M6-review.md`. Next:
+1. **Package updates, one at a time, between milestones** (user: wait until after the M6 merge): Phaser 4.3.0 from about 2026-12-24, alone, and check the
+   flicker; then Vite, tsx and @types/node; then TypeScript 7 as a short task of its own. Checked 2026-12-15: 0 vulnerabilities.
+2. **M7, starting with a plan** for the user's approval: daily login, missions, the daily shield, and the user's idea of small bonuses for coming back often.
+   From the M6 review: one `addShields` in `defense.ts` for every shield source, and a content test that the raid log holds at least the daily raid limit.
 
-**For the M6 plan: one raid at a time (decided by the user, 2026-12-12).** Three raids in a row are too much. One raid, with an optional stake of 2× or 3×; without it a plain
-raid. Safe, Bold and Reckless stay; an alarm loses everything; there is a minimum energy.
-- Proposed, **not decided:** every level costs the same, 3 energy; 2× costs 6 and 3× costs 9, for 2× and 3× the loot. After a raid a rest of about 1 hour, because
-  left-over energy would otherwise pay for a second one. Energy goes on refilling during it.
-- **A quick simulation before the user chooses** (user, 2026-12-12): at most **1** or at most **2** raids that steal per absence (the "losing too much" item below). It also tries the rest of 1 hour.
-- **Read the M6 notes in `docs/milestones/M5-review.md` first** (how to save the stake, the rest timer, incoming raids, the return screen).
-- To solve in the plan: revenge shouldn't wait for the rest; what energy from ads (M8) and the Turbo card is worth during it; missions (M7) can't ask for several
-  raids at once; long visits get less to do.
+**M6 as built (all numbers rough, tuned in M9):**
+- **Own raid (M6a):** one raid at a time; bag sizes Small ×1 / Big ×2 / Huge ×3 for 3 / 6 / 9 energy, chosen every time (nothing preselected); every level pays
+  the same per energy; a 1-hour rest after a normal raid; one raid brings home at most 15% of the era goal ("Bag full!" stops it there).
+- **Defending (M6b), from the Launch Pad:** raids only while away, after 30 minutes of grace; one per 2 hours counted; at most 3 per absence and per 24 h,
+  shield blocks included; only the deposit is stolen, at most a random 20-30% until the next collect; damage (one line at 50%) starts at the return, Fix
+  costs about 15 minutes of income; shields 0-3 (2 at the Launch Pad, +1 from Bold's shield safe); revenge +50% coins within the cap, 24 h, no rest.
+  A visit is a collect or about 60 seconds of play. "Welcome back" shows "You were raided n times and lost $X". No limits are stated on screen.
+- **Principle (user):** players who come back often are our special players and must never be the most punished; being away long may cost a little.
+- **Save version 10 is public from this merge:** any later change to the save format needs v11 and a migration (fix forward).
 
 **The website** https://iddle-game.claudiuoteaogc.workers.dev (Cloudflare Workers) shows the **test build** of `main` (checked 2026-12-12: Turbo, raids, Test eras). Every push to `main`
 updates it, about 4 minutes later. Anybody with the link can play; saves stay on each device.
@@ -41,9 +44,14 @@ never in the release build, and the test build is never published as the real ga
 - **M5a, energy and raids:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5a.md`.
 - **M5b, the raid as a show and drawn Turbo cards:** merged into `main` on 2026-12-12, before a playtest by the user. Plan, results and checks: `docs/milestones/M5b.md`.
 - **M5c, the Orbit capsule:** merged into `main` on 2026-12-12. Plan, results and checks: `docs/milestones/M5c.md`. Final review of all of M5: `docs/milestones/M5-review.md`.
+- **M6, raids and defending** (two parts, M6a own raid and M6b defending): merged into `main` on 2026-12-15, before a playtest by the user. Plans and results:
+  `docs/milestones/M6a.md`, `M6b.md`, `M6-sim.md`; checks and final review: `M6a-review.md`, `M6-review.md`.
 - **Play it:** `npm run dev`, then open http://localhost:5173. `npm run sim` runs the simulator.
 
 ## Known issues (accepted for now)
+- **Clock steps under the grace (M6, same fix as below):** moving the device clock forward in steps under 30 minutes and collecting each time avoids
+  raids. Fix with server time. Test: `it.fails` in `src/core/m6.exploit.test.ts`. Save edits (fake log entries, the rest, the save version) must also
+  move to the server before real-player raids (`docs/milestones/M6-review.md`).
 - **Clock-rollback trick (must fix before real-player raids):** setting the device clock back more than 24 h,
   opening the game, then setting it to the real time pays a full deposit, repeatably (since M5 it also fills the energy and lands a capsule). Without a trusted clock this
   can't be told apart from an honest player whose clock was wrong, so the user decided (2026-12-10) to leave it open
@@ -65,6 +73,11 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M9, energy and raids (user, 2026-12-12):** balance the energy numbers with every source of energy in the game. The 20 minutes and the limit of 10 were only set at the start
   of the project and never compared with others: simulate refills of 10-60 minutes and limits of 5-20, **always together with the payout per energy** (twice the energy = about half the
   payout). Raids' share of income is 3-10% today (active players 9%); the aim in GDD §14 is 10-25%. All numbers: `raids` in `src/content/constants.ts`. After launch, change them only in the players' favour.
+- **M9, the goal of the whole calibration (user, 2026-12-14):** tune for **engagement** of both players who come often and players who come rarely.
+  Encourage coming back: rewards for coming often, some fear of missing out and small losses for staying away (never so big that a player quits).
+  Tune across several player types (the simulator's six, plus how each one watches ads and buys), so ads and purchases bring money and a purchase
+  makes the player feel special. Check every such idea against `docs/legal/legal-research.md` and the store rules (pressure to pay, offers with a timer,
+  minors); energy is never sold (user decision).
 - **M9 (a design question, not tuning):** neither the hint nor the rush order frees a player who never saves from the 9-minute stall.
 - **M10:** full design pass over every screen, with the final art: all items in "Small UI follow-ups" below and in the UI reviews, and the simpler bicycle.
 - **M10, saving:** use native storage and wait for the write after an era change (later also after purchases). Today a crash of the whole browser can lose the
@@ -80,9 +93,14 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
 - **M10, from the M4b checks:** the "−10%" mark on "Hire mechanic" covers the repair time above it; the effect row says "SALE −10%" even when what is left to save is small
   (idea: show the amount left); on very expensive things the sale saves little or nothing.
 - **M4b playtest, whenever the user has time:** Settings → Test eras → Factory. Does the Turbo fill at a good pace, and do hint and rush order help or annoy?
-- **M6, losing too much (user's worry, 2026-12-12):** without shields, GDD §9 allows 2 raids per absence at 30-50% of the deposit each, so up to 75% of it in the worst case.
-  Proposed, not decided: at most 1 raid that steals per absence; a quick simulation compares both first. The rest between the player's own raids has nothing to do with how often they are raided.
-- **M7 and M10, the bottom bar is full:** Shop, Turbo, Raid, Capsule, and the raid log from M6. The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
+- **M9 (user, 2026-12-15):** adjust the theft cap per absence (now 20-30%) and the raids per absence/day; aim: rare players feel they were away,
+  nobody quits. **The 30-50% draw never matters with a 20-30% cap:** the first theft of an absence always takes the whole cap, so either drop the
+  per-theft draw or make the two ranges overlap.
+  From the M6 simulator check (`docs/milestones/M6-sim.md`, last section): Idle loses 21-24% of offline income with a theft on 86-100% of returns,
+  and its first Launch Pad is 15-18% longer; the Fix price (15 minutes of total income) doesn't match the damage (half of one line), so consider pricing
+  it by the damaged line; revenge on blocked raids makes being raided slightly profitable for shielded frequent players (check again with daily shields
+  in M7 and ad shields in M8); the Optimizer in Galaxy loses a bit more than Active and Impulsive (night inside a short era).
+- **M7 and M10, the bottom bar is full:** Shop, Raid, Turbo, Capsule, Log (user's order, 2026-12-15; only the open ones, without gaps). The daily missions (M7) were meant for the capsule's place. The user wants the places arranged in M10, when everything is there
   (2026-12-12); until then M7 only needs a place that works.
 - **M10, the capsule:** Orbit also has a vehicle called "Space capsule", so one of the two could get another name or a clearly different look.
   Its landing message can be gone before "Welcome back" is closed, and the moving screen doesn't say that the rest of a flight's reward is given up.
@@ -91,6 +109,43 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
   Turbo's: the two must still look different); the pictures in the bottom bar could be bigger, without the text under them; the raid popup should open right away
   (ask the user what was meant: without the slide, or by itself).
 - **M5a playtest, whenever the user has time:** Settings → Test eras → Workshop. Is it clear what is at risk, and is "one more" tempting?
+- **From M6a (`docs/milestones/M6a.md` §3.6, §6, §7):**
+  - **M7:** a raid mission may not ask for several raids in one visit or in a row (at most 1 per hour is possible); count over the day;
+    "a raid with a big bag" is allowed. Long visits now have less to do (a 2-hour visit has 2 raids instead of up to 10): the capsule and the missions fill it.
+  - **M8:** an ad never skips or shortens the rest; GDD §12.1's "Out of energy: +3" is offered only below 3 energy and when no rest runs.
+  - **M9:** the Turbo energy card's value (+1 is worth less now that a raid costs 3; maybe +3), Bold's energy safe (+3, times the bag size), the rest's
+    length, the loot cap (15%), and the simulated players' bag sizes per type (all take the biggest today). The user's idea that the energy numbers might
+    make the rest unnecessary. If levels get different costs, the bag row must stop taking them from the first level (review finding 4). Raids' share of income after M6a: Active 5.9%, Optimizer 9.2% (aim 10-25%).
+  - **Playtest (user):** how does a Huge bag alarm on Reckless feel (9 energy lost)? Is "Pick a bag" every time annoying for players who always take the same size?
+  - **M10:** the screen polish of `docs/ui/raid-stake-and-rest.md` left out of M6a (amounts that tick to the new size, the note's cross-fade and alarm lamp,
+    the chosen bag's pressed-down face, the Zz art, the panel's collapse when the rest ends) and a catchier name for the bag from the game's world (C4).
+    **"Bag full!"** in the running raid when the loot cap is reached (user, 2026-12-15): the rule and a plain screen (text, faded safes, only the stop
+    button) are built in M6a; its art and animation wait for M10. Every amount shown is capped, so in the rare capped
+    case a row's amounts can add up to more than one raid pays. The bag choice clears after every raid (user, 2026-12-15). See how all of it fits on the screen with the rest (M9/M10).
+- **From M6b (`docs/milestones/M6b.md`, "As built"):**
+  - **M9:** the limits of being raided (3 per absence and per 24 h), the stolen share (30-50%) and the cap per absence (20-30%), the damage (50%,
+    from the return on since 2026-12-15, so its cost is now play income and fix prices, not offline income), the fix price (15 minutes of income), the
+    shields at the start (2) and the max (3), the revenge bonus (+50%, coins only, user decision 2026-12-15) and its 24 hours; whether a theft from
+    an empty deposit should still damage a line (kept for now, user decision 2026-12-15); the simulated players' choice of revenge.
+  - **M10:** the animations of `docs/ui/defending.md` (§2.6 the raider taking the coins, the shield dome and BLOCKED stamp, the count-down of the
+    deposit and the "−$" float; §2.8 the damaged card's shake and smoke after "Welcome back", the pips emptying; §3 the crack, tint and smoke on the
+    stage, the sparks after a fix; §4.2 a found shield flying to the chip; §8 #11 the face in the revenge title); the revenge art (flames or a
+    fist, user decision D7); a scrolling raid log (4 entries shown, 10 kept; with 3 raids per absence one return can fill most of it); short raider
+    names ("Rex", "Rita") for the blocked row and messages (user decision 2026-12-15: M10); a REVENGE button
+    on the blocked row of "Welcome back" (revenge on a blocked raid is allowed, from the log); the one-time hint after the first theft; the "Fix" price
+    in the modal assumes the deposit is collected first (it is). Check every new screen at 320×568, 360×640 and 390×844 (not checked in a browser
+    by the implementer).
+  - **M9 (from the full M6 check):** revenge can pay far more than the theft it avenges (a Huge bag at +50% within the 15% loot cap, against a
+    theft of 20-30% of a deposit); decide whether revenge should relate to what was stolen. The visit length (60 s, `defense.visitSeconds`) is rough.
+  - **M10 (from the full M6 check):** the empty space under the theft card when the deposit is empty (and the empty "You were away" row after a
+    reload); check the "Too late for revenge" chip, the "Need energy" rows and the button-font "Fix" in a browser.
+  - **M8:** "Fix later" opens "Pay or watch an ad" (decision D5); shields from a rewarded ad.
+  - **M7:** a daily shield from the login.
+- **M10, from the browser re-check of M6:** revenge from a several-raids card targets the newest raider, who may have stolen nothing (the cap was used up);
+  it could pick the newest raider who actually stole.
+- **From the M6 final review (`docs/milestones/M6-review.md`):** M8: the "deposit collected ×2" ad goes through `collectDeposit` (it must count as a
+  visit), Fix by ad is a `free` option of `repairLine`, the ad shield uses `addShields`. M9: rename `absenceTheftCap` (it is now a cap until the next
+  collect). Highlight log: store the era or the safes in `raidEnded` so raids can be replayed.
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.
 
 ## Small UI follow-ups (from the M1 and M3 reviews)
@@ -162,8 +217,8 @@ other recommendations are **not decided yet**; each is brought to the user befor
 | # | Milestone |
 |---|---|
 | M4a (**done**) | All 6 eras, era change (Blueprints), goal button, simulator for 6 eras |
-| M4b | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
-| M6 | One raid at a time with an optional 2× or 3× stake (moved from M5); defending: incoming raids, shields, damage and repair, raid log, revenge |
+| M4b (**done**) | Help for stuck players, Turbo meter, short check that Turbo doesn't break the pace |
+| M6 (**done**) | One raid at a time with an optional 2× or 3× stake (moved from M5); defending: incoming raids, shields, damage and repair, raid log, revenge |
 | M7 | Daily login, missions (the Turbo meter too, if it moves out of M4) |
 | Android ad test (**moved to just before M8**, user decision 2026-12-10) | The game as an Android app in an emulator, with a rewarded test ad (Google's public test ids, no account). The real consent form and several ad networks need accounts, so they move to "Connect the accounts" (user decision 2026-12-12). One ad plugin only: AdMob first, LevelPlay as the backup if several networks don't work through AdMob. Pin its exact version; no copy in the repository unless we end up with LevelPlay (one maintainer). Java and the Android tools may be installed on the machine, outside the project folder, so other projects can use them (user decision; only these tools). Ask the user to accept the Android SDK licence before installing |
 | M8 | Ads and purchases **without any account** (user decision 2026-12-12): simulated ads, purchases, consent and analytics behind the same interfaces the real ones will use, including failures (no ad, cancelled, pending, refunded, restored, offline) |

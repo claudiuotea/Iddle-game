@@ -40,7 +40,9 @@ function withMoney({ coins = GOAL, deposit = 0, earned = 0 }: Money, eraIndex = 
 function changed(state: GameState, content = CONTENT): { state: GameState; event: Extract<GameEvent, { type: "eraChanged" }> } {
   const r = changeEra(state, content);
   if (!r.ok) throw new Error(r.reason);
-  expect(r.events).toHaveLength(1);
+  // Reaching the era of defending also gives shields (M6b).
+  const gained = r.state.defense.shields - state.defense.shields;
+  expect(r.events.slice(1)).toEqual(gained > 0 ? [{ type: "shieldsGained", amount: gained, source: "unlock" }] : []);
   return { state: r.state, event: r.events[0] as Extract<GameEvent, { type: "eraChanged" }> };
 }
 

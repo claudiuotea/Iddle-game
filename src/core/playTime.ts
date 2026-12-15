@@ -1,11 +1,11 @@
 /**
- * Everything that runs in seconds of play: help (help.ts), the Turbo meter and its cards (turbo.ts). Called for every
- * tick and tap. Time away only lets the Turbo rest (restWhileAway).
+ * Everything that runs in seconds of play: help (help.ts), the Turbo meter and its cards (turbo.ts), the visit that ends an
+ * absence (defense.ts). Called for every tick and tap. Time away only lets the Turbo rest (restWhileAway).
  */
 import type { Content, LineId } from "../content";
 import type { GameEvent } from "./events";
 import { drawCards } from "./turboDraw";
-import { eraReached, type GameState, type TurboState } from "./state";
+import { eraReached, type DefenseState, type GameState, type TurboState } from "./state";
 
 /** Adds to the meter, up to full; then its cards are drawn. Nothing is added while it rests or before its era. */
 function charged(state: GameState, turbo: TurboState, amount: number, content: Content): { turbo: TurboState; rngState: number; events: GameEvent[] } {
@@ -54,7 +54,19 @@ export function advancePlayTime(
     awakeSeconds * content.turbo.chargePerSecond + (taps * awakeSeconds) / dtSeconds,
     content,
   );
-  return { state: { ...state, help, turbo: meter.turbo, rngState: meter.rngState }, earned, events: [...events, ...meter.events] };
+  return {
+    state: { ...state, help, turbo: meter.turbo, rngState: meter.rngState, defense: visited(state.defense, dtSeconds, content) },
+    earned,
+    events: [...events, ...meter.events],
+  };
+}
+
+/** Play counts towards a real visit: once it has lasted defense.visitSeconds, the absence is over (defense.ts, user decision 2026-12-15). */
+function visited(defense: DefenseState, dtSeconds: number, content: Content): DefenseState {
+  const { absence } = defense;
+  if (absence === null) return defense;
+  const visitSeconds = absence.visitSeconds + dtSeconds;
+  return { ...defense, absence: visitSeconds >= content.defense.visitSeconds ? null : { ...absence, visitSeconds } };
 }
 
 /** An accepted tap: fills the meter, and moves a rush order on this vehicle forward (the next tick pays it). */

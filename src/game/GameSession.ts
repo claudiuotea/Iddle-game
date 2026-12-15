@@ -5,6 +5,7 @@
  */
 import type { ActionFailure, ActionResult } from "../core/actions";
 import { toAnalytics, type Analytics } from "../core/analytics";
+import { markRaidNewsSeen } from "../core/defense";
 import { changeEra } from "../core/eraChange";
 import type { GameEvent } from "../core/events";
 import { noteWallClock, returnFromAway, type AwayReport } from "../core/offline";
@@ -105,6 +106,15 @@ export class GameSession {
     const result = this.runIfSaving(changeEra);
     if (!result.ok) return result;
     return { ok: true, change: result.events.find((e) => e.type === "eraChanged")! };
+  }
+
+  /** "Welcome back" closed: its raid news has been seen, and is saved so it doesn't open again for them (M6b §3.7). */
+  seeRaidNews(): void {
+    if (this.newerVersion) return;
+    const seen = markRaidNewsSeen(this.current);
+    if (seen === this.current) return;
+    this.current = seen;
+    this.save();
   }
 
   /** Stamps the wall clock and saves. */

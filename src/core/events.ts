@@ -6,6 +6,7 @@ import { CONTENT, type Content, type LineId, type ShopItemId } from "../content"
 import type { EraRef } from "./eraChange";
 import type { AwayReport } from "./offline";
 import type { SafeDef } from "../content";
+import type { RaidKind } from "./state";
 import type { TurboCard } from "./turbo";
 
 export type GameEvent =
@@ -21,21 +22,30 @@ export type GameEvent =
   | { type: "rushOrderAccepted"; lineId: LineId; pays: number }
   | { type: "rushOrderDone"; lineId: LineId; pays: number }
   | { type: "turboFull" }
-  | { type: "raidStarted"; levelId: string; energy: number }
+  /** `energy`: what was paid (the level's cost × the bag size). */
+  | { type: "raidStarted"; levelId: string; stake: number; kind: RaidKind; energy: number }
   | { type: "safeOpened"; position: number; safe: SafeDef }
   | {
       type: "raidEnded";
       levelId: string;
       /** stopped: the player kept the loot early; finished: all safes allowed; alarm: the loot is lost. */
       outcome: "stopped" | "finished" | "alarm";
-      /** What was paid. */
+      stake: number;
+      kind: RaidKind;
+      /** What was paid: coins (with the bag size, at most the loot cap) and energy (with the bag size). */
       coins: number;
+      /** The plain units of loot, without the bag size or the cap. */
       units: number;
       energy: number;
       /** With the level, enough to show the raid again (highlight log). */
       seed: number;
       opened: number[];
     }
+  /** A raid on the player while away (defense.ts); `stolen` is 0 and `damagedLineId` null when a shield blocked it. */
+  | { type: "raided"; entryId: number; raiderId: string; outcome: "stolen" | "blocked"; stolen: number; damagedLineId: LineId | null; shieldsLeft: number }
+  | { type: "lineRepaired"; lineId: LineId; cost: number }
+  /** `unlock`: the era of defending was reached; `safe`: a shield safe of a raid. */
+  | { type: "shieldsGained"; amount: number; source: "unlock" | "safe" }
   | { type: "capsuleSent"; hours: number; pays: number }
   | { type: "capsuleCollected"; hours: number; pays: number }
   /** `amount`: money in the coin bag, or the most the sale can save; 0 for the boost. */

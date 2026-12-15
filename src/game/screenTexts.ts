@@ -134,3 +134,12 @@ export function goalStripData(view: Pick<GarageView, "goal" | "coins">, help: He
     wait: `${Math.ceil(help.secondsLeft)} s`,
   };
 }
+
+/**
+ * The places of the bottom bar's buttons after the Shop, in priority order (Raid, Turbo, Capsule, Log; user decision 2026-12-15): each shown
+ * one takes the next free place (1, 2, …), so there are no gaps; hidden ones get null.
+ */
+export function navPlaces(shown: readonly boolean[]): (number | null)[] {
+  let next = 1;
+  return shown.map((s) => (s ? next++ : null));
+}
