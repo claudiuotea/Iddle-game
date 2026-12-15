@@ -437,3 +437,69 @@ Impulsive in Galaxy, limit 40%); rules 0 of 25 missed. The principle holds: the 
 - **What counts as a visit (exploit finding 2):** the 30-minute grace restarts only after a real visit: the player **collects the deposit or stays about
   60 seconds** in the game. Glimpses shorter than that without a collect keep counting as the same absence. Numbers rough (M9).
 - **For M8 (already in GDD §12, "Deposit collected ×2"):** the user wants the ad bonus on the collected deposit; collecting with it counts as a visit.
+
+### As built: fixes after the full M6 check (implementer, 2026-12-15)
+Five commits on `m6-raids-defense` (`08e350f`, `ecb5862`, `d7606c2`, `6e46127`, and the docs). Tests 1206 (+2 expected fails) before, 1220
+(+2 expected fails) after; `npm test`, `npm run typecheck`, `npm run build` and `npm run build:test` pass.
+
+**Rules and money (core):**
+1. **What counts as a visit:** `defense.visitSeconds: 60`. New `defense.absence: { seconds, raids, visitSeconds } | null`: a return in mode
+   "deposit" opens or continues it; play (`advancePlayTime`, so every tick) adds to `visitSeconds` and ends it at 60 s; `collectDeposit` and an era
+   change end it. `creditAwayWithRaids` gives only the grace left (`graceSeconds − absence.seconds`) and counts the absence's raids on
+   (`maxRaidsPerAbsence` over all its returns). A return under a minute (mode "short") neither ends nor extends it.
+   **The clock-step `it.fails` in `src/core/m6.exploit.test.ts` stays:** its cheat collects at every 29-minute step, and a collect is a real visit
+   by the user's rule, so the steps still dodge the raids (same root cause and fix as the known rollback trick: server time). The 1-second glimpse
+   trick without a collect is closed (that test now expects the raids of one long absence).
+2. **Thefts until the next collect:** `defense.theft: { stolen, cap } | null` replaces the per-absence cap: drawn at the first theft after a collect,
+   kept across absences, cleared by `collectDeposit` and the era change. Each theft is limited to `cap × (deposit + stolen) − stolen`, so several
+   uncollected absences never take more than one long absence (tested: six 9-hour absences with a minute of play between and no collect).
+3. **Revenge raid without its log entry:** `RaidState.revengeEntryId` (revenge raids only). `normalizeRaid` keeps a revenge raid if its entry is
+   in the log (avenged, same raider), or has left a full log (its id older than every id there and below `nextLogId`); anything else is dropped as
+   forged. A revenge raid saved before the field existed takes the newest avenged entry of its raider, as before, or is dropped.
+4. **Simulator broken-rule checks** (`src/sim/m6.ts` `checkRaidRules`, called on every return): at most 3 raids per absence and in any 24 h,
+   thefts never negative or above the deposit, the thefts since the last collect within the top of the cap, coins held and energy never taken.
+   Counted from the return's events, with a float tolerance of 1 µs on the window (the first version flagged raids that came exactly when the
+   oldest left the window).
+
+**Screens (texts in `defenseTexts.ts`, `raidTexts.ts`, `raidCast.ts`, with tests):**
+5. Several thefts: "You were raided {n} times" / "and lost {$X}!" (or "but your deposit was empty."); one theft unchanged. `raidersText` is gone.
+   The card is built from the unseen log entries, so the load after a reload shows the same card.
+6. "You were away …" is left out when the return was under a minute (`awayLine`); the row stays empty (M10).
+7. "Too late for revenge" chip (cardDim fill, faint outline, muted small text, not interactive) in the REVENGE place when revenge ran out and wasn't taken.
+8. No bag affordable: the note "Not enough energy: a Small bag ×1 in {time}"; each level whose smallest bag the energy can't pay shows
+   "Need energy" with **its own** wait (Safe 1 energy, Bold 2, Reckless 3, so the times differ by row), disabled; a tap on a level says what the
+   smallest bag needs and when (`pickBagRefusal`). The same on the revenge sheet.
+9. Bag full: `raidContents` and the running view give an opened safe what went into the bag (the safe that filled it only the room left); the
+   opening animation and the end page use the raid with that safe opened. Closed safes keep their own amounts on the end page.
+10. Shields: `RunningRaidView.shields` (what the opened shield safes add now: none at the max or before the era of defending). The loot line, the
+    stop button and the end say "1 shield" (e.g. "Loot: 1 shield", "You got $5K, 2 energy and 1 shield!"; the tile keeps "+1 shield"); the raider
+    says its "found" line instead of "Haha, empty!".
+11. "Fix" on the damaged card in `FONT.button`; a revenge raider opens with "You again?!" (moment `again`, shocked face); the first "Turbo is
+    ready" message (and its sound) waits until "Welcome back" is closed, and is dropped if the card was picked meanwhile.
+
+**Deviations and notes**
+- **No save version change:** `absence`, `theft` and `revengeEntryId` are new fields in version 10 (M6 isn't merged yet). A v10 save without them
+  loads with none (no open absence, no theft since the collect, the revenge entry looked up as before); a wrong type is refused like other fields.
+- The loot sentences say "1 shield" (not "+1 shield"): "Loot: +1 shield" and "You got +1 shield!" read oddly. The tile keeps "+1 shield".
+- Not checked in a browser (the implementer doesn't use one): the chip, the empty away row, "Need energy" rows and the button-font "Fix".
+
+**Checker test files changed (each required by a decided rule):**
+- `src/core/m6b.qa.test.ts`: the revenge `it.fails` flipped to `it`; AC 12 expects `absence: null, theft: null` in a migrated defense; AC 3's "100
+  absences of 29 min add nothing" now plays 60 s between them instead of 30 s (30 s is no longer a visit).
+- `src/core/m3.qa.test.ts`, `src/core/m5b.qa.test.ts`: the migrated defense has `absence: null, theft: null`.
+- `src/core/m6.exploit.test.ts`: the glimpse test now asserts the glimpses meet the same raids as one 12 h absence (it asserted 0 raids).
+
+**Simulator.** `npm run sim -- --until galaxy --runs 100`: no S1-S4 problem (stuck 0, broken rules 0 with the new checks, S3 24.0% at most,
+Impulsive in Galaxy), rules 0 of 25 missed, guidelines 0 of 27 outside. `--m6-study incoming --runs 100`, as built, offline income lost (mean):
+
+| Type | Launch Pad | Orbit | Galaxy | Worst absence (max) |
+|---|---|---|---|---|
+| Active | 0.1% | 0.5% | 0.5% | 28.9% |
+| Optimizer | 2.5% | 0.1% | 6.8% | 29.3% |
+| Casual | 5.8% | 7.5% | 7.5% | 30.0% |
+| Impulsive | 4.4% | 4.5% | 3.4% | 29.5% |
+| Slow and steady | 8.1% | 16.8% | 14.3% | 30.0% |
+| Idle | 24.1% | 22.5% | 21.7% | 30.0% |
+
+The same as before the fixes, as expected: the simulated players collect at every return and play for minutes, so every return is a real visit and
+every theft cap starts after a collect. Fixes 1 and 2 only change players who glimpse without collecting.

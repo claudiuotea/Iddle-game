@@ -13,6 +13,10 @@ the open decisions). Next: the brief M6b check, then the full M6 check. **Theft 
 one absence take at most 20-30% of the deposit's coins (drawn once per absence). Only the deposit is stolen, never coins held or energy. Then
 (user, 2026-12-15): the damage starts at the return, and "Welcome back" shows the whole absence in one theft card. Simulator
 results in M6b "As built", "Rule change after the build"; 15% is no longer a hard target (user).
+**The full M6 check is done and its fixes are built** (2026-12-15, M6b.md "As built: fixes after the full M6 check"): a visit is a collect or about
+60 s of play (shorter glimpses continue the absence), thefts share one cap until the next collect, an open revenge raid survives its log entry
+leaving the log, simulator checks for being raided, and the screen findings (raid count card, Too late for revenge, Need energy, Bag full amounts,
+shields as loot, You again?!). Next: the architect's final review, then the merge.
 
 **M6 started 2026-12-14 on branch `m6-raids-defense`, in two parts (user decision):** M6a = the player's own raid (one at a time, 2×/3× stake, rest);
 M6b = defending (incoming raids, shields, damage and repair, raid log, revenge). Each part gets a brief check and stays on the branch; then one full
@@ -152,6 +156,10 @@ How deep each milestone is checked: `CLAUDE.md`, "How deep to check" (user decis
     on the blocked row of "Welcome back" (revenge on a blocked raid is allowed, from the log); the one-time hint after the first theft; the "Fix" price
     in the modal assumes the deposit is collected first (it is). Check every new screen at 320×568, 360×640 and 390×844 (not checked in a browser
     by the implementer).
+  - **M9 (from the full M6 check):** revenge can pay far more than the theft it avenges (a Huge bag at +50% within the 15% loot cap, against a
+    theft of 20-30% of a deposit); decide whether revenge should relate to what was stolen. The visit length (60 s, `defense.visitSeconds`) is rough.
+  - **M10 (from the full M6 check):** the empty space under the theft card when the deposit is empty (and the empty "You were away" row after a
+    reload); check the "Too late for revenge" chip, the "Need energy" rows and the button-font "Fix" in a browser.
   - **M8:** "Fix later" opens "Pay or watch an ad" (decision D5); shields from a rewarded ad.
   - **M7:** a daily shield from the login.
 - **Before launch:** one full cheating check, and a full playtest from a new game by the user and by other people.

@@ -262,6 +262,9 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 ### 9.1 How often (controlled by the game while raiders are bots; built in M6b)
 
 - You can only be raided **while away**, never while playing, and only after a **30-minute grace period** in each absence.
+- **What counts as a visit** (user decision 2026-12-15, after the full M6 check): an absence ends only with a real visit, meaning the player
+  **collects the deposit or plays about 60 seconds**. A shorter look at the game without a collect continues the same absence: its grace isn't
+  given again and its raids count on. (Collecting with the M8 ad bonus also counts as a visit.)
 - **A counter of time away:** a raid is due after **2 hours** of counted time away (the grace period doesn't count). The counter adds up over
   absences, so many short absences bring the same raids as one long one; it starts again at 0 after each raid.
 - **Limits** (user decision 2026-12-15): at most **3 raids per absence** and at most **3 raids in any 24 hours** of game time, blocked ones
@@ -279,10 +282,11 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 | 1 or more shields | The raid uses up 1 shield. Nothing else happens. |
 | 0 shields | The raider steals **30–50% of the deposit at that moment**, within the absence's cap (below), and **damages one line** with a mechanic, chosen at random (if none is damaged already). |
 
-- **One cap per absence** (user decision 2026-12-15): all thefts of one absence together take at most a share of the deposit's coins (what it holds
-  plus what they already took), **20–30%**, drawn once per absence at its first theft (seeded, so it survives a reload). A theft takes its
-  30–50% draw, limited by what is left of that cap. With these numbers the first theft takes the whole cap of what the deposit holds, and later
-  thefts of the same absence take the cap's share of what it earned since. So the player always keeps at least 70–80% of the deposit's coins.
+- **One cap until the next collect** (user decisions 2026-12-15): all thefts since the last collect together take at most a share of the deposit's
+  coins (what it holds plus what they already took), **20–30%**, drawn once at the first of them (seeded, so it survives a reload). A theft takes
+  its 30–50% draw, limited by what is left of that cap. With these numbers the first theft takes the whole cap of what the deposit holds, and
+  later thefts take the cap's share of what it earned since. So several absences without a collect can't lose more than one long absence, and
+  the player always keeps at least 70–80% of the deposit's coins. Collecting (or an era change) starts a new cap.
 - Only the deposit is stolen: never the coins the player holds, and never energy. A revenge raid's bonus is on coins only.
 - A theft from an empty deposit still damages a line (it steals nothing).
 - **Damaged line:** pays **50%**, in play and away, until fixed. **The damage starts when the player comes back** (user decision 2026-12-15): a
@@ -291,10 +295,11 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
 - **Fix** (the word on screen, decision D1; "repair" already names the vehicle jobs): costs **15 minutes of normal income**, whichever line it is.
   From M8 also one rewarded ad ("Fix later" opens "Pay or watch an ad"). An era change ends the damage (the lines start over).
 - Only one line can be damaged at a time.
-- **"Welcome back"** shows the deposit first, then the news of the **whole absence** in one card (user decision 2026-12-15): the total stolen and
-  who took it, "Rocket Rita and 2 others stole $30.1K / and damaged your Jet! / Your Jet earns half until fixed.", with **Fix** and **Revenge** (on
-  the newest thief; the others from the log); blocked raids as one row ("Your shield stopped Rocket Rita!", "Your shields stopped 2 raids!") with the shields left.
-  Every button collects first.
+- **"Welcome back"** shows the deposit first, then the news of the **whole absence** in one card (user decisions 2026-12-15): one theft names
+  its raider ("Rocket Rita stole $30.1K / and damaged your Jet! / Your Jet earns half until fixed."); several say how often and how much ("You were
+  raided 3 times / and lost $1.43ab!"), and who it was is seen on Revenge and in the log. **Fix** and **Revenge** (on the newest thief; the others
+  from the log; "Too late for revenge" once it ran out); blocked raids as one row ("Your shield stopped Rocket Rita!", "Your shields stopped 2
+  raids!") with the shields left. Every button collects first. The same card opens at load for news not seen before a reload.
 - **Raid log:** the newest raids (10 are kept, 4 shown until M10) with time ago, outcome, amount, damaged line and Revenge (time left), "Avenged" or
   "too late".
 
@@ -419,10 +424,11 @@ Begins in the **Launch Pad** (era 4), together with shields and revenge. Before 
    | Parameter | Starting value | Range to test |
    |---|---|---|
    | Grace period before you can be raided | 30 min | 0–120 min |
+   | Play that counts as a visit (ends an absence; a collect does too) | 60 s | 30–180 s |
    | Raid frequency while away | 1 per 2 h | 1 per 1–6 h |
    | Maximum raids per absence (and per 24 h) | 3 (3) | 1–4 |
    | Share of the deposit stolen per theft | 30–50% | 10–60% |
-   | Theft cap per absence (share of the deposit's coins) | 20–30% | 10–40% |
+   | Theft cap until the next collect (share of the deposit's coins) | 20–30% | 10–40% |
    | Damage output and repair cost | 50% output, 15% of last level-up | 25–75% output, 5–30% |
    | Raid loot unit U (minutes of the raider's income) | 1 min | 0.5–5 min |
    | Safe tables (prizes and odds for each risk level) | §8.2 | several variants |
