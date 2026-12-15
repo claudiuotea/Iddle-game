@@ -1,11 +1,11 @@
 /**
  * Everything that runs in seconds of play: help (help.ts), the Turbo meter and its cards (turbo.ts), the visit that ends an
- * absence (defense.ts). Called for every tick and tap. Time away only lets the Turbo rest (restWhileAway).
+ * absence (defense.ts) and makes a real visit for the day (daily.ts). Called for every tick and tap. Time away only lets the Turbo rest (restWhileAway).
  */
 import type { Content, LineId } from "../content";
 import type { GameEvent } from "./events";
 import { drawCards } from "./turboDraw";
-import { eraReached, type DefenseState, type GameState, type TurboState } from "./state";
+import { eraReached, type DailyState, type DefenseState, type GameState, type TurboState } from "./state";
 
 /** Adds to the meter, up to full; then its cards are drawn. Nothing is added while it rests or before its era. */
 function charged(state: GameState, turbo: TurboState, amount: number, content: Content): { turbo: TurboState; rngState: number; events: GameEvent[] } {
@@ -55,7 +55,14 @@ export function advancePlayTime(
     content,
   );
   return {
-    state: { ...state, help, turbo: meter.turbo, rngState: meter.rngState, defense: visited(state.defense, dtSeconds, content) },
+    state: {
+      ...state,
+      help,
+      turbo: meter.turbo,
+      rngState: meter.rngState,
+      defense: visited(state.defense, dtSeconds, content),
+      daily: visitedToday(state.daily, dtSeconds, content),
+    },
     earned,
     events: [...events, ...meter.events],
   };
@@ -67,6 +74,23 @@ function visited(defense: DefenseState, dtSeconds: number, content: Content): De
   if (absence === null) return defense;
   const visitSeconds = absence.visitSeconds + dtSeconds;
   return { ...defense, absence: visitSeconds >= content.defense.visitSeconds ? null : { ...absence, visitSeconds } };
+}
+
+/** The same visit rule for the day (daily.ts): a day and its streak day start only on a real visit, and visit gifts come only on one. */
+function visitedToday(daily: DailyState, dtSeconds: number, content: Content): DailyState {
+  if (daily.visitSeconds === null) return daily;
+  const visitSeconds = daily.visitSeconds + dtSeconds;
+  return { ...daily, visitSeconds: visitSeconds >= content.defense.visitSeconds ? null : visitSeconds };
+}
+
+/**
+ * Fills the Turbo meter at once (a daily reward), and draws its cards. Nothing happens before its era, while it rests, or when it is full:
+ * `filled` says whether it did.
+ */
+export function fillTurbo(state: GameState, content: Content): { state: GameState; filled: boolean; events: GameEvent[] } {
+  const { turbo, rngState, events } = charged(state, state.turbo, content.turbo.tapsToFill - state.turbo.charge, content);
+  if (turbo === state.turbo) return { state, filled: false, events: [] };
+  return { state: { ...state, turbo, rngState }, filled: true, events };
 }
 
 /** An accepted tap: fills the meter, and moves a rush order on this vehicle forward (the next tick pays it). */

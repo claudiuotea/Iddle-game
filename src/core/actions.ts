@@ -58,7 +58,17 @@ export type ActionFailure =
   /** startRevenge: no raid log entry with this id. */
   | "unknownEntry"
   /** startRevenge: already taken, or too long ago. */
-  | "revengeOver";
+  | "revengeOver"
+  /** Daily actions before the first day has started. */
+  | "noDay"
+  /** claimDayGift: today's gift was taken. */
+  | "alreadyClaimed"
+  /** claimGift: no visit gift is ready (all taken today, too soon after the last, or not on a real visit). */
+  | "giftNotReady"
+  /** winBackStreak: no broken streak can be won back today. */
+  | "noWinBack"
+  /** winBackStreak "missions": today's missions aren't all done. */
+  | "winBackNotEarned";
 
 export type ActionResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; reason: ActionFailure };
 

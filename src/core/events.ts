@@ -6,6 +6,8 @@ import { CONTENT, type Content, type LineId, type ShopItemId } from "../content"
 import type { EraRef } from "./eraChange";
 import type { AwayReport } from "./offline";
 import type { SafeDef } from "../content";
+import type { PaidReward } from "./daily";
+import type { PerkDef } from "../content";
 import type { ShieldSource } from "./shields";
 import type { RaidKind } from "./state";
 import type { TurboCard } from "./turbo";
@@ -47,6 +49,16 @@ export type GameEvent =
   | { type: "lineRepaired"; lineId: LineId; cost: number }
   /** `unlock`: the era of defending was reached; `safe`: a shield safe of a raid; `daily`: the day gift; `bonus`: the all-three bonus. */
   | { type: "shieldsGained"; amount: number; source: ShieldSource }
+  /** A new local day started on a real visit (daily.ts): `streak` is the count after it. */
+  | { type: "dayStarted"; day: number; daysPlayed: number; streak: number }
+  /** A missed day broke the streak of `was` days; it can be won back today if `winBackPossible`. */
+  | { type: "streakBroken"; was: number; winBackPossible: boolean }
+  | { type: "streakWonBack"; count: number; via: "missions" | "ad" }
+  /** The streak reached a milestone: its gift every time, its perk only the first time ever (else null). */
+  | { type: "streakMilestone"; day: number; perk: PerkDef | null; gift: PaidReward }
+  | { type: "dayGiftClaimed"; daysPlayed: number; gift: PaidReward }
+  /** A visit gift, given by itself on a real visit: `number` is its number today. */
+  | { type: "giftClaimed"; number: number; gift: PaidReward }
   | { type: "capsuleSent"; hours: number; pays: number }
   | { type: "capsuleCollected"; hours: number; pays: number }
   /** `amount`: money in the coin bag, or the most the sale can save; 0 for the boost. */

@@ -2,8 +2,199 @@
  * The day, the streak and its win-back, milestones, day gifts and visit gifts (GDD §11, docs/milestones/M7.md §3). Core never reads a
  * clock: the game passes the local day in (localDay, with the time-zone offset from src/game/clock.ts).
  */
-import { CONTENT, type Content } from "../content";
-import type { DailyMission, DailyState, GameState } from "./state";
+import { CONTENT, type CoinReward, type Content, type Reward, type StreakMilestoneDef } from "../content";
+import { eraGoalCost, fail, type ActionResult } from "./actions";
+import { addEnergy } from "./energy";
+import type { GameEvent } from "./events";
+import { normalState } from "./modifiers";
+import { fillTurbo } from "./playTime";
+import { addEarnings, playIncomePerSecond } from "./production";
+import { addShields, type ShieldSource } from "./shields";
+import { eraReached, type DailyMission, type DailyState, type GameState, type StreakState } from "./state";
+
+const MS_PER_MINUTE = 60_000;
+const MS_PER_DAY = 86_400_000;
+
+/** The local calendar day of a wall-clock time: whole days since 1970-01-01 in the player's time zone. */
+export function localDay(wallMs: number, utcOffsetMinutes: number): number {
+  return Math.floor((wallMs + utcOffsetMinutes * MS_PER_MINUTE) / MS_PER_DAY);
+}
+
+/** What a reward gave: coins (fallbacks included), energy, whether the Turbo meter was filled, shields. */
+export interface PaidReward {
+  coins: number;
+  energy: number;
+  turbo: boolean;
+  shields: number;
+}
+
+/** Coins as seconds of normal income (no boost, no damage), at most a share of the era goal; `times` of them. */
+function coinsOf(state: GameState, reward: CoinReward | undefined, times: number, content: Content): number {
+  if (reward === undefined || !(times > 0)) return 0;
+  const income = playIncomePerSecond(normalState(state), content);
+  return times * Math.min(income * reward.incomeSeconds, eraGoalCost(state, content) * reward.maxGoalShare);
+}
+
+/**
+ * Pays a reward (M7 §3.6). Coins count for Blueprints (addEarnings). Energy from the era of raids on, above the refill's maximum if needed (up
+ * to the most rewards may reach); the Turbo meter filled from its era on, unless it rests or is full; shields through addShields. A part that
+ * can't be given is paid as its coin fallback (content.daily.fallbacks).
+ */
+export function payReward(
+  state: GameState,
+  reward: Reward,
+  source: ShieldSource,
+  content: Content = CONTENT,
+): { state: GameState; paid: PaidReward; events: GameEvent[] } {
+  const { fallbacks } = content.daily;
+  let s = state;
+  let coins = coinsOf(state, reward.coins, 1, content);
+  const events: GameEvent[] = [];
+
+  const energyWanted = Math.max(0, Math.floor(reward.energy ?? 0));
+  let energy = 0;
+  if (energyWanted > 0 && eraReached(s, content.raids.era, content)) {
+    const after = addEnergy(s.energy, energyWanted, content);
+    energy = Math.max(0, after.amount - s.energy.amount);
+    s = { ...s, energy: after };
+  }
+  coins += coinsOf(state, fallbacks.energy, energyWanted - energy, content);
+
+  let turbo = false;
+  if (reward.turbo === true) {
+    const filled = fillTurbo(s, content);
+    if (filled.filled) {
+      s = filled.state;
+      turbo = true;
+      events.push(...filled.events);
+    } else {
+      coins += coinsOf(state, fallbacks.turbo, 1, content);
+    }
+  }
+
+  const shieldsWanted = Math.max(0, Math.floor(reward.shields ?? 0));
+  const shielded = addShields(s, shieldsWanted, source, content);
+  s = shielded.state;
+  events.push(...shielded.events);
+  coins += coinsOf(state, fallbacks.shields, shieldsWanted - shielded.gained, content);
+
+  return { state: addEarnings(s, coins, content), paid: { coins, energy, turbo, shields: shielded.gained }, events };
+}
+
+/** What a reward would pay now, without paying it. */
+export function rewardValue(state: GameState, reward: Reward, content: Content = CONTENT): PaidReward {
+  return payReward(state, reward, "daily", content).paid;
+}
+
+/** The milestone a streak day reaches, or null. After the last one in content: one every repeatEveryDays, with its gift and no perk. */
+export function milestoneAt(day: number, content: Content = CONTENT): StreakMilestoneDef | null {
+  const { milestones, repeatEveryDays } = content.daily.streak;
+  const found = milestones.find((m) => m.day === day);
+  if (found) return found;
+  const last = milestones[milestones.length - 1];
+  if (last === undefined || day <= last.day || (day - last.day) % repeatEveryDays !== 0) return null;
+  return { day, perk: null, gift: last.gift };
+}
+
+/** The streak has reached `count`: the milestone's gift every time, its perk only the first time ever (decision N). */
+function reachMilestone(state: GameState, content: Content): { state: GameState; events: GameEvent[] } {
+  const { streak } = state.daily;
+  const milestone = milestoneAt(streak.count, content);
+  if (milestone === null) return { state, events: [] };
+  const newPerk = milestone.perk !== null && !streak.perks.includes(milestone.day);
+  const perks = newPerk ? [...streak.perks, milestone.day].sort((a, b) => a - b) : streak.perks;
+  const withPerk = { ...state, daily: { ...state.daily, streak: { ...streak, perks } } };
+  const gift = payReward(withPerk, milestone.gift, "daily", content);
+  return {
+    state: gift.state,
+    events: [{ type: "streakMilestone", day: milestone.day, perk: newPerk ? milestone.perk : null, gift: gift.paid }, ...gift.events],
+  };
+}
+
+/**
+ * The streak on a new local day `today` after `day` (M7 §3.2). The next day adds 1. After a gap the streak breaks only if at least
+ * breakMinGameSeconds of game time passed since the last streak day as well (a time-zone jump over the date line doesn't break it); a broken
+ * streak of 2 or more days can be won back today if at most winBackMaxMissedDays were missed.
+ */
+function nextStreak(state: GameState, today: number, content: Content): { streak: StreakState; events: GameEvent[] } {
+  const { day, streak, lastStreakSeconds } = state.daily;
+  const rules = content.daily.streak;
+  const longEnough = lastStreakSeconds === null || state.elapsedSeconds - lastStreakSeconds >= rules.breakMinGameSeconds;
+  if (day === null || streak.count === 0) return { streak: { ...streak, count: 1, best: Math.max(1, streak.best), winBack: null }, events: [] };
+  if (today === day + 1 || !longEnough) {
+    const count = streak.count + 1;
+    return { streak: { ...streak, count, best: Math.max(count, streak.best), winBack: null }, events: [] };
+  }
+  const missed = today - day - 1;
+  const winBackPossible = streak.count >= 2 && missed <= rules.winBackMaxMissedDays;
+  return {
+    streak: { ...streak, count: 1, winBack: winBackPossible ? { count: streak.count, day: today } : null },
+    events: [{ type: "streakBroken", was: streak.count, winBackPossible }],
+  };
+}
+
+/**
+ * Starts a new local day (M7 §3.1), but only on a real visit (a collect, or defense.visitSeconds of play since the return; user decision L):
+ * the streak moves on, today's day gift can be claimed once, visit gifts start over, and missions are drawn. Nothing happens on the same day,
+ * or on an earlier one: the stored day is a high-water mark against a clock set back. A stored day more than one ahead of today is pulled
+ * back to tomorrow (like the clock debt), so a wrong clock never locks a player out for long. The game calls it at the start, at every return
+ * and once per tick.
+ */
+export function startDay(state: GameState, today: number, content: Content = CONTENT): { state: GameState; events: GameEvent[] } {
+  if (!Number.isInteger(today)) throw new RangeError(`today must be a whole day, got ${today}`);
+  const { daily } = state;
+  if (daily.day !== null && daily.day > today + 1) {
+    // The win-back belonged to the day that was pulled back.
+    return { state: { ...state, daily: { ...daily, day: today + 1, streak: { ...daily.streak, winBack: null } } }, events: [] };
+  }
+  if (daily.visitSeconds !== null || (daily.day !== null && today <= daily.day)) return { state, events: [] };
+
+  const next = nextStreak(state, today, content);
+  const daysPlayed = daily.daysPlayed + 1;
+  const started: GameState = {
+    ...state,
+    daily: {
+      ...daily,
+      day: today,
+      daysPlayed,
+      lastStreakSeconds: state.elapsedSeconds,
+      giftClaimed: false,
+      missions: [],
+      allDonePaid: false,
+      visitGifts: 0,
+      streak: next.streak,
+    },
+  };
+  const milestone = reachMilestone(started, content);
+  return {
+    state: milestone.state,
+    events: [{ type: "dayStarted", day: today, daysPlayed, streak: next.streak.count }, ...next.events, ...milestone.events],
+  };
+}
+
+/** Today's missions are all done. */
+export function missionsAllDone(state: GameState, content: Content = CONTENT): boolean {
+  const { missions } = state.daily;
+  return (
+    missions.length === content.daily.missionsPerDay &&
+    missions.every((m) => m.progress >= (content.daily.missions.find((d) => d.id === m.id)?.target ?? Number.POSITIVE_INFINITY))
+  );
+}
+
+/**
+ * Wins back today's broken streak (M7 §3.2): the old count + 1 (today counts), and any milestone that reaches. Two ways to the same result:
+ * "missions" (the free way: today's missions all done) and "ad" (M8's rewarded ad; never for money). Once per break.
+ */
+export function winBackStreak(state: GameState, via: "missions" | "ad", content: Content = CONTENT): ActionResult {
+  const { daily } = state;
+  const { winBack } = daily.streak;
+  if (winBack === null || winBack.day !== daily.day) return fail("noWinBack");
+  if (via === "missions" && !missionsAllDone(state, content)) return fail("winBackNotEarned");
+  const count = winBack.count + 1;
+  const streak = { ...daily.streak, count, best: Math.max(count, daily.streak.best), winBack: null };
+  const milestone = reachMilestone({ ...state, daily: { ...daily, streak } }, content);
+  return { ok: true, state: milestone.state, events: [{ type: "streakWonBack", count, via }, ...milestone.events] };
+}
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 const count = (v: number, max = Number.MAX_SAFE_INTEGER): number => clamp(Math.floor(v), 0, max);

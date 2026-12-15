@@ -131,7 +131,8 @@ export function returnFromAway(
   } else {
     mode = "deposit";
     const credit = creditAwayWithRaids(next, awaySeconds, content);
-    next = credit.state;
+    // A new visit: it becomes a real one for the day with a collect or a minute of play (daily.ts).
+    next = { ...credit.state, daily: { ...credit.state.daily, visitSeconds: 0 } };
     ({ creditedSeconds, earned, raidIds } = credit);
     raided = credit.events;
     events = credit.completed.map((c) => ({ type: "repairsCompleted", ...c, via: "away" }));

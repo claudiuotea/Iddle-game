@@ -93,6 +93,8 @@ describe("the new run (AC 2)", () => {
       stats: { coinsEarnedThisRun: 0, totalTaps: 12 },
       deposit: { amount: 0, filledSeconds: 0, capLevel: 3 },
       wallClock: { lastSeenMs: 9000, firstSeenMs: 1000 },
+      // An era change is played: the visit is a real one for the day (M7).
+      daily: { ...createInitialState(1).daily, visitSeconds: null },
     });
   });
 

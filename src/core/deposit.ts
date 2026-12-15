@@ -28,7 +28,8 @@ export function collectDeposit(state: GameState, content: Content = CONTENT): Ac
   if (!(amount > 0)) return fail("depositEmpty");
   // Collecting is a real visit: the absence ends, and the thefts start over with the deposit (user decisions 2026-12-15).
   const defense = { ...state.defense, absence: null, theft: null };
-  const next = addEarnings({ ...state, deposit: { ...state.deposit, amount: 0, filledSeconds: 0 }, defense }, amount, content);
+  const daily = { ...state.daily, visitSeconds: null };
+  const next = addEarnings({ ...state, deposit: { ...state.deposit, amount: 0, filledSeconds: 0 }, defense, daily }, amount, content);
   return { ok: true, state: next, events: [{ type: "depositCollected", amount }] };
 }
 

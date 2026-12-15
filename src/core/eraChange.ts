@@ -142,7 +142,9 @@ export function changeEra(state: GameState, content: Content = CONTENT): ActionR
   const unpaid = cannotPay(state, cost);
   if (unpaid) return fail(unpaid);
   // Not through addEarnings: the moved money already counted in the old run.
-  const started = startEra(state, { ...next, blueprints: blueprintsAfter, coins: carried }, content);
+  const moved = startEra(state, { ...next, blueprints: blueprintsAfter, coins: carried }, content);
+  // An era change is played: like the absence (PRESTIGE_RULES), the visit counts as a real one for the day (daily.ts).
+  const started = { ...moved, daily: { ...moved.daily, visitSeconds: null } };
   const events: GameEvent[] = [{ type: "eraChanged", from, to, cost, earned, blueprints, blueprintsAfter, carried, leftBehind: leftover - carried }];
   // Reaching the era of defending gives the first shields (startEra).
   const shields = started.defense.shields - state.defense.shields;

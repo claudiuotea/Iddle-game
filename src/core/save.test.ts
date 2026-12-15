@@ -28,7 +28,8 @@ function playedState(): GameState {
   return s;
 }
 
-const EMPTY_M4B = { help: createInitialState(0).help, turbo: createInitialState(0).turbo };
+/** What the migrations from before M4b give: nobody stuck, an empty Turbo, and (M7) no day yet. */
+const EMPTY_M4B = { help: createInitialState(0).help, turbo: createInitialState(0).turbo, daily: createInitialState(0).daily };
 
 describe("save", () => {
   it("round-trips a played state exactly (AC 16)", () => {
@@ -717,7 +718,8 @@ describe("save version 11: the day, the streak and missions (M7 §3.5, AC 15)", 
   it("keeps the daily state through an era change (PRESTIGE_RULES)", () => {
     const s = played();
     const changed = ok(changeEra({ ...s, coins: eraGoalCost(s, LIVE) }, LIVE));
-    expect(changed.daily).toEqual(s.daily);
+    // An era change is played, so the visit counts as a real one.
+    expect(changed.daily).toEqual({ ...s.daily, visitSeconds: null });
     expect(changed.review).toEqual(s.review);
   });
 });
