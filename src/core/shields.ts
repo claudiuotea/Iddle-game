@@ -4,13 +4,14 @@
  */
 import { CONTENT, type Content } from "../content";
 import type { GameEvent } from "./events";
+import { perks } from "./perks";
 import { eraReached, type GameState } from "./state";
 
 export type ShieldSource = "unlock" | "safe" | "daily" | "bonus";
 
-/** The most shields this player can hold. */
-export function shieldsMax(_state: Pick<GameState, "eraIndex">, content: Content = CONTENT): number {
-  return content.shields.max;
+/** The most shields this player can hold: the streak perk's slot adds one (perks.ts). */
+export function shieldsMax(state: Pick<GameState, "daily">, content: Content = CONTENT): number {
+  return content.shields.max + Math.floor(perks(state, content).shieldSlots);
 }
 
 /** A shield count fitted to the rules: a whole number in [0, max]. */
@@ -19,7 +20,7 @@ export function clampShields(shields: number, max: number): number {
 }
 
 /** How many more shields fit now: none before the era of defending. */
-export function shieldsRoom(state: Pick<GameState, "eraIndex" | "defense">, content: Content = CONTENT): number {
+export function shieldsRoom(state: Pick<GameState, "eraIndex" | "defense" | "daily">, content: Content = CONTENT): number {
   if (!eraReached(state, content.defense.era, content)) return 0;
   return Math.max(0, shieldsMax(state, content) - state.defense.shields);
 }

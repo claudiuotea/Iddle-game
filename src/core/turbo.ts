@@ -79,6 +79,6 @@ export function pickTurboCard(state: GameState, card: TurboCard, content: Conten
       return picked({ ...state, turbo: { ...turbo, sale: { savingLeft: maxSaving, secondsLeft: seconds, started: false } } }, maxSaving);
     }
     case "energy":
-      return picked({ ...state, turbo, energy: addEnergy(state.energy, view.energy.amount, content) }, view.energy.amount);
+      return picked({ ...state, turbo, energy: addEnergy(state, view.energy.amount, content) }, view.energy.amount);
   }
 }

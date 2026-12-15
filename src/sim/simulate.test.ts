@@ -13,7 +13,7 @@ import { ok } from "../core/testing";
 import { pickTurboCard } from "../core/turbo";
 import { patchContent } from "./patch";
 import { EXTRA_PRESETS, PRESETS, findPreset, playerSeed, type PlayerTraits } from "./players";
-import { simulatePlayer, type RecordedAction, type SimOptions } from "./simulate";
+import { simulatePlayer, withAllPerks, type RecordedAction, type SimOptions } from "./simulate";
 import { stopsRaid } from "./strategy";
 import { slowed, slowedEras, withFirstEra } from "./testing";
 
@@ -397,5 +397,18 @@ describe("several eras (M4a §5.2)", () => {
     expect(play(changed, 5)).toEqual(play("casual", 5));
     const laterEras = (traits: PlayerTraits) => Array.from({ length: 10 }, (_, player) => play(traits, player, all).total.purchases);
     expect(laterEras(changed)).not.toEqual(laterEras(findPreset("casual")));
+  });
+});
+
+describe("all streak perks (M7 §3.3)", () => {
+  it("withAllPerks owns every perk of the content, and its players earn more in the same time with no broken rule", () => {
+    const owned = withAllPerks(createInitialState(1, ERAS), ERAS).daily.streak;
+    expect(owned.perks).toEqual(ERAS.daily.streak.milestones.filter((m) => m.perk !== null).map((m) => m.day));
+    expect(owned.best).toBe(Math.max(...owned.perks));
+    const options: SimOptions = { content: ERAS, seed: 3, mode: "fast", until: { kind: "days", days: 2 } };
+    const plain = simulatePlayer(findPreset("active"), options);
+    const perked = simulatePlayer(findPreset("active"), { ...options, allPerks: true });
+    expect(perked.brokenRules).toEqual([]);
+    expect(perked.total.earned).toBeGreaterThan(plain.total.earned);
   });
 });

@@ -490,7 +490,7 @@ function normalize(raw: GameState, content: Content): GameState {
     recentTapTimes,
     help,
     turbo,
-    energy: normalizeEnergy(state.energy, content),
+    energy: normalizeEnergy(state, content),
     raid: normalizeRaid({ ...withLines, shopOwned, defense }, content),
     raidRestSeconds: normalizeRaidRest(state, content),
     capsule: normalizeCapsule(state, content),

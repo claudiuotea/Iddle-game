@@ -54,7 +54,7 @@ export function payReward(
   const energyWanted = Math.max(0, Math.floor(reward.energy ?? 0));
   let energy = 0;
   if (energyWanted > 0 && eraReached(s, content.raids.era, content)) {
-    const after = addEnergy(s.energy, energyWanted, content);
+    const after = addEnergy(s, energyWanted, content);
     energy = Math.max(0, after.amount - s.energy.amount);
     s = { ...s, energy: after };
   }

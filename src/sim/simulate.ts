@@ -16,6 +16,7 @@ import { isMeaningful, type GameEvent } from "../core/events";
 import { acceptRushOrder, getHelp } from "../core/help";
 import { withoutBoosts } from "../core/modifiers";
 import { noteWallClock, returnFromAway } from "../core/offline";
+import { energyRefill } from "../core/perks";
 import { lineStats, tapProgress, tickWithEvents, tickWithPlay } from "../core/production";
 import { applyPurchase, type PurchaseOption } from "../core/purchases";
 import { capsuleWorth, collectCapsule, sendCapsule } from "../core/capsule";
@@ -53,6 +54,15 @@ export interface SimOptions {
   start?: EraStart;
   /** Take the M6 study's measurements (src/sim/m6.ts): being raided, repairs, revenge, wasted energy. The rules are the game's either way. */
   m6?: boolean;
+  /** Every streak perk from the start (M7 §3.3): how much can they change the pacing? */
+  allPerks?: boolean;
+}
+
+/** The same state owning every streak perk of the content (a streak as long as the last milestone with a perk). */
+export function withAllPerks(state: GameState, content: Content): GameState {
+  const perks = content.daily.streak.milestones.filter((m) => m.perk !== null).map((m) => m.day);
+  const best = Math.max(state.daily.streak.best, ...perks);
+  return { ...state, daily: { ...state.daily, streak: { ...state.daily.streak, best, perks } } };
 }
 
 /** A real action of an exact run, at its game time (for the replay test). */
@@ -190,7 +200,8 @@ class PlayerRun {
     this.visitRng = streams.visits;
     this.savingRng = streams.saving;
     this.noRaids = withoutIncomingRaids(options.content);
-    this.state = options.start ? startState(options.seed, options.start, options.content) : createInitialState(options.seed, options.content);
+    const first = options.start ? startState(options.seed, options.start, options.content) : createInitialState(options.seed, options.content);
+    this.state = options.allPerks ? withAllPerks(first, options.content) : first;
     const { until } = options;
     if (until.kind === "era" && eraIndexOf(until.era, options.content) < this.state.eraIndex) throw new Error(`the run starts after "${until.era}"`);
     this.startCoins = this.state.coins;
@@ -407,7 +418,7 @@ class PlayerRun {
     if (this.state.turbo.charge < this.content.turbo.tapsToFill) return;
     const turbo = getTurbo(this.state, this.content);
     if (!turbo.full) return;
-    const card = chooseCard(turbo, this.choice, this.visitEnd - this.visitSeconds, this.state.energy.amount >= this.content.raids.energy.max);
+    const card = chooseCard(turbo, this.choice, this.visitEnd - this.visitSeconds, this.state.energy.amount >= energyRefill(this.state, this.content).max);
     const picked = pickTurboCard(this.state, card, this.content);
     if (!picked.ok) throw new Error(`card failed: ${picked.reason}`);
     this.record?.push({ atSeconds: this.state.elapsedSeconds, kind: "card", card });
@@ -433,7 +444,7 @@ class PlayerRun {
     // Cheap checks first: this runs at every look.
     if (!eraReached(state, era, this.content) || state.raid !== null) return null;
     if (state.energy.amount < Math.min(...levels.map((l) => l.energy))) return null;
-    if (spends === "lateInEra" ? state.coins < eraGoalCost(state, this.content) / 2 : spends !== "atOnce" && state.energy.amount < this.content.raids.energy.max) return null;
+    if (spends === "lateInEra" ? state.coins < eraGoalCost(state, this.content) / 2 : spends !== "atOnce" && state.energy.amount < energyRefill(state, this.content).max) return null;
     const bag = (stakes: { stake: number; canStart: boolean }[]) =>
       stakes.filter((s) => s.canStart && (this.traits.raids.stake === "biggest" || s.stake === 1)).at(-1)?.stake ?? null;
     for (const entry of [...state.defense.log].reverse()) {
@@ -613,7 +624,7 @@ class PlayerRun {
     }
     if (flying) wait = Math.min(wait, capsule.secondsLeft);
     // The end of the rest, or the next energy once the rest is over.
-    const { refillSeconds } = this.content.raids.energy;
+    const { refillSeconds } = energyRefill(this.state, this.content);
     if (!raids && this.state.raidRestSeconds > 0) wait = Math.min(wait, this.state.raidRestSeconds);
     else if (!raids && this.wantsRaid({ ...this.state, energy: { amount: this.state.energy.amount + 1, refillSeconds: 0 } })) {
       wait = Math.min(wait, refillSeconds - this.state.energy.refillSeconds);
@@ -690,7 +701,7 @@ class PlayerRun {
     const seconds = state.elapsedSeconds - before.elapsedSeconds;
     if (!this.options.m6 || seconds <= 0 || !eraReached(before, this.content.raids.era, this.content)) return;
     // Only refills happen while time passes: what the time could refill, minus what it did.
-    const { refillSeconds } = this.content.raids.energy;
+    const { refillSeconds } = energyRefill(before, this.content);
     const refilled = state.energy.amount - before.energy.amount + (state.energy.refillSeconds - before.energy.refillSeconds) / refillSeconds;
     this.era.m6.energyWasted += Math.max(0, seconds / refillSeconds - refilled);
   }

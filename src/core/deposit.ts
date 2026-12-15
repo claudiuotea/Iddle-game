@@ -5,12 +5,13 @@
 import { CONTENT, type Content } from "../content";
 import { cannotPay, fail, purchased, type ActionResult } from "./actions";
 import { addEarnings } from "./production";
+import { perks } from "./perks";
 import { roundPrice } from "./price";
 import { eraReached, type GameState } from "./state";
 
-/** Most production seconds the deposit holds at its current cap level. */
-export function depositCapSeconds(state: Pick<GameState, "deposit">, content: Content = CONTENT): number {
-  return capLevelDef(state.deposit.capLevel, content).hours * 3600;
+/** Most production seconds the deposit holds at its current cap level, with the streak perks' extra time (every level). */
+export function depositCapSeconds(state: Pick<GameState, "deposit" | "daily">, content: Content = CONTENT): number {
+  return capLevelDef(state.deposit.capLevel, content).hours * 3600 + perks(state, content).depositSeconds;
 }
 
 function capLevelDef(capLevel: number, content: Content): Content["deposit"]["capLevels"][number] {

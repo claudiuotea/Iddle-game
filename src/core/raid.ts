@@ -10,6 +10,7 @@ import { addEnergy, refillEnergy, secondsUntilEnergy } from "./energy";
 import type { GameEvent } from "./events";
 import { normalState } from "./modifiers";
 import { addEarnings, playIncomePerSecond } from "./production";
+import { energyRefill } from "./perks";
 import { createRng, type Rng } from "./rng";
 import { addShields, shieldsMax, shieldsRoom } from "./shields";
 import { RAID_KINDS, eraReached, type DefenseState, type GameState, type RaidKind, type RaidLogEntry, type RaidState } from "./state";
@@ -239,7 +240,7 @@ function levelViews(state: GameState, kind: RaidKind, free: boolean, content: Co
 export function getRaids(state: GameState, content: Content = CONTENT): RaidsView {
   const open = eraReached(state, content.raids.era, content);
   const { amount, refillSeconds } = state.energy;
-  const { max, refillSeconds: perEnergy } = content.raids.energy;
+  const { max, refillSeconds: perEnergy } = energyRefill(state, content);
   const levels = levelViews(state, "normal", open && state.raid === null && state.raidRestSeconds === 0, content);
   const rest = open && state.raidRestSeconds > 0 ? state.raidRestSeconds : 0;
   return {
@@ -376,7 +377,7 @@ function endRaid(state: GameState, raid: RaidState, outcome: "stopped" | "finish
     ...shielded.state,
     raid: null,
     raidRestSeconds: raid.kind === "normal" ? content.raids.restSeconds : state.raidRestSeconds,
-    energy: addEnergy(state.energy, energy, content),
+    energy: addEnergy(state, energy, content),
   };
   const events: GameEvent[] = [...before, { type: "raidEnded", levelId, outcome, stake: raid.stake, kind: raid.kind, coins, units, energy, seed, opened }, ...shielded.events];
   return { ok: true, state: addEarnings(ended, coins, content), events };

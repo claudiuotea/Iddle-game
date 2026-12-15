@@ -3,6 +3,7 @@
  * milestones. Later systems (damage, boosts) only add sources to activeModifiers; the rest stays the same.
  */
 import { CONTENT, type Content, type LineId, type Milestone, type Modifier, type ModifierStat } from "../content";
+import { perks } from "./perks";
 import { currentEra, type GameState } from "./state";
 
 export function activeModifiers(state: GameState, content: Content = CONTENT): Modifier[] {
@@ -11,6 +12,9 @@ export function activeModifiers(state: GameState, content: Content = CONTENT): M
   if (state.blueprints > 0) {
     modifiers.push({ stat: "pay", target: "all", multiplier: 1 + content.prestige.incomePerBlueprint * state.blueprints });
   }
+  // Streak perks (perks.ts): permanent, so part of the normal income, like Blueprints.
+  const { incomeShare } = perks(state, content);
+  if (incomeShare > 0) modifiers.push({ stat: "pay", target: "all", multiplier: 1 + incomeShare });
   if (state.turbo.boostSeconds > 0) modifiers.push({ stat: "pay", target: "all", multiplier: content.turbo.boostMultiplier });
   // A line damaged by a raider (defense.ts) pays less until it is repaired: in play, away, and in every waiting time.
   const damaged = state.defense.damagedLineId;

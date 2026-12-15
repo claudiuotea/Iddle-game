@@ -51,6 +51,7 @@ const HELP = `Usage: npm run sim -- [options]
   --workers <n>            worker threads (default: half the processor threads, at most 8)
   --save-eras <dir>        only write one save file per era, at its beginning (see README.md)
   --json <file>            also write the results as JSON, e.g. sim-reports/x.json
+  --all-perks              every player owns every streak perk from the start (M7: how much they change the pacing)
   --m6-study <part>        the M6 study (docs/milestones/M6-sim.md): all or incoming (the same since M6a); with --runs, --seed and --set only
 `;
 
@@ -103,6 +104,7 @@ function readArguments() {
         workers: { type: "string" },
         json: { type: "string" },
         "m6-study": { type: "string" },
+        "all-perks": { type: "boolean" },
       },
     }),
   );
@@ -239,7 +241,7 @@ async function main(): Promise<void> {
   const untilEra = args.until ?? playedEra;
   if (fromArguments(() => eraIndexOf(untilEra, content)) < eraIndexOf(playedEra, content)) throw new UsageError(`--until ${untilEra} comes before --era ${playedEra}`);
   const until: SimOptions["until"] = args.days === undefined ? { kind: "era", era: untilEra } : { kind: "days", days: integer("days", args.days, 1) };
-  const options: SimOptions = { content, seed, mode: args.exact ? "exact" : "fast", until, ...(start ? { start } : {}) };
+  const options: SimOptions = { content, seed, mode: args.exact ? "exact" : "fast", until, ...(start ? { start } : {}), ...(args["all-perks"] ? { allPerks: true } : {}) };
   const later = playedEra !== firstEra;
   const runs = args.runs === undefined ? (args.compare && later ? LATER_ERA_COMPARE_RUNS : DEFAULT_RUNS) : integer("runs", args.runs, 1);
   const chosen = chosenCrowds(args, runs);
@@ -249,6 +251,7 @@ async function main(): Promise<void> {
     `${args.compare ? "fast against exact" : `${options.mode} mode`}, seed ${seed}`,
     ...(start ? [`from the beginning of ${nameOf(playedEra)} with ${start.blueprints} Blueprints`] : []),
     until.kind === "days" ? `${until.days} days` : start || untilEra !== firstEra ? `until the goal of ${nameOf(untilEra)}` : "until the goal",
+    ...(args["all-perks"] ? ["all streak perks"] : []),
     ...(args.set ?? []),
   ].join(", ");
   const json: Record<string, unknown> = { settings };
