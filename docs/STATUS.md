@@ -5,7 +5,8 @@ Last updated: 2026-12-15 (M6 merged). Updated at the end of every milestone.
 ## Resume here
 **M6 (raids and defending) is done and merged into `main`** (2026-12-15). Final review: `docs/milestones/M6-review.md`. Next:
 1. **Package updates, one at a time, between milestones** (user: wait until after the M6 merge): Phaser 4.3.0 from about 2026-12-24, alone, and check the
-   flicker; then Vite, tsx and @types/node; then TypeScript 7 as a short task of its own. Checked 2026-12-15: 0 vulnerabilities.
+   flicker; then Vite, tsx and @types/node. **TypeScript 7.0.2 done (2026-12-15)**: no config or code changes needed, typecheck about 5x faster.
+   Checked 2026-12-15: 0 vulnerabilities.
 2. **M7, starting with a plan** for the user's approval: daily login, missions, the daily shield, and the user's idea of small bonuses for coming back often.
    From the M6 review: one `addShields` in `defense.ts` for every shield source, and a content test that the raid log holds at least the daily raid limit.
 
