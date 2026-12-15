@@ -135,7 +135,8 @@ function nextStreak(state: GameState, today: number, content: Content): { streak
 
 /**
  * Starts a new local day (M7 §3.1), but only on a real visit (a collect, or defense.visitSeconds of play since the return; user decision L):
- * the streak moves on, today's day gift can be claimed once, visit gifts start over, and missions are drawn. Nothing happens on the same day,
+ * the streak moves on, today's day gift can be claimed once, visit gifts start over, and missions are drawn. On a real visit it then gives a
+ * ready visit gift (claimGift), also on a day already started: visit gifts come by themselves. Nothing else happens on the same day,
  * or on an earlier one: the stored day is a high-water mark against a clock set back. A stored day more than one ahead of today is pulled
  * back to tomorrow (like the clock debt), so a wrong clock never locks a player out for long. The game calls it at the start, at every return
  * and once per tick.
@@ -147,7 +148,8 @@ export function startDay(state: GameState, today: number, content: Content = CON
     // The win-back belonged to the day that was pulled back.
     return { state: { ...state, daily: { ...daily, day: today + 1, streak: { ...daily.streak, winBack: null } } }, events: [] };
   }
-  if (daily.visitSeconds !== null || (daily.day !== null && today <= daily.day)) return { state, events: [] };
+  if (daily.visitSeconds !== null) return { state, events: [] };
+  if (daily.day !== null && today <= daily.day) return visitGift(state, content);
 
   const next = nextStreak(state, today, content);
   const daysPlayed = daily.daysPlayed + 1;
@@ -166,10 +168,62 @@ export function startDay(state: GameState, today: number, content: Content = CON
     },
   };
   const milestone = reachMilestone(started, content);
+  const gift = visitGift(milestone.state, content);
   return {
-    state: milestone.state,
-    events: [{ type: "dayStarted", day: today, daysPlayed, streak: next.streak.count }, ...next.events, ...milestone.events],
+    state: gift.state,
+    events: [{ type: "dayStarted", day: today, daysPlayed, streak: next.streak.count }, ...next.events, ...milestone.events, ...gift.events],
   };
+}
+
+/** Gives a ready visit gift (claimGift), if there is one. */
+function visitGift(state: GameState, content: Content): { state: GameState; events: GameEvent[] } {
+  const r = claimGift(state, content);
+  return r.ok ? r : { state, events: [] };
+}
+
+/** The day gift of today: by days played, repeating (never by the streak: a break never makes it smaller). */
+export function dayGiftOf(daysPlayed: number, content: Content = CONTENT): Reward {
+  const gifts = content.daily.dayGifts;
+  return gifts[(((Math.max(1, daysPlayed) - 1) % gifts.length) + gifts.length) % gifts.length]!;
+}
+
+/**
+ * Takes today's day gift (M7 §3.6): the gift of dayGiftOf, and the daily shields through addShields (from the era of defending on, up to the
+ * max; none is paid as coins instead). Once per local day.
+ */
+export function claimDayGift(state: GameState, content: Content = CONTENT): ActionResult {
+  const { daily } = state;
+  if (daily.day === null) return fail("noDay");
+  if (daily.giftClaimed) return fail("alreadyClaimed");
+  const claimed = { ...state, daily: { ...daily, giftClaimed: true } };
+  const gift = payReward(claimed, dayGiftOf(daily.daysPlayed, content), "daily", content);
+  const shields = addShields(gift.state, content.daily.dailyShields, "daily", content);
+  return {
+    ok: true,
+    state: shields.state,
+    events: [{ type: "dayGiftClaimed", daysPlayed: daily.daysPlayed, gift: { ...gift.paid, shields: gift.paid.shields + shields.gained } }, ...gift.events, ...shields.events],
+  };
+}
+
+/** Whether a visit gift can be given now: on a real visit, fewer than perDay today, and gapSeconds of game time after the last one. */
+export function giftReady(state: GameState, content: Content = CONTENT): boolean {
+  const { daily } = state;
+  const { perDay, gapSeconds } = content.daily.gifts;
+  if (daily.day === null || daily.visitSeconds !== null || daily.visitGifts >= perDay) return false;
+  return daily.lastGiftSeconds === null || state.elapsedSeconds - daily.lastGiftSeconds >= gapSeconds;
+}
+
+/**
+ * A visit gift (M7 §3.6, user decision: given by itself on a real visit; startDay calls it). The first of a day is ready at once; a ready one
+ * isn't lost at midnight (the gap is game time).
+ */
+export function claimGift(state: GameState, content: Content = CONTENT): ActionResult {
+  if (state.daily.day === null) return fail("noDay");
+  if (!giftReady(state, content)) return fail("giftNotReady");
+  const number = state.daily.visitGifts + 1;
+  const counted = { ...state, daily: { ...state.daily, visitGifts: number, lastGiftSeconds: state.elapsedSeconds } };
+  const gift = payReward(counted, content.daily.gifts.reward, "daily", content);
+  return { ok: true, state: gift.state, events: [{ type: "giftClaimed", number, gift: gift.paid }, ...gift.events] };
 }
 
 /** Today's missions are all done. */

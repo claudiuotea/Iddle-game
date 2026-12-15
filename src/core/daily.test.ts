@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTENT } from "../content";
-import { localDay, milestoneAt, startDay, winBackStreak } from "./daily";
+import { claimDayGift, claimGift, dayGiftOf, giftReady, localDay, milestoneAt, payReward, rewardValue, startDay, winBackStreak } from "./daily";
 import { collectDeposit } from "./deposit";
 import { changeEra } from "./eraChange";
 import { eraGoalCost } from "./actions";
+import { normalState } from "./modifiers";
+import { playIncomePerSecond } from "./production";
+import { shieldsMax } from "./shields";
 import { startState, typicalStart } from "./eraStart";
 import { returnFromAway } from "./offline";
 import { tick } from "./production";
@@ -43,15 +46,18 @@ describe("localDay (M7 §3.1)", () => {
 });
 
 describe("startDay: the day starts on a real visit (M7 §3.1, decision L)", () => {
-  it("starts the first day of a new game only after a minute of play: streak 1, gift ready, visit gifts reset (AC 1)", () => {
+  it("starts the first day of a new game only after a minute of play: streak 1, gift ready, the first visit gift given (AC 1)", () => {
     const fresh = createInitialState(1);
     expect(startDay(fresh, DAY)).toEqual({ state: fresh, events: [] });
     const played = tick(fresh, CONTENT.defense.visitSeconds);
     expect(played.daily.visitSeconds).toBeNull();
     const { state, events } = startDay(deepFreeze(played), DAY);
-    expect(state.daily).toMatchObject({ day: DAY, daysPlayed: 1, giftClaimed: false, visitGifts: 0, lastStreakSeconds: played.elapsedSeconds });
+    expect(state.daily).toMatchObject({ day: DAY, daysPlayed: 1, giftClaimed: false, visitGifts: 1, lastGiftSeconds: played.elapsedSeconds, lastStreakSeconds: played.elapsedSeconds });
     expect(state.daily.streak).toEqual({ count: 1, best: 1, perks: [], winBack: null });
-    expect(events).toEqual([{ type: "dayStarted", day: DAY, daysPlayed: 1, streak: 1 }]);
+    expect(events).toEqual([
+      { type: "dayStarted", day: DAY, daysPlayed: 1, streak: 1 },
+      { type: "giftClaimed", number: 1, gift: { coins: expect.any(Number), energy: 0, turbo: false, shields: 0 } },
+    ]);
   });
 
   it("counts play towards the real visit, and a collect makes it real at once", () => {
@@ -78,19 +84,19 @@ describe("startDay: the day starts on a real visit (M7 §3.1, decision L)", () =
     expect(on(s, DAY, 3600).state.daily).toEqual(on(s, DAY, 3600).state.daily);
     expect(on(s, DAY, 3600).events).toEqual([]);
     expect(on(s, DAY, 3600).state.daily.daysPlayed).toBe(1);
-    expect(on(s, DAY - 1).events).toEqual([]);
-    expect(on(s, DAY - 1).state.daily).toEqual(s.daily);
+    expect(on(s, DAY - 1, 3600).events).toEqual([]);
+    expect(on(s, DAY - 1, 3600).state.daily).toEqual(s.daily);
     // Further back, the stored day is pulled back to the clock's tomorrow; still no day starts.
-    expect(on(s, DAY - 5).events).toEqual([]);
-    expect(on(s, DAY - 5).state.daily).toMatchObject({ day: DAY - 4, daysPlayed: 1 });
+    expect(on(s, DAY - 5, 3600).events).toEqual([]);
+    expect(on(s, DAY - 5, 3600).state.daily).toMatchObject({ day: DAY - 4, daysPlayed: 1 });
   });
 
   it("pulls a stored day far ahead back to tomorrow, so a wrong clock never locks the player out for long (AC 7)", () => {
     const ahead = on(inEra("garage"), DAY + 400).state;
-    const pulled = on(ahead, DAY);
+    const pulled = on(ahead, DAY, 3600);
     expect(pulled.events).toEqual([]);
     expect(pulled.state.daily.day).toBe(DAY + 1);
-    expect(on(pulled.state, DAY + 1).events).toEqual([]);
+    expect(on(pulled.state, DAY + 1).events.some((e) => e.type === "dayStarted")).toBe(false);
     expect(on(pulled.state, DAY + 2).state.daily).toMatchObject({ day: DAY + 2, daysPlayed: 2 });
   });
 
@@ -218,7 +224,8 @@ describe("milestones and perks (M7 §3.3, AC 5)", () => {
     const event = r.events.find((e) => e.type === "streakMilestone");
     expect(event).toMatchObject({ day: 7, perk: m.perk, gift: { energy: m.gift.energy, turbo: false, shields: 0 } });
     expect(event?.type === "streakMilestone" && event.gift.coins).toBeGreaterThan(0);
-    expect(r.state.energy.amount).toBe(six.energy.amount + m.gift.energy!);
+    // The milestone's energy, and the visit gift's.
+    expect(r.state.energy.amount).toBe(six.energy.amount + m.gift.energy! + CONTENT.daily.gifts.reward.energy!);
     expect(r.state.coins).toBeGreaterThan(six.coins);
   });
 
@@ -244,5 +251,151 @@ describe("milestones and perks (M7 §3.3, AC 5)", () => {
     const r = on(six, DAY + 6);
     expect(r.state.energy).toEqual(six.energy);
     expect(r.events.find((e) => e.type === "streakMilestone")).toMatchObject({ gift: { energy: 0 } });
+  });
+});
+
+describe("rewards (M7 §3.6, AC 9)", () => {
+  const coinsFor = (s: GameState, incomeSeconds: number, maxGoalShare: number) =>
+    Math.min(playIncomePerSecond(normalState(s)) * incomeSeconds, eraGoalCost(s) * maxGoalShare);
+
+  it("pays coins as normal income × seconds, at most a share of the goal, the same with damage or a boost; they count for Blueprints", () => {
+    const s = inEra("launchPad");
+    const reward = { coins: { incomeSeconds: 300, maxGoalShare: 0.005 } };
+    const expected = coinsFor(s, 300, 0.005);
+    expect(rewardValue(s, reward).coins).toBe(expected);
+    const hurt = { ...s, turbo: { ...s.turbo, boostSeconds: 100 }, defense: { ...s.defense, damagedLineId: Object.keys(s.lines)[0]! } };
+    expect(rewardValue(hurt, reward).coins).toBe(expected);
+    const paid = payReward(s, reward, "daily");
+    expect(paid.state.coins).toBe(s.coins + expected);
+    expect(paid.state.stats.coinsEarnedThisRun).toBe(s.stats.coinsEarnedThisRun + expected);
+    // A tiny goal share caps it.
+    expect(rewardValue(s, { coins: { incomeSeconds: 1e9, maxGoalShare: 0.001 } }).coins).toBe(eraGoalCost(s) * 0.001);
+  });
+
+  it("gives energy above the refill's maximum up to the rewards' limit, and the rest as coins", () => {
+    const s = { ...inEra("workshop"), energy: { amount: CONTENT.raids.energy.max, refillSeconds: 0 } };
+    expect(payReward(s, { energy: 3 }, "daily").state.energy.amount).toBe(CONTENT.raids.energy.max + 3);
+    const top = { ...s, energy: { amount: CONTENT.raids.energy.maxWithRewards - 1, refillSeconds: 0 } };
+    const r = payReward(top, { energy: 3 }, "daily");
+    expect(r.state.energy.amount).toBe(CONTENT.raids.energy.maxWithRewards);
+    expect(r.paid).toEqual({ coins: 2 * coinsFor(top, 120, 0.002), energy: 1, turbo: false, shields: 0 });
+  });
+
+  it("pays energy, Turbo and shields as their coin fallbacks before their eras", () => {
+    const s = inEra("garage");
+    const { fallbacks } = CONTENT.daily;
+    const r = payReward(s, { energy: 2, turbo: true, shields: 1 }, "bonus");
+    const expected = 2 * coinsFor(s, fallbacks.energy.incomeSeconds, fallbacks.energy.maxGoalShare) + coinsFor(s, fallbacks.turbo.incomeSeconds, fallbacks.turbo.maxGoalShare) + coinsFor(s, fallbacks.shields.incomeSeconds, fallbacks.shields.maxGoalShare);
+    expect(r.paid).toEqual({ coins: expected, energy: 0, turbo: false, shields: 0 });
+    expect(r.state.energy).toEqual(s.energy);
+    expect(r.state.turbo).toEqual(s.turbo);
+    expect(r.events).toEqual([]);
+  });
+
+  it("fills the Turbo meter and draws its cards; while it rests or is full it pays coins", () => {
+    const s = inEra("factory");
+    const r = payReward(s, { turbo: true }, "daily");
+    expect(r.paid.turbo).toBe(true);
+    expect(r.state.turbo.charge).toBe(CONTENT.turbo.tapsToFill);
+    expect(r.state.turbo.cards.length).toBe(CONTENT.turbo.cardsOffered);
+    expect(r.events).toEqual([{ type: "turboFull" }]);
+    expect(payReward(r.state, { turbo: true }, "daily").paid).toMatchObject({ turbo: false, coins: expect.any(Number) });
+    const resting = { ...s, turbo: { ...s.turbo, restSeconds: 100 } };
+    expect(payReward(resting, { turbo: true }, "daily").paid.turbo).toBe(false);
+    expect(payReward(resting, { turbo: true }, "daily").paid.coins).toBeGreaterThan(0);
+  });
+
+  it("gives shields through addShields with its source, and coins for those that don't fit", () => {
+    const s = { ...inEra("launchPad"), defense: { ...inEra("launchPad").defense, shields: CONTENT.shields.max - 1 } };
+    const r = payReward(s, { shields: 2 }, "bonus");
+    expect(r.state.defense.shields).toBe(CONTENT.shields.max);
+    expect(r.events).toEqual([{ type: "shieldsGained", amount: 1, source: "bonus" }]);
+    expect(r.paid.shields).toBe(1);
+    expect(r.paid.coins).toBe(coinsFor(s, CONTENT.daily.fallbacks.shields.incomeSeconds, CONTENT.daily.fallbacks.shields.maxGoalShare));
+  });
+});
+
+describe("the day gift (M7 §3.6, AC 2 and 8)", () => {
+  it("fails before the first day, pays once a day, and again after midnight in play", () => {
+    expect(claimDayGift(inEra("garage"))).toEqual({ ok: false, reason: "noDay" });
+    const s = on(inEra("garage"), DAY).state;
+    const r = claimDayGift(deepFreeze(s));
+    expect(r.ok && r.state.daily.giftClaimed).toBe(true);
+    expect(r.ok && r.state.coins).toBeGreaterThan(s.coins);
+    expect(r.ok && r.events[0]).toMatchObject({ type: "dayGiftClaimed", daysPlayed: 1 });
+    expect(claimDayGift(ok(r))).toEqual({ ok: false, reason: "alreadyClaimed" });
+    // Midnight while playing: the visit is still real, the next day starts at once.
+    const next = startDay({ ...ok(r), elapsedSeconds: ok(r).elapsedSeconds + 600 }, DAY + 1).state;
+    expect(next.daily.giftClaimed).toBe(false);
+    expect(claimDayGift(next).ok).toBe(true);
+  });
+
+  it("follows days played, whatever the streak", () => {
+    const gifts = CONTENT.daily.dayGifts;
+    expect(dayGiftOf(1)).toBe(gifts[0]);
+    expect(dayGiftOf(gifts.length)).toBe(gifts[gifts.length - 1]);
+    expect(dayGiftOf(gifts.length + 2)).toBe(gifts[1]);
+    // A break doesn't send the gifts back to the first.
+    const broken = on(streakOf(3), DAY + 5, 3 * DAY_SECONDS).state;
+    expect(broken.daily).toMatchObject({ daysPlayed: 4, streak: { count: 1 } });
+    const r = ok(claimDayGift(broken));
+    expect(r.daily.daysPlayed).toBe(4);
+  });
+
+  it("adds the daily shield from the Launch Pad on, up to the max (4 with the perk); none before and no coins for it", () => {
+    const pad = on(inEra("launchPad"), DAY).state;
+    const r = claimDayGift(pad);
+    expect(r.ok && r.state.defense.shields).toBe(pad.defense.shields + CONTENT.daily.dailyShields);
+    expect(r.ok && r.events).toContainEqual({ type: "shieldsGained", amount: 1, source: "daily" });
+    const full = { ...pad, defense: { ...pad.defense, shields: shieldsMax(pad) } };
+    const atMax = claimDayGift(full);
+    expect(atMax.ok && atMax.state.defense.shields).toBe(CONTENT.shields.max);
+    expect(atMax.ok && atMax.events.some((e) => e.type === "shieldsGained")).toBe(false);
+    expect(atMax.ok && atMax.state.coins).toBe(ok(claimDayGift(pad)).coins);
+    const perked = { ...full, daily: { ...full.daily, streak: { ...full.daily.streak, best: 100, perks: [100] } } };
+    expect(ok(claimDayGift(perked)).defense.shields).toBe(CONTENT.shields.max + 1);
+    const factory = on(inEra("factory"), DAY).state;
+    expect(ok(claimDayGift(factory)).defense.shields).toBe(0);
+  });
+});
+
+describe("visit gifts: given by themselves on a real visit (M7 §3.6, AC 10)", () => {
+  const { perDay, gapSeconds } = CONTENT.daily.gifts;
+
+  it("gives the first of a day at once, then one per real visit at least the gap apart, at most perDay a day", () => {
+    let s = on(inEra("workshop"), DAY).state;
+    expect(s.daily.visitGifts).toBe(1);
+    // Not ready before the gap.
+    expect(claimGift(s)).toEqual({ ok: false, reason: "giftNotReady" });
+    expect(startDay({ ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds - 1 }, DAY).events).toEqual([]);
+    for (let n = 2; n <= perDay; n++) {
+      const r = startDay({ ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds }, DAY);
+      expect(r.events).toEqual([{ type: "giftClaimed", number: n, gift: expect.objectContaining({ energy: 1 }) }]);
+      s = r.state;
+    }
+    expect(startDay({ ...s, elapsedSeconds: s.elapsedSeconds + 10 * gapSeconds }, DAY).events).toEqual([]);
+  });
+
+  it("comes only on a real visit", () => {
+    const s = on(inEra("workshop"), DAY).state;
+    const later = { ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds, daily: { ...s.daily, visitSeconds: 0 } };
+    expect(giftReady(later)).toBe(false);
+    expect(startDay(later, DAY).events).toEqual([]);
+    expect(claimGift(later)).toEqual({ ok: false, reason: "giftNotReady" });
+    expect(startDay(tick(later, CONTENT.defense.visitSeconds), DAY).events.map((e) => e.type)).toEqual(["giftClaimed"]);
+    expect(claimGift(createInitialState(1))).toEqual({ ok: false, reason: "noDay" });
+  });
+
+  it("keeps a ready gift over midnight, and counts it on the new day", () => {
+    let s = on(inEra("workshop"), DAY).state;
+    s = startDay({ ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds }, DAY).state;
+    s = startDay({ ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds }, DAY).state;
+    expect(s.daily.visitGifts).toBe(perDay);
+    // Just after midnight, an hour after the last one: the new day's first comes once the gap has passed.
+    const midnight = startDay({ ...s, elapsedSeconds: s.elapsedSeconds + 3600 }, DAY + 1);
+    expect(midnight.state.daily.visitGifts).toBe(0);
+    expect(midnight.events.some((e) => e.type === "giftClaimed")).toBe(false);
+    const later = startDay({ ...midnight.state, elapsedSeconds: s.elapsedSeconds + gapSeconds }, DAY + 1);
+    expect(later.events).toEqual([{ type: "giftClaimed", number: 1, gift: expect.any(Object) }]);
   });
 });
