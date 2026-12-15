@@ -19,7 +19,9 @@ import {
   newestOpenRevenge,
   openRevenges,
   raidNewsTexts,
-  raidersText,
+  TOO_LATE_FOR_REVENGE,
+  awayLine,
+  revengeTooLateOn,
   revengeBonusText,
   revengeButtonTexts,
   revengeLevelTexts,
@@ -124,29 +126,37 @@ describe("Welcome back with raid news (defending.md §2, §7.1)", () => {
     expect(two.blocked?.text).toBe("Your shields stopped 2 raids!");
   });
 
-  it("shows all unseen thefts as one card: the total, who took it, the damage; revenge and face go to the newest (user, 2026-12-15)", () => {
+  it("shows several unseen thefts as one card: how often and how much; revenge and face go to the newest (user decisions, 2026-12-15)", () => {
     const rex = (id: number, over: Partial<RaidLogView> = {}) => entry({ id, raiderId: "rex", raiderName: "Rex Ratchet", stolen: 1_000, damagedLineName: null, ...over });
     // Three raiders, the oldest one damaged the Jet; a blocked raid keeps its own row; a seen theft doesn't count.
     const three = raidNewsTexts(
       defense([entry({ id: 4, raiderName: "Captain Countdown", raiderId: "countdown", stolen: 600, damagedLineName: null }), rex(3), entry({ id: 2, outcome: "blocked", stolen: 0, damagedLineName: null }), entry({ id: 1 }), rex(0, { seen: true, stolen: 9e9 })]),
     )!;
-    expect(three.theft).toEqual({ entryId: 4, raiderId: "countdown", line1: "Captain Countdown and 2 others stole $14K", line2: "and damaged your Jet!", line3: "Your Jet earns half until fixed." });
+    expect(three.theft).toEqual({ entryId: 4, raiderId: "countdown", line1: "You were raided 3 times", line2: "and lost $14K!", line3: "Your Jet earns half until fixed." });
     expect(three.blocked?.text).toBe("Your shield stopped Rocket Rita!");
     expect(three.leftAfterRaid).toBe(true);
-    // Two raiders.
-    expect(raidNewsTexts(defense([rex(2), entry()]))!.theft?.line1).toBe("Rex Ratchet and 1 other stole $13.4K");
-    // One raider twice.
-    expect(raidNewsTexts(defense([rex(2), rex(1)]))!.theft?.line1).toBe("Rex Ratchet stole $2K in 2 raids");
+    // Two raiders, or one raider twice: the same card.
+    expect(raidNewsTexts(defense([rex(2), entry()]))!.theft).toMatchObject({ line1: "You were raided 2 times", line2: "and lost $13.4K!" });
+    expect(raidNewsTexts(defense([rex(2), rex(1)]))!.theft).toMatchObject({ line1: "You were raided 2 times", line2: "and lost $2K!" });
     // Only empty deposits: nothing stolen, nothing left "after the raid".
     const empty = raidNewsTexts(defense([rex(2, { stolen: 0 }), entry({ stolen: 0 })]))!;
-    expect([empty.theft?.line1, empty.theft?.line2]).toEqual(["Rex Ratchet and 1 other found your deposit empty,", "but damaged your Jet!"]);
+    expect([empty.theft?.line1, empty.theft?.line2, empty.theft?.line3]).toEqual(["You were raided 2 times", "but your deposit was empty.", "Your Jet earns half until fixed."]);
     expect(empty.leftAfterRaid).toBe(false);
+    // The card's lines stay short at every count (the longest money text included).
+    const many = raidNewsTexts(defense([rex(3, { stolen: 1.43e33 }), rex(2), rex(1)]))!;
+    expect(many.theft?.line1.length).toBeLessThanOrEqual(24);
+    expect(many.theft?.line2.length).toBeLessThanOrEqual(24);
   });
 
-  it("names the raiders: the newest thief, then how many others", () => {
-    expect(raidersText(["Rex Ratchet"])).toBe("Rex Ratchet");
-    expect(raidersText(["Rex Ratchet", "Rocket Rita"])).toBe("Rex Ratchet and 1 other");
-    expect(raidersText(["Rex Ratchet", "Rocket Rita", "Captain Countdown"])).toBe("Rex Ratchet and 2 others");
+  it("says when revenge ran out on the card, and leaves out the time away of a reload", () => {
+    expect(TOO_LATE_FOR_REVENGE).toBe("Too late for revenge");
+    expect(revengeTooLateOn(entry({ revengeSecondsLeft: null }))).toBe(true);
+    expect(revengeTooLateOn(entry({ revengeSecondsLeft: null, revenged: true }))).toBe(false);
+    expect(revengeTooLateOn(entry({ revengeSecondsLeft: 60 }))).toBe(false);
+    expect(awayLine(0.1)).toBeNull();
+    expect(awayLine(59)).toBeNull();
+    expect(awayLine(60)).toBe("You were away 1m");
+    expect(awayLine(3 * HOUR + 120)).toBe("You were away 3h 02m");
   });
 
   it("works on the core's view", () => {
@@ -169,7 +179,7 @@ describe("Welcome back with raid news (defending.md §2, §7.1)", () => {
       },
     };
     expect(getDefense(two).thefts).toMatchObject({ count: 2, stolen: 750, newestId: 2 });
-    expect(raidNewsTexts(getDefense(two))?.theft).toMatchObject({ entryId: 2, raiderId: "rex", line1: `${getDefense(two).thefts!.raiderNames[0]} and 1 other stole $750` });
+    expect(raidNewsTexts(getDefense(two))?.theft).toMatchObject({ entryId: 2, raiderId: "rex", line1: "You were raided 2 times", line2: "and lost $750!" });
   });
 });
 

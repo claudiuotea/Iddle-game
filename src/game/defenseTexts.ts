@@ -130,15 +130,11 @@ export interface RaidNewsTexts {
   leftAfterRaid: boolean;
 }
 
-/** Who raided: "Rocket Rita", "Rocket Rita and 1 other", "Rocket Rita and 2 others" (the newest thief named; full names are long). */
-export function raidersText(names: readonly string[]): string {
-  const others = names.length - 1;
-  return others <= 0 ? (names[0] ?? "") : `${names[0]} and ${others} ${others === 1 ? "other" : "others"}`;
-}
-
 /**
- * The raid news of "Welcome back" (§2, §7.1; one card for the whole absence, user decision 2026-12-15): the total stolen by the unseen thefts,
- * who took it, the line damaged; blocked raids as their own row. Null when there is nothing unseen.
+ * The raid news of "Welcome back" (§2, §7.1; one card for the whole absence, user decisions of 2026-12-15): one theft names its raider
+ * ("Rocket Rita stole $12.4K"); several say how often and how much ("You were raided 3 times" / "and lost $1.43ab!"), and who it was is
+ * on Revenge and in the log. The line damaged; blocked raids as their own row. Null when there is nothing unseen. The same card opens after a
+ * return and at load (news not seen before a reload).
  */
 export function raidNewsTexts(defense: DefenseView): RaidNewsTexts | null {
   const unseen = defense.log.filter((e) => defense.unseen.includes(e.id));
@@ -151,12 +147,18 @@ export function raidNewsTexts(defense: DefenseView): RaidNewsTexts | null {
   if (thefts && newest) {
     const line3 = damagedNow === null ? "" : `Your ${damagedNow} earns ${damagedShare()} until fixed.`;
     const empty = thefts.stolen <= 0;
-    const who = raidersText(thefts.raiderNames);
-    // One raider several times: say how many raids.
-    const times = thefts.raiderNames.length === 1 && thefts.count > 1 ? ` in ${thefts.count} raids` : "";
+    const money = formatMoney(thefts.stolen, "down");
     const damaged = thefts.damagedLineName;
-    const line1 = empty ? `${who} found your deposit empty${damaged === null ? "." : ","}` : `${who} stole ${formatMoney(thefts.stolen, "down")}${times}`;
-    const line2 = damaged !== null ? `${empty ? "but" : "and"} damaged your ${damaged}!` : damagedNow !== null ? `Your ${damagedNow} is still damaged.` : "";
+    let line1: string;
+    let line2: string;
+    if (thefts.count === 1) {
+      const who = newest.raiderName;
+      line1 = empty ? `${who} found your deposit empty${damaged === null ? "." : ","}` : `${who} stole ${money}`;
+      line2 = damaged !== null ? `${empty ? "but" : "and"} damaged your ${damaged}!` : damagedNow !== null ? `Your ${damagedNow} is still damaged.` : "";
+    } else {
+      line1 = `You were raided ${thefts.count} times`;
+      line2 = empty ? "but your deposit was empty." : `and lost ${money}!`;
+    }
     card = { entryId: newest.id, raiderId: newest.raiderId, line1, line2, line3 };
   }
   return {
@@ -171,6 +173,20 @@ export function raidNewsTexts(defense: DefenseView): RaidNewsTexts | null {
           },
     leftAfterRaid: thefts !== null && thefts.stolen > 0,
   };
+}
+
+/** In place of the theft card's REVENGE button once revenge on it is over (UI check, finding 2): a muted chip, not tappable. */
+export const TOO_LATE_FOR_REVENGE = "Too late for revenge";
+
+/** The theft card shows TOO_LATE_FOR_REVENGE: revenge on it ran out (not taken). */
+export const revengeTooLateOn = (entry: Pick<RaidLogView, "revengeSecondsLeft" | "revenged">): boolean => entry.revengeSecondsLeft === null && !entry.revenged;
+
+/**
+ * The "You were away" line of "Welcome back"; null when the return was shorter than a real absence (QA M6 §2.3: news opened by a reload
+ * said "You were away 0.1 s").
+ */
+export function awayLine(awaySeconds: number, minAwaySeconds = CONTENT.offline.minAwaySeconds): string | null {
+  return awaySeconds < minAwaySeconds ? null : `You were away ${formatTimeMinutes(awaySeconds)}`;
 }
 
 /** The line in "Welcome back" when the raid rest ended while away (only with energy for a raid). */

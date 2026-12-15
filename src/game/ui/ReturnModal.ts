@@ -8,7 +8,7 @@
  * from the amount on screen, without the opening pop and sound (§11.1 #6).
  */
 import * as Phaser from "phaser";
-import { NOTHING_IN_DEPOSIT, RESTED_LINE, type FixButtonTexts, type RaidNewsTexts, type RevengeButtonTexts } from "../defenseTexts";
+import { NOTHING_IN_DEPOSIT, RESTED_LINE, TOO_LATE_FOR_REVENGE, awayLine, type FixButtonTexts, type RaidNewsTexts, type RevengeButtonTexts } from "../defenseTexts";
 import { formatHours, formatMoney, formatTimeMinutes } from "../format";
 import { playSfx } from "../sound";
 import { Button } from "./Button";
@@ -79,6 +79,8 @@ export interface ReturnNews {
   fix: FixButtonTexts | null;
   /** The Revenge button on the theft card, or null when revenge on it is over. */
   revenge: RevengeButtonTexts | null;
+  /** Revenge on the theft ran out: TOO_LATE_FOR_REVENGE in the button's place. */
+  revengeLate: boolean;
   /** "Rested! Time for a raid". */
   rested: boolean;
 }
@@ -223,7 +225,8 @@ export class ReturnModal {
     const ox = OX;
     const oy = this.oy;
     const title = addText(s, W / 2 + ox, L.titleY + oy, "WELCOME BACK!", FONT.title, CSS.white, true).setOrigin(0.5);
-    const away = addText(s, W / 2 + ox, L.awayY + oy, `You were away ${formatTimeMinutes(data.awaySeconds)}`, FONT.body, CSS.lightMuted).setOrigin(0.5);
+    // No time-away line for a reload (QA M6 §2.3).
+    const away = addText(s, W / 2 + ox, L.awayY + oy, awayLine(data.awaySeconds) ?? "", FONT.body, CSS.lightMuted).setOrigin(0.5);
     this.jar = s.add.graphics().setPosition(ox, oy);
     const news = data.news !== null;
     this.stamp = s.add.container(L.jar.cx + 96 + ox, L.jar.cy - 40 + oy).setAngle(-8).setVisible(this.wasFull && !news);
@@ -309,6 +312,21 @@ export class ReturnModal {
     );
   }
 
+  /** "Too late for revenge" in the REVENGE button's place (UI check, finding 2): muted, outlined, not tappable. */
+  private lateChip(x: number): Phaser.GameObjects.Container {
+    const s = this.scene;
+    const chip = s.add.container(x, CARD_BUTTON.y);
+    const g = s.add.graphics();
+    g.fillStyle(COLOR.cardDim, 1);
+    g.fillRoundedRect(0, 0, CARD_BUTTON.w, CARD_BUTTON.h, 16);
+    g.lineStyle(3, COLOR.outline, 0.5);
+    g.strokeRoundedRect(0, 0, CARD_BUTTON.w, CARD_BUTTON.h, 16);
+    const text = addText(s, CARD_BUTTON.w / 2, CARD_BUTTON.h / 2, TOO_LATE_FOR_REVENGE, FONT.small, CSS.textMuted).setOrigin(0.5);
+    fitWidth(text, CARD_BUTTON.w - 24);
+    chip.add([g, text]);
+    return chip;
+  }
+
   /** The theft card, the blocked row and the rest line (defending.md §2.5). Their buttons act at once and collect first. */
   private newsParts(news: ReturnNews, ox: number, oy: number): Phaser.GameObjects.GameObject[] {
     const s = this.scene;
@@ -368,6 +386,7 @@ export class ReturnModal {
           },
         });
       }
+      if (news.revengeLate && !news.revenge) card.add(this.lateChip(284));
       let fixButton: Button | null = null;
       let revengeButton: Button | null = null;
       for (const b of buttons) {

@@ -24,6 +24,7 @@ import {
   fixTooExpensive,
   openRevenges,
   raidNewsTexts,
+  revengeTooLateOn,
   revengeButtonTexts,
   revengeRefusal,
   shieldMessage,
@@ -233,6 +234,7 @@ export class GarageScene extends Phaser.Scene {
       coinFx: this.coinFx,
       inputGuarded: () => this.inputGuarded(),
       pick: (card) => this.onPickCard(card),
+      welcomeOpen: () => this.returnModal.isOpen,
     });
     this.raids = new RaidFlow(this, getRaids(this.state), {
       toast: () => this.toast,
@@ -360,6 +362,7 @@ export class GarageScene extends Phaser.Scene {
       // Collected first, so the deposit counts toward the price.
       fix: theft && defense.damage ? fixButtonTexts(defense.damage.repairCost, this.state.coins + this.state.deposit.amount) : null,
       revenge: theft ? revengeButtonTexts(theft, raids) : null,
+      revengeLate: theft ? revengeTooLateOn(theft) : false,
       rested: restLine,
     };
   }

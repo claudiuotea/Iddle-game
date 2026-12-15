@@ -22,6 +22,8 @@ export class TurboFlow {
   private readonly sheet: TurboSheet;
   private readonly row: EffectRow;
   private saidReady = false;
+  /** The first "Turbo is ready" waits while "Welcome back" is open (QA M6 §2.7). */
+  private readyDue = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -31,6 +33,8 @@ export class TurboFlow {
       coinFx: CoinFx;
       inputGuarded: () => boolean;
       pick: (card: TurboCard) => boolean;
+      /** "Welcome back" is open: the ready message waits for it to close. */
+      welcomeOpen: () => boolean;
     },
   ) {
     this.row = new EffectRow(scene);
@@ -51,13 +55,18 @@ export class TurboFlow {
       if (e.type === "tapped" && this.view.open && !this.view.full && this.view.restSeconds === 0) this.button.kick();
       if (e.type !== "turboFull") continue;
       playSfx("sfx.turboReady", this.scene.time.now);
-      if (!this.saidReady) this.parts.toast().show("Turbo is ready. Pick a card!", READY_TOAST_MS);
+      if (!this.saidReady) this.readyDue = true;
       this.saidReady = true;
     }
   }
 
   update(view: TurboView, timeMs: number): void {
     this.view = view;
+    if (this.readyDue && !this.parts.welcomeOpen()) {
+      this.readyDue = false;
+      // Only while there is still a card to pick.
+      if (view.full) this.parts.toast().show("Turbo is ready. Pick a card!", READY_TOAST_MS);
+    }
     this.button.update(turboButtonTexts(view), timeMs);
     this.row.update(effectChips(view));
     this.sheet.update(turboCardTexts(view));
