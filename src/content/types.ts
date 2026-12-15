@@ -74,6 +74,81 @@ export interface RaidLevelDef {
   safes: readonly { readonly safe: SafeDef; readonly count: number }[];
 }
 
+/** Coins as seconds of normal income, at most a share of the era goal (like the capsule). */
+export interface CoinReward {
+  incomeSeconds: number;
+  maxGoalShare: number;
+}
+
+/** A daily reward (docs/milestones/M7.md §3.6). A part that can't be given yet is paid as its coin fallback (daily.fallbacks). */
+export interface Reward {
+  coins?: CoinReward;
+  /** Energy, above the refill's maximum if needed (up to raids.energy.maxWithRewards). */
+  energy?: number;
+  /** Fills the Turbo meter (its cards are drawn as usual). */
+  turbo?: boolean;
+  shields?: number;
+}
+
+/** What the streak perks add, kind by kind (perks.ts sums them; daily.streak.perkCaps bounds each sum). */
+export interface PerkTotals {
+  /** Extra income for good, as a share (0.03 = +3%), on all lines. */
+  incomeShare: number;
+  /** Extra deposit seconds at every cap level. */
+  depositSeconds: number;
+  /** Extra energy the refill reaches. */
+  energyCap: number;
+  /** How much faster energy refills, as a share of its time (0.1 = 10% faster). */
+  refillShare: number;
+  /** Extra shields a player can hold. */
+  shieldSlots: number;
+}
+
+/** A milestone's perk: some kinds of PerkTotals, and maybe a badge (cosmetic). */
+export interface PerkDef extends Partial<PerkTotals> {
+  badge?: string;
+}
+
+export interface StreakMilestoneDef {
+  /** The streak day that reaches it. */
+  day: number;
+  /** Given for good the first time ever; null: a gift only. */
+  perk: PerkDef | null;
+  /** Given every time the milestone is reached. */
+  gift: Reward;
+}
+
+/** The event counter a mission counts (docs/milestones/M7.md §3.4). A closed list: no mission needs code of its own. */
+export type MissionCount =
+  | "taps"
+  | "levels"
+  | "bonusLevels"
+  | "shopItems"
+  | "mechanics"
+  | "unlocks"
+  | "raids"
+  | "bigBag"
+  | "safes"
+  | "turboCards"
+  | "collects"
+  | "capsules";
+
+/** What must hold for a mission to be drawn: `target` unowned Shop items in the era, a line without a mechanic, a locked line. */
+export type MissionCheck = "unownedShopItems" | "lineWithoutMechanic" | "lockedLine";
+
+export interface MissionDef {
+  id: string;
+  text: string;
+  /** The era it belongs to (open from it on); null: a basic mission, open in every era. */
+  era: string | null;
+  count: MissionCount;
+  target: number;
+  reward: Reward;
+  /** It can be finished in one visit (the only ones on a win-back day). */
+  oneVisit: boolean;
+  possible?: MissionCheck;
+}
+
 export interface Content {
   /** In order. The last one can be repeated forever. Line and Shop ids are unique over all eras. */
   eras: EraDef[];
@@ -224,6 +299,43 @@ export interface Content {
     energyReward: number;
     /** Cards a full meter offers. */
     cardsOffered: number;
+  };
+  /** Daily gifts, the streak and missions (docs/milestones/M7.md §3.4). Rough until M9. */
+  daily: {
+    /** The day gifts by days played, repeating (never by the streak: a break never makes them smaller). */
+    dayGifts: readonly Reward[];
+    /** Shields with every day-gift claim, from the era of defending on. */
+    dailyShields: number;
+    /** What a part of a reward that can't be given yet pays instead: per energy, per Turbo fill, per shield. */
+    fallbacks: { energy: CoinReward; turbo: CoinReward; shields: CoinReward };
+    /** Visit gifts: given on real visits, at most `perDay` a local day, `gapSeconds` of game time apart. */
+    gifts: { perDay: number; gapSeconds: number; reward: Reward };
+    missionsPerDay: number;
+    /** The random bonus for all of a day's missions (seeded). */
+    allDoneTable: readonly { weight: number; reward: Reward }[];
+    streak: {
+      /** A broken streak can be won back if at most this many local days were missed. */
+      winBackMaxMissedDays: number;
+      /** A gap of local days breaks the streak only if this much game time passed since the last streak day too (time-zone jumps). */
+      breakMinGameSeconds: number;
+      /** Ascending by day. */
+      milestones: readonly StreakMilestoneDef[];
+      /** After the last milestone, one every so many days, with the last milestone's gift and no perk. */
+      repeatEveryDays: number;
+      /** The most all perks together may add, kind by kind (the pacing guard). */
+      perkCaps: PerkTotals;
+    };
+    /** The mission pool. */
+    missions: readonly MissionDef[];
+  };
+  /** When the game may ask for a store review (docs/milestones/M7.md §3.8). */
+  review: {
+    minDaysPlayed: number;
+    /** No ask this long (game time) after a theft or an alarm. */
+    lossQuietSeconds: number;
+    /** Local days between two asks. */
+    minDaysBetween: number;
+    maxAsks: number;
   };
   offline: {
     /** Absences shorter than this pay coins like online play (no deposit, no return screen). */

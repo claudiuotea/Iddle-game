@@ -3,6 +3,7 @@
  * (defaulting to this one), so the simulator can pass modified copies.
  */
 import { ECONOMY } from "./constants";
+import { DAILY, REVIEW } from "./daily";
 import { FACTORY } from "./factory";
 import { GALAXY } from "./galaxy";
 import { GARAGE } from "./garage";
@@ -26,6 +27,8 @@ export const CONTENT: Content = {
   capsule: ECONOMY.capsule,
   defense: ECONOMY.defense,
   shields: { ...ECONOMY.shields },
+  daily: DAILY,
+  review: { ...REVIEW },
   offline: { ...ECONOMY.offline },
   saveLimits: { ...ECONOMY.saveLimits },
 };

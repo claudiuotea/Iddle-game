@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { roundPrice } from "../core/price";
-import { CONTENT, type RaidLevelDef, type SafeDef } from "./index";
+import { CONTENT, type RaidLevelDef, type Reward, type SafeDef } from "./index";
+import { CONTENT as FIXTURE } from "./fixture";
 import { GARAGE } from "./garage";
 
 const ascending = (values: number[]) => values.every((v, i) => i === 0 || v > values[i - 1]!);
@@ -264,5 +265,67 @@ describe("defending (M6b §3.1)", () => {
         if (safe.kind === "energy") expect(safe.energy * Math.max(...raids.stakes)).toBeLessThanOrEqual(raids.energy.maxWithRewards);
       }
     }
+  });
+});
+
+describe.each([
+  ["live", CONTENT],
+  ["fixture", FIXTURE],
+])("daily, streak and missions (M7 §3.12): %s content", (_name, content) => {
+  const { daily, eras } = content;
+  const RAID_COUNTS = new Set(["raids", "bigBag", "safes"]);
+  const eraIndex = (id: string | null) => (id === null ? 0 : eras.findIndex((e) => e.id === id));
+  /** Missions open in the era at `index`: basic ones and those of this era or an earlier one. */
+  const openIn = (index: number) => daily.missions.filter((m) => eraIndex(m.era) <= index);
+
+  it("has missions with unique ids of known eras, positive whole targets, and one-raid raid missions", () => {
+    expect(new Set(daily.missions.map((m) => m.id)).size).toBe(daily.missions.length);
+    for (const m of daily.missions) {
+      expect(eraIndex(m.era), m.id).toBeGreaterThanOrEqual(0);
+      expect(Number.isInteger(m.target) && m.target >= 1, m.id).toBe(true);
+      if (RAID_COUNTS.has(m.count)) expect(m.target, m.id).toBe(1);
+    }
+  });
+
+  it("gives each era a mission of its own", () => {
+    for (const era of eras) expect(daily.missions.some((m) => m.era === era.id), era.id).toBe(true);
+  });
+
+  it("has enough one-visit missions in every era for a win-back day (different counters, at most one raid mission)", () => {
+    eras.forEach((era, index) => {
+      const counters = new Set(openIn(index).filter((m) => m.oneVisit).map((m) => (RAID_COUNTS.has(m.count) ? "raid" : m.count)));
+      expect(counters.size, era.id).toBeGreaterThanOrEqual(daily.missionsPerDay);
+    });
+  });
+
+  it("keeps the perks' sums within perkCaps, with increasing milestones and gifts that never shrink", () => {
+    const { milestones, perkCaps, repeatEveryDays } = daily.streak;
+    for (const kind of Object.keys(perkCaps) as (keyof typeof perkCaps)[]) {
+      const sum = milestones.reduce((total, m) => total + (m.perk?.[kind] ?? 0), 0);
+      expect(sum, kind).toBeLessThanOrEqual(perkCaps[kind] + 1e-9);
+    }
+    expect(ascending(milestones.map((m) => m.day))).toBe(true);
+    expect(milestones[0]!.day).toBeGreaterThan(1);
+    expect(repeatEveryDays).toBeGreaterThan(0);
+    milestones.forEach((m, i) => {
+      for (const value of Object.values(m.perk ?? {})) if (typeof value === "number") expect(value).toBeGreaterThan(0);
+      if (i === 0) return;
+      const before = milestones[i - 1]!.gift;
+      expect(m.gift.coins!.incomeSeconds, `day ${m.day}`).toBeGreaterThanOrEqual(before.coins!.incomeSeconds);
+      expect(m.gift.coins!.maxGoalShare, `day ${m.day}`).toBeGreaterThanOrEqual(before.coins!.maxGoalShare);
+      expect(m.gift.energy ?? 0, `day ${m.day}`).toBeGreaterThanOrEqual(before.energy ?? 0);
+    });
+  });
+
+  it("has positive weights in the all-three bonus table, and gifts that give something", () => {
+    expect(daily.allDoneTable.length).toBeGreaterThan(0);
+    for (const { weight } of daily.allDoneTable) expect(weight).toBeGreaterThan(0);
+    const gives = (r: Reward) => (r.coins?.incomeSeconds ?? 0) > 0 || (r.energy ?? 0) > 0 || r.turbo === true || (r.shields ?? 0) > 0;
+    for (const r of [...daily.dayGifts, daily.gifts.reward, ...daily.allDoneTable.map((t) => t.reward), ...daily.missions.map((m) => m.reward)]) {
+      expect(gives(r)).toBe(true);
+    }
+    expect(daily.dayGifts.length).toBeGreaterThan(0);
+    expect(daily.missionsPerDay).toBe(3);
+    expect(daily.gifts.perDay).toBeGreaterThan(0);
   });
 });

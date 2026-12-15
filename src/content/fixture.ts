@@ -5,7 +5,7 @@
  *   vi.mock("../content", () => import("../content/fixture"));
  * Only tests import this file. Don't update it when src/content/ is tuned.
  */
-import type { Content, EraDef } from "./types";
+import type { Content, EraDef, MissionDef, Reward } from "./types";
 
 const GARAGE: EraDef = {
   id: "garage",
@@ -84,6 +84,24 @@ const MOON: EraDef = {
   ],
   shop: [{ id: "moonBoots", name: "Moon Boots", description: "All lines speed ×2", cost: 1_000_000_000, effect: { stat: "speed", target: "all", multiplier: 2 } }],
 };
+
+const MISSION: Reward = { coins: { incomeSeconds: 300, maxGoalShare: 0.005 } };
+const MISSION_PLUS: Reward = { coins: { incomeSeconds: 300, maxGoalShare: 0.005 }, energy: 1 };
+/** The M7 mission pool on the fixture's eras: Garage, then Yard (raids, Turbo), then Moon (defending, capsule). */
+const MISSIONS: MissionDef[] = [
+  { id: "taps", text: "Tap vehicles 200 times", era: null, count: "taps", target: 200, reward: MISSION, oneVisit: true },
+  { id: "levels", text: "Buy 25 levels", era: null, count: "levels", target: 25, reward: MISSION, oneVisit: true },
+  { id: "bonusLevels", text: "Reach 2 speed or pay bonuses", era: null, count: "bonusLevels", target: 2, reward: MISSION_PLUS, oneVisit: true },
+  { id: "shopItems", text: "Buy 2 Shop items", era: null, count: "shopItems", target: 2, reward: MISSION, oneVisit: true, possible: "unownedShopItems" },
+  { id: "mechanic", text: "Hire a mechanic", era: "garage", count: "mechanics", target: 1, reward: MISSION, oneVisit: true, possible: "lineWithoutMechanic" },
+  { id: "unlock", text: "Unlock a line", era: "garage", count: "unlocks", target: 1, reward: MISSION, oneVisit: true, possible: "lockedLine" },
+  { id: "raidLoot", text: "Bring loot home from a raid", era: "yard", count: "raids", target: 1, reward: MISSION_PLUS, oneVisit: true },
+  { id: "bigBag", text: "Raid with a Big bag or bigger", era: "yard", count: "bigBag", target: 1, reward: MISSION_PLUS, oneVisit: true },
+  { id: "safes", text: "Open 2 safes in one raid and keep the loot", era: "yard", count: "safes", target: 1, reward: MISSION_PLUS, oneVisit: true },
+  { id: "turboCard", text: "Pick a Turbo card", era: "yard", count: "turboCards", target: 1, reward: MISSION, oneVisit: true },
+  { id: "collects", text: "Collect the deposit 2 times", era: "moon", count: "collects", target: 2, reward: MISSION_PLUS, oneVisit: false },
+  { id: "capsule", text: "Send the capsule", era: "moon", count: "capsules", target: 1, reward: MISSION, oneVisit: true },
+];
 
 export const CONTENT: Content = {
   eras: [GARAGE, YARD, MOON],
@@ -178,6 +196,50 @@ export const CONTENT: Content = {
     logSize: 10,
   },
   shields: { max: 3, atUnlock: 2 },
+  daily: {
+    dayGifts: [
+      { coins: { incomeSeconds: 300, maxGoalShare: 0.005 } },
+      { coins: { incomeSeconds: 180, maxGoalShare: 0.003 }, energy: 2 },
+      { coins: { incomeSeconds: 300, maxGoalShare: 0.005 }, turbo: true },
+      { coins: { incomeSeconds: 450, maxGoalShare: 0.0075 } },
+      { coins: { incomeSeconds: 180, maxGoalShare: 0.003 }, energy: 2 },
+      { coins: { incomeSeconds: 300, maxGoalShare: 0.005 }, turbo: true },
+      { coins: { incomeSeconds: 600, maxGoalShare: 0.01 }, energy: 3 },
+    ],
+    dailyShields: 1,
+    fallbacks: {
+      energy: { incomeSeconds: 120, maxGoalShare: 0.002 },
+      turbo: { incomeSeconds: 180, maxGoalShare: 0.003 },
+      shields: { incomeSeconds: 300, maxGoalShare: 0.005 },
+    },
+    gifts: { perDay: 3, gapSeconds: 10_800, reward: { coins: { incomeSeconds: 180, maxGoalShare: 0.005 }, energy: 1 } },
+    missionsPerDay: 3,
+    allDoneTable: [
+      { weight: 40, reward: { coins: { incomeSeconds: 600, maxGoalShare: 0.01 } } },
+      { weight: 15, reward: { coins: { incomeSeconds: 1200, maxGoalShare: 0.02 } } },
+      { weight: 25, reward: { energy: 3 } },
+      { weight: 12, reward: { turbo: true } },
+      { weight: 8, reward: { shields: 1 } },
+    ],
+    streak: {
+      winBackMaxMissedDays: 3,
+      breakMinGameSeconds: 86_400,
+      milestones: [
+        { day: 7, perk: { energyCap: 1 }, gift: { coins: { incomeSeconds: 1200, maxGoalShare: 0.02 }, energy: 3 } },
+        { day: 14, perk: { depositSeconds: 1800 }, gift: { coins: { incomeSeconds: 1800, maxGoalShare: 0.03 }, energy: 3 } },
+        { day: 30, perk: { incomeShare: 0.03 }, gift: { coins: { incomeSeconds: 2700, maxGoalShare: 0.045 }, energy: 6 } },
+        { day: 60, perk: { refillShare: 0.1 }, gift: { coins: { incomeSeconds: 3600, maxGoalShare: 0.06 }, energy: 6 } },
+        { day: 100, perk: { shieldSlots: 1 }, gift: { coins: { incomeSeconds: 5400, maxGoalShare: 0.09 }, energy: 9 } },
+        { day: 150, perk: { depositSeconds: 1800 }, gift: { coins: { incomeSeconds: 7200, maxGoalShare: 0.12 }, energy: 9 } },
+        { day: 200, perk: { incomeShare: 0.03 }, gift: { coins: { incomeSeconds: 7200, maxGoalShare: 0.12 }, energy: 9 } },
+        { day: 365, perk: { incomeShare: 0.04, badge: "goldenWrench" }, gift: { coins: { incomeSeconds: 10_800, maxGoalShare: 0.18 }, energy: 9 } },
+      ],
+      repeatEveryDays: 100,
+      perkCaps: { incomeShare: 0.1, depositSeconds: 3600, energyCap: 1, refillShare: 0.1, shieldSlots: 1 },
+    },
+    missions: MISSIONS,
+  },
+  review: { minDaysPlayed: 3, lossQuietSeconds: 86_400, minDaysBetween: 30, maxAsks: 3 },
   turbo: { era: "yard", tapsToFill: 50, chargePerSecond: 0.25, restSeconds: 1200, boostMultiplier: 2, boostSeconds: 180, bagIncomeSeconds: 180, bagMaxGoalShare: 0.01, saleShare: 0.1, saleSeconds: 30, saleMaxIncomeSeconds: 180, energyReward: 1, cardsOffered: 3 },
   offline: { minAwaySeconds: 60, returnScreenSeconds: 1800, maxAwaySeconds: 2_592_000, maxClockDebtSeconds: 86_400 },
   saveLimits: { maxLineLevel: 100_000, maxCoins: 1e300, maxElapsedSeconds: 1e12, maxBlueprints: 1e6, maxRaidSafes: 9, maxSafeUnits: 100, maxRaidStake: 3, maxRaidLog: 10 },
