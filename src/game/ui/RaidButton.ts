@@ -16,6 +16,10 @@ export class RaidButton {
   private readonly safe: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;
   private readonly badges: Record<NonNullable<RaidButtonTexts["badge"]>, Phaser.GameObjects.Container>;
+  /** Open revenges, top left in the soft revenge red (docs/ui/daily.md §2.3). */
+  private readonly revenge: Phaser.GameObjects.Container;
+  private readonly revengeText: Phaser.GameObjects.Text;
+  private revenges = -1;
   private key = "";
 
   constructor(private readonly scene: Phaser.Scene, onTap: () => void) {
@@ -40,7 +44,15 @@ export class RaidButton {
         c.add(b);
       }),
     };
-    slot.icon.add([g, ...Object.values(this.badges)]);
+    this.revenge = this.scene.add.container(-28, -30).setVisible(false);
+    const rb = scene.add.graphics();
+    rb.fillStyle(MEANING.revenge.fill, 1);
+    rb.fillCircle(0, 0, 18);
+    rb.lineStyle(3, COLOR.outline, 1);
+    rb.strokeCircle(0, 0, 18);
+    this.revengeText = addText(scene, 0, 0, "", FONT.tiny, CSS.white, true).setOrigin(0.5);
+    this.revenge.add([rb, this.revengeText]);
+    slot.icon.add([g, ...Object.values(this.badges), this.revenge]);
     this.label = addText(scene, 0, 40, "RAID", FONT.tiny, CSS.white, true).setOrigin(0.5);
     slot.root.add(this.label);
   }
@@ -57,9 +69,16 @@ export class RaidButton {
     return c;
   }
 
-  update(texts: RaidButtonTexts | null): void {
+  /** `revenges`: open revenges (the badge shows from 1 on; revenge doesn't wait for the rest, so it shows next to any other badge). */
+  update(texts: RaidButtonTexts | null, revenges = 0): void {
     this.root.setVisible(texts !== null);
     if (texts === null) return;
+    if (revenges !== this.revenges) {
+      if (revenges > this.revenges && this.revenges >= 0) this.scene.tweens.add({ targets: this.revenge, scale: { from: 1.4, to: 1 }, duration: T.pop, ease: "Back.out" });
+      this.revenges = revenges;
+      this.revenge.setVisible(revenges > 0);
+      this.revengeText.setText(String(revenges));
+    }
     const key = `${texts.kind}|${texts.label}|${texts.badge}|${texts.faded}`;
     if (key === this.key) return;
     const before = this.key.split("|");

@@ -45,8 +45,17 @@ export class TurboFlow {
     });
   }
 
+  get isOpen(): boolean {
+    return this.sheet.isOpen;
+  }
+
   close(): void {
     this.sheet.close();
+  }
+
+  /** As a tap on the Turbo button: the cards if the meter is full, else why not (a mission's GO). */
+  open(): void {
+    this.onTap();
   }
 
   /** Events of ticks and taps. */

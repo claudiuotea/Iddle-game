@@ -33,12 +33,7 @@ export class CapsuleFlow {
       run: (action: (state: GameState) => ActionResult) => ActionResult | { ok: false; reason: "otherTab" };
     },
   ) {
-    this.button = new CapsuleButton(scene, () => {
-      if (!this.view.open || parts.inputGuarded()) return;
-      parts.toast().hide();
-      playSfx("sfx.sheetOpen", scene.time.now);
-      this.sheet.show(capsuleSheetTexts(this.view));
-    });
+    this.button = new CapsuleButton(scene, () => this.open());
     this.sheet = new CapsuleSheet(scene, view.flights.length, {
       onSend: (flight) => this.act((s) => sendCapsule(s, this.view.flights[flight]!.hours), "sfx.buy"),
       onCollect: (x, y) => this.onCollect(x, y),
@@ -52,6 +47,14 @@ export class CapsuleFlow {
 
   close(): void {
     this.sheet.close();
+  }
+
+  /** The capsule sheet (the button, or a mission's GO). */
+  open(): void {
+    if (!this.view.open || this.parts.inputGuarded() || this.sheet.isOpen) return;
+    this.parts.toast().hide();
+    playSfx("sfx.sheetOpen", this.scene.time.now);
+    this.sheet.show(capsuleSheetTexts(this.view));
   }
 
   update(view: CapsuleView): void {

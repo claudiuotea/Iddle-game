@@ -38,7 +38,14 @@ export type SfxHook =
   | "sfx.stolen"
   | "sfx.damage"
   | "sfx.fixed"
-  | "sfx.revengeWin";
+  | "sfx.revengeWin"
+  | "sfx.giftOpen"
+  | "sfx.claim"
+  | "sfx.streakBack"
+  | "sfx.stamp"
+  | "sfx.missionDone"
+  | "sfx.surprise"
+  | "sfx.newDay";
 
 const MIN_GAP_MS = 50;
 const lastPlayed = new Map<SfxHook, number>();

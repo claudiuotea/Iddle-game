@@ -1,7 +1,8 @@
 /**
  * Bottom nav (docs/ui/garage-screen.md §7). Draws the bar and the Shop (always the first place). The others follow in the order the user
  * chose (2026-12-15), only those already open, with no gaps: RAID (RaidButton.ts), Turbo (TurboButton.ts), CAPSULE (CapsuleButton.ts) and
- * LOG (LogButton.ts); `arrangeNav` places them. The buy-amount toggle sits beside the goal strip (BuyToggle.ts).
+ * DAILY (DailyButton.ts); `arrangeNav` places them. The raid log has no place (user decision 2026-12-15: revenges are reached from the
+ * raid sheet and "Welcome back"). The buy-amount toggle sits beside the goal strip (BuyToggle.ts).
  */
 import * as Phaser from "phaser";
 import { navPlaces } from "../screenTexts";

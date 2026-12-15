@@ -34,12 +34,26 @@ const drewCards = (events: GameEvent[]): boolean => events.some((e) => e.type ==
 const changedDay = (events: GameEvent[]): boolean =>
   events.some((e) => e.type === "dayStarted" || e.type === "giftClaimed" || e.type === "missionDone" || e.type === "streakWonBack");
 
+/** The events the daily screens show (takeDailyNews). */
+const DAILY_NEWS: ReadonlySet<GameEvent["type"]> = new Set<GameEvent["type"]>([
+  "dayStarted",
+  "streakBroken",
+  "streakWonBack",
+  "streakMilestone",
+  "dayGiftClaimed",
+  "giftClaimed",
+  "missionDone",
+  "allMissionsDone",
+]);
+
 export class GameSession {
   private current!: GameState;
   private sinceSaveSeconds = 0;
   private newerVersion = false;
   /** Events of a return (start or comeBack) that the screen hasn't had yet: the next tick returns them. */
   private pending: GameEvent[] = [];
+  /** The daily events not yet taken by the daily screens (takeDailyNews). */
+  private dailyNews: GameEvent[] = [];
 
   constructor(
     private readonly slot: SaveSlot,
@@ -77,6 +91,13 @@ export class GameSession {
   /** The player's local calendar day now (daily rules). */
   get today(): number {
     return localDay(this.clock.now(), this.clock.utcOffsetMinutes?.() ?? 0);
+  }
+
+  /** Seconds until the next local midnight (the Daily sheet's "New day in"). */
+  get secondsToMidnight(): number {
+    const day = 24 * 3600;
+    const local = Math.floor((this.clock.now() + (this.clock.utcOffsetMinutes?.() ?? 0) * 60_000) / 1000);
+    return day - (((local % day) + day) % day);
   }
 
   /**
@@ -133,6 +154,16 @@ export class GameSession {
     this.save();
   }
 
+  /**
+   * The daily events since the last call, from whichever tick, action or return made them (a new day, the day gift, a visit gift, a
+   * mission done, the surprise, a milestone, a win-back): the daily screens show them.
+   */
+  takeDailyNews(): GameEvent[] {
+    const news = this.dailyNews;
+    this.dailyNews = [];
+    return news;
+  }
+
   /** Stamps the wall clock and saves. */
   save(): void {
     if (this.newerVersion) return;
@@ -144,6 +175,7 @@ export class GameSession {
   /** "Reset save": replaces the save with a new game, whoever wrote it. Call start() afterwards. */
   reset(): void {
     this.current = this.slot.newGame(this.clock.now()); // random seed only
+    this.dailyNews = [];
     this.slot.overwrite(this.current);
   }
 
@@ -162,6 +194,7 @@ export class GameSession {
     const day = startDay(state, this.today);
     const tracked = trackDaily(day.state, [...events, ...day.events]);
     this.current = tracked.state;
+    this.dailyNews.push(...tracked.events.filter((e) => DAILY_NEWS.has(e.type)));
     for (const e of toAnalytics(tracked.events, tracked.state)) this.analytics.track(e);
     return tracked.events;
   }

@@ -20,6 +20,8 @@ const GO = { x: 472, y: 52, w: 176, h: 112 };
 const STAKE = { x: 24, y: 136, w: 208, h: 96, gap: 24, labelY: 108, noteY: 248 };
 /** The rest panel takes the place of the bag sizes and their note. */
 const REST = { x: 24, y: 108, w: 672, h: 168, barX: 128, barY: 100, barW: 520, barH: 24 };
+/** The Revenge button in the title row while a revenge is open (the raid log screen is dropped, M7 §9; docs/ui/daily.md §3.1 place). */
+const REVENGE = { x: 376, y: 12, w: 224, h: 80, titleW: 320 };
 /** Rows behind the rest panel are visible but faded. */
 const RESTING_ALPHA = 0.6;
 /** Energy-colored text on cream. */
@@ -96,6 +98,8 @@ export interface LevelsPage {
   rest: RestTexts | null;
   /** In place of the rest panel's energy line: a link to an open revenge, or null. */
   restLink: string | null;
+  /** The Revenge button in the title row: the open revenges, or null when none is open (or in revenge mode). */
+  revenges: number | null;
 }
 
 interface SafeBox {
@@ -133,6 +137,8 @@ export class RaidSheet {
   private opening: Opening | null = null;
   private readonly skipZone: Phaser.GameObjects.Zone;
   private readonly stage: RaidStage;
+  private readonly revengeButton: Button;
+  private readonly revengeCount: Phaser.GameObjects.Text;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -146,7 +152,7 @@ export class RaidSheet {
       /** The player has seen the end. */
       onDone(): void;
       onClose(): void;
-      /** The revenge link in the rest panel was tapped. */
+      /** The revenge link in the rest panel, or the Revenge button, was tapped. */
       onRestLink(): void;
     },
   ) {
@@ -182,6 +188,17 @@ export class RaidSheet {
     this.mainText = addText(scene, MAIN.w / 2, MAIN.h / 2, "", FONT.button, CSS.white, true).setOrigin(0.5);
     this.main.face.add(this.mainText);
     this.hint = addText(scene, W / 2, MAIN.y + MAIN.h / 2, "Pick a safe!", FONT.cardTitle, CSS.textDark).setOrigin(0.5);
+    this.revengeButton = new Button(scene, REVENGE.x, REVENGE.y, REVENGE.w, REVENGE.h, {
+      onPress: () => {
+        if (this.page === "levels" && !this.ignoresTaps()) this.cb.onRestLink();
+      },
+    });
+    this.revengeButton.setLook({ colors: MEANING.revenge, progress: null });
+    const revengeText = addText(scene, REVENGE.w / 2 - 12, REVENGE.h / 2, "REVENGE", FONT.button, CSS.white, true).setOrigin(0.5);
+    fitWidth(revengeText, REVENGE.w - 64);
+    this.revengeCount = addText(scene, REVENGE.w - 26, REVENGE.h / 2, "", FONT.button, CSS.white, true).setOrigin(0.5);
+    this.revengeButton.face.add([revengeText, this.revengeCount]);
+    this.revengeButton.setVisible(false);
     this.skipZone = scene.add.zone(0, 0, W, H - TOP).setOrigin(0).setInteractive();
     this.skipZone.on("pointerdown", () => this.finishOpening());
     this.skipZone.input!.enabled = false;
@@ -199,6 +216,7 @@ export class RaidSheet {
       this.restLine,
       this.main,
       this.hint,
+      this.revengeButton,
       this.skipZone,
     ]);
   }
@@ -332,16 +350,17 @@ export class RaidSheet {
       for (const x of [this.stakeLabel, this.stakeNote, this.restPanel.root]) x.setVisible(false);
     }
     this.restLine.setVisible(page === "end");
+    if (page !== "levels") this.revengeButton.setVisible(false);
     this.main.setVisible(page === "end");
     this.main.setY(page === "end" ? END_MAIN_Y : MAIN.y);
     this.hint.setVisible(false);
   }
 
-  private head(title: string, note: string): void {
+  private head(title: string, note: string, titleWidth = 560): void {
     this.sheet.title.setText(title);
-    fitWidth(this.sheet.title, 560);
+    fitWidth(this.sheet.title, titleWidth);
     this.sheet.subtitle.setText(note);
-    fitWidth(this.sheet.subtitle, 560);
+    fitWidth(this.sheet.subtitle, titleWidth);
   }
 
   /**
@@ -358,7 +377,10 @@ export class RaidSheet {
   /** The levels page; in revenge mode `title` is the revenge's ("Revenge on Rocket Rita"). */
   showLevels(page: LevelsPage, title = "Choose a raid"): void {
     this.turnTo("levels");
-    this.head(title, page.note);
+    const revenges = page.revenges !== null && page.revenges > 0 ? page.revenges : null;
+    this.revengeButton.setVisible(revenges !== null);
+    this.revengeCount.setText(revenges !== null && revenges > 1 ? String(revenges) : "›");
+    this.head(title, page.note, revenges !== null ? REVENGE.titleW : 560);
     const resting = page.rest !== null;
     if (resting !== this.resting) {
       this.resting = resting;

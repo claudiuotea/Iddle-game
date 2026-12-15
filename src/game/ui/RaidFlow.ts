@@ -8,7 +8,7 @@ import type { GameEvent } from "../../core/events";
 import type { DefenseView } from "../../core/defense";
 import { openSafe, raidContents, startRaid, startRevenge, stopRaid, type OpenedSafe, type RaidLevelView, type RaidsView, type RunningRaidView } from "../../core/raid";
 import type { GameState, RaidState } from "../../core/state";
-import { newestOpenRevenge, revengeBonusText, revengeLevelTexts, revengeLink, revengeNeedsEnergy, revengeRestLine, revengeTitle, revengeTooLate } from "../defenseTexts";
+import { newestOpenRevenge, openRevenges, revengeBonusText, revengeLevelTexts, revengeLink, revengeNeedsEnergy, revengeRestLine, revengeTitle, revengeTooLate } from "../defenseTexts";
 import { runningMoment } from "../raidCast";
 import {
   pickBagRefusal,
@@ -140,7 +140,7 @@ export class RaidFlow {
     this.view = view;
     this.sheet.tick(timeMs);
     if (!this.sheet.opens) this.chip.update(energyText(view));
-    this.button.update(raidButtonTexts(view));
+    this.button.update(raidButtonTexts(view), openRevenges(this.parts.defense()));
     const resting = view.rest !== null;
     if (this.wasResting && !resting) this.restOver(view);
     this.wasResting = resting;
@@ -208,6 +208,8 @@ export class RaidFlow {
         stakeNote: stakeNote(view, this.chosen),
         rest: restTexts(view),
         restLink: openRevenge === null ? null : revengeLink(openRevenge.raiderName),
+        // The raid log screen is dropped (M7 §9): open revenges are reached from the title row, the newest first.
+        revenges: revenge ? null : openRevenges(this.parts.defense()),
       },
       revenge ? revengeTitle(shown.raiderName) : undefined,
     );

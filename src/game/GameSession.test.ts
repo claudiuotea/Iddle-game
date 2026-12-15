@@ -285,4 +285,25 @@ describe("GameSession and the daily rules (M7 step 10)", () => {
     session.run(collectDeposit);
     expect(session.state.daily).toMatchObject({ day: first + 1, streak: { count: 2 } });
   });
+
+  it("keeps the daily events of ticks, actions and returns for the daily screens until they are taken", () => {
+    const { session } = zoned(automated());
+    session.start();
+    expect(session.takeDailyNews()).toEqual([]);
+    session.tick(CONTENT.defense.visitSeconds);
+    session.run(claimDayGift);
+    session.run((s) => tapLine(s, "bicycle"), { save: false });
+    const news = session.takeDailyNews().map((e) => e.type);
+    expect(news).toEqual(expect.arrayContaining(["dayStarted", "giftClaimed", "dayGiftClaimed"]));
+    expect(news).not.toContain("tapped");
+    expect(session.takeDailyNews()).toEqual([]);
+  });
+
+  it("tells the seconds to the next local midnight", () => {
+    const { session, clock } = zoned(automated());
+    const local = clock.ms + 120 * 60_000;
+    expect(session.secondsToMidnight).toBe(Math.floor(((localDay(clock.ms, 120) + 1) * DAY_MS - local) / 1000));
+    expect(session.secondsToMidnight).toBeGreaterThan(0);
+    expect(session.secondsToMidnight).toBeLessThanOrEqual(24 * 3600);
+  });
 });

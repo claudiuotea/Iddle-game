@@ -9,6 +9,8 @@ import { CONTENT } from "../../content";
 import { buyLevels, buyShopItem, hireMechanic, tapLine, unlockLine, type ActionResult } from "../../core/actions";
 import { getCapsule } from "../../core/capsule";
 import { getDefense, raidNewsDue, repairLine } from "../../core/defense";
+import { claimDayGift } from "../../core/daily";
+import { getDaily, type MissionView } from "../../core/dailyView";
 import { buyDepositCap, collectDeposit } from "../../core/deposit";
 import { previewEraChange } from "../../core/eraChange";
 import type { GameEvent } from "../../core/events";
@@ -22,7 +24,6 @@ import {
   defenseArrivalMessage,
   fixButtonTexts,
   fixTooExpensive,
-  openRevenges,
   raidNewsTexts,
   revengeTooLateOn,
   revengeButtonTexts,
@@ -31,6 +32,7 @@ import {
   shieldPips,
 } from "../defenseTexts";
 import { oneTimeMessages } from "../messages";
+import { missionGo } from "../dailyTexts";
 import { goalStripData } from "../screenTexts";
 import { playSfx } from "../sound";
 import { BottomNav, arrangeNav } from "../ui/BottomNav";
@@ -38,6 +40,7 @@ import { BuyToggle } from "../ui/BuyToggle";
 import { CardFeedback } from "../ui/CardFeedback";
 import { CapsuleFlow } from "../ui/CapsuleFlow";
 import { CoinFx } from "../ui/CoinFx";
+import { DailyFlow } from "../ui/DailyFlow";
 import { DepositChip } from "../ui/DepositChip";
 import { DepositSheet } from "../ui/DepositSheet";
 import { CARD_H, LineCard } from "../ui/LineCard";
@@ -45,8 +48,6 @@ import { EraArrival, playDeparture } from "../ui/EraMove";
 import { GoalStrip } from "../ui/GoalStrip";
 import { Hud } from "../ui/Hud";
 import { JourneySheet } from "../ui/JourneySheet";
-import { LogButton } from "../ui/LogButton";
-import { LogSheet } from "../ui/LogSheet";
 import { MoveScreen } from "../ui/MoveScreen";
 import { RaidFlow } from "../ui/RaidFlow";
 import { ReturnFlow } from "../ui/ReturnFlow";
@@ -98,8 +99,7 @@ export class GarageScene extends Phaser.Scene {
   private raids!: RaidFlow;
   private capsule!: CapsuleFlow;
   private shieldChip!: ShieldChip;
-  private logButton!: LogButton;
-  private logSheet!: LogSheet;
+  private daily!: DailyFlow;
   private buyAmount: BuyAmount = 1;
   private cards: LineCard[] = [];
   private hud!: Hud;
@@ -165,6 +165,8 @@ export class GarageScene extends Phaser.Scene {
     if (arrival) {
       this.arrive(arrival);
     } else if (started) {
+      // The day's gift comes after "Welcome back" (or a moment after the game is on screen), once the visit is real.
+      this.daily.arm();
       let modal = false;
       if (started.outcome === "corrupt") {
         console.warn("Save could not be loaded; started a new game. The old save is kept as a backup (g2g.save.bad, .bad.2, .bad.3).", started.error);
@@ -251,13 +253,6 @@ export class GarageScene extends Phaser.Scene {
       if (this.inputGuarded()) return;
       playSfx("sfx.tap", this.time.now);
       this.toast.show(shieldMessage(getDefense(this.state)));
-    });
-    this.logButton = new LogButton(this, () => {
-      if (!this.inputGuarded()) this.openLog();
-    });
-    this.logSheet = new LogSheet(this, {
-      onRevenge: (entryId) => this.onLogRevenge(entryId),
-      onClose: () => playSfx("sfx.sheetClose", this.time.now),
     });
     this.capsule = new CapsuleFlow(this, getCapsule(this.state), {
       toast: () => this.toast,
@@ -346,6 +341,73 @@ export class GarageScene extends Phaser.Scene {
       newsDue: () => raidNewsDue(this.state),
       news: (rested) => this.returnNews(rested),
     });
+    this.daily = new DailyFlow(this, {
+      toast: () => this.toast,
+      coinFx: this.coinFx,
+      hud: this.hud,
+      inputGuarded: () => this.inputGuarded(),
+      view: () => getDaily(this.state),
+      secondsToMidnight: () => this.session.secondsToMidnight,
+      claim: () => {
+        const result = this.session.run(claimDayGift);
+        if (!result.ok) return null;
+        const claimed = result.events.find((e) => e.type === "dayGiftClaimed");
+        return claimed?.type === "dayGiftClaimed" ? claimed.gift : null;
+      },
+      welcomeOpen: () => this.returnModal.isOpen,
+      covered: () => this.covered(),
+      go: (mission) => this.onMissionGo(mission),
+    });
+  }
+
+  /** Something covers the main screen: the day's gift and the stamp cards wait (daily.md §4.1). */
+  private covered(): boolean {
+    return (
+      this.moving !== null ||
+      this.returnModal.isOpen ||
+      this.moveScreen.isOpen ||
+      this.shop.isOpen ||
+      this.settings.isOpen ||
+      this.depositSheet.isOpen ||
+      this.turbo.isOpen ||
+      this.raids.isOpen ||
+      this.capsule.isOpen ||
+      this.journey.isOpen ||
+      this.state.raid !== null ||
+      this.tabBanner.isShown
+    );
+  }
+
+  /** A mission's GO (daily.md §7.4): the Daily sheet closes and the place opens. */
+  private onMissionGo(mission: MissionView): void {
+    this.daily.close();
+    switch (missionGo(mission.count)) {
+      case "raid":
+        this.raids.open();
+        return;
+      case "shop":
+        this.openShop();
+        return;
+      case "turbo":
+        this.turbo.open();
+        return;
+      case "capsule":
+        this.capsule.open();
+        return;
+      case "deposit":
+        if (this.state.deposit.amount > 0) this.toast.show("Tap the deposit jar to collect it.");
+        else this.toast.show("Your deposit fills while you're away.");
+        return;
+      case "taps":
+        this.cards[0]?.highlight();
+        return;
+      case "cards": {
+        // The first card that can do something with the coins on hand, else the first one open.
+        const line = this.view.lines.find((l) => l.status !== "locked" && l.levelCost <= this.view.coins) ?? this.view.lines.find((l) => l.status !== "locked");
+        if (line) this.cardFor(line.id)?.highlight();
+        return;
+      }
+    }
   }
 
   /** The raid news of "Welcome back" (defending.md §2): the theft card with Fix and Revenge, the blocked row, the rest line. */
@@ -394,7 +456,10 @@ export class GarageScene extends Phaser.Scene {
     this.lastFrameMs = null;
     const report = this.session.comeBack();
     // While the old era is leaving there is nothing to show: a new era starts with an empty deposit.
-    if (report && this.moving !== "leaving") this.returnFlow.show(report);
+    if (report && this.moving !== "leaving") {
+      this.daily.arm();
+      this.returnFlow.show(report);
+    }
   }
 
   private closeEverything(): void {
@@ -405,7 +470,7 @@ export class GarageScene extends Phaser.Scene {
     this.turbo.close();
     this.raids.close();
     this.capsule.close();
-    this.logSheet.close();
+    this.daily.close();
     this.journey.close();
     this.moveScreen.close();
   }
@@ -501,9 +566,9 @@ export class GarageScene extends Phaser.Scene {
     this.raids.update(raids, timeMs);
     this.capsule.update(getCapsule(this.state));
     this.shieldChip.update(shieldPips(defense));
-    this.logButton.update(defense.open ? openRevenges(defense) : null);
-    this.logSheet.update(defense, raids);
-    arrangeNav([this.raids.navRoot, this.turbo.navRoot, this.capsule.navRoot, this.logButton.root]);
+    this.daily.note(this.session.takeDailyNews());
+    this.daily.update(getDaily(this.state), this.state.daily.visitSeconds === null, this.session.today);
+    arrangeNav([this.raids.navRoot, this.turbo.navRoot, this.capsule.navRoot, this.daily.navRoot]);
     view.lines.forEach((line, i) => {
       this.cards[i]!.update(
         line,
@@ -685,31 +750,6 @@ export class GarageScene extends Phaser.Scene {
     playSfx("sfx.fixed", this.time.now);
     card?.fixedFeedback();
     return true;
-  }
-
-  // ---------- Raid log ----------
-
-  private openLog(): void {
-    if (this.logSheet.isOpen) return;
-    this.toast.hide();
-    playSfx("sfx.sheetOpen", this.time.now);
-    this.logSheet.show(getDefense(this.state), getRaids(this.state));
-  }
-
-  /** A REVENGE button in the log: the raid sheet in revenge mode, or why it can't start. */
-  private onLogRevenge(entryId: number): void {
-    const entry = getDefense(this.state).log.find((e) => e.id === entryId);
-    if (!entry) return;
-    const raids = getRaids(this.state);
-    const button = revengeButtonTexts(entry, raids);
-    if (button === null || !button.canStart) {
-      playSfx("sfx.nope", this.time.now);
-      this.logSheet.nope(entryId);
-      this.toast.show(revengeRefusal(entry, raids));
-      return;
-    }
-    this.logSheet.close();
-    this.raids.openRevenge(entryId);
   }
 
   private onLockedCardTap(lineId: string): void {
