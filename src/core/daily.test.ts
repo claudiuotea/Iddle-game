@@ -359,26 +359,42 @@ describe("the day gift (M7 §3.6, AC 2 and 8)", () => {
   });
 });
 
-describe("visit gifts: given by themselves on a real visit (M7 §3.6, AC 10)", () => {
+describe("visit gifts: given by themselves on a real visit (M7 §3.6, AC 10, §11)", () => {
   const { perDay, gapSeconds } = CONTENT.daily.gifts;
+  /** `seconds` later, after a return (a new visit, already real). */
+  const back = (s: GameState, seconds: number): GameState => ({ ...s, elapsedSeconds: s.elapsedSeconds + seconds, daily: { ...s.daily, returnedSinceGift: true } });
 
-  it("gives the first of a day at once, then one per real visit at least the gap apart, at most perDay a day", () => {
+  it("gives the first of a day at once, then one per new real visit at least the gap apart, at most perDay a day", () => {
     let s = on(inEra("workshop"), DAY).state;
     expect(s.daily.visitGifts).toBe(1);
+    expect(s.daily.returnedSinceGift).toBe(false);
     // Not ready before the gap.
     expect(claimGift(s)).toEqual({ ok: false, reason: "giftNotReady" });
-    expect(startDay({ ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds - 1 }, DAY).events).toEqual([]);
+    expect(startDay(back(s, gapSeconds - 1), DAY).events).toEqual([]);
     for (let n = 2; n <= perDay; n++) {
-      const r = startDay({ ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds }, DAY);
+      const r = startDay(back(s, gapSeconds), DAY);
       expect(r.events).toEqual([{ type: "giftClaimed", number: n, gift: expect.objectContaining({ energy: 1 }) }]);
+      expect(r.state.daily.returnedSinceGift).toBe(false);
       s = r.state;
     }
-    expect(startDay({ ...s, elapsedSeconds: s.elapsedSeconds + 10 * gapSeconds }, DAY).events).toEqual([]);
+    expect(startDay(back(s, 10 * gapSeconds), DAY).events).toEqual([]);
+  });
+
+  it("needs a return for the 2nd and 3rd: a long session alone gives no more (§11)", () => {
+    const s = on(inEra("workshop"), DAY).state;
+    const long = tick(s, gapSeconds * 2);
+    expect(giftReady(long)).toBe(false);
+    expect(startDay(long, DAY).events).toEqual([]);
+    // A return to the deposit opens the next one; it comes once the visit is real.
+    const returned = returnFromAway({ ...long, wallClock: { ...long.wallClock, lastSeenMs: 0 } }, 3_600_000).state;
+    expect(returned.daily).toMatchObject({ returnedSinceGift: true, visitSeconds: 0 });
+    expect(startDay(returned, DAY).events).toEqual([]);
+    expect(startDay(tick(returned, CONTENT.defense.visitSeconds), DAY).events.map((e) => e.type)).toEqual(["giftClaimed"]);
   });
 
   it("comes only on a real visit", () => {
     const s = on(inEra("workshop"), DAY).state;
-    const later = { ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds, daily: { ...s.daily, visitSeconds: 0 } };
+    const later = { ...back(s, gapSeconds), daily: { ...back(s, gapSeconds).daily, visitSeconds: 0 } };
     expect(giftReady(later)).toBe(false);
     expect(startDay(later, DAY).events).toEqual([]);
     expect(claimGift(later)).toEqual({ ok: false, reason: "giftNotReady" });
@@ -386,12 +402,12 @@ describe("visit gifts: given by themselves on a real visit (M7 §3.6, AC 10)", (
     expect(claimGift(createInitialState(1))).toEqual({ ok: false, reason: "noDay" });
   });
 
-  it("keeps a ready gift over midnight, and counts it on the new day", () => {
+  it("keeps a ready gift over midnight, and counts it on the new day; the first of a day needs no return", () => {
     let s = on(inEra("workshop"), DAY).state;
-    s = startDay({ ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds }, DAY).state;
-    s = startDay({ ...s, elapsedSeconds: s.elapsedSeconds + gapSeconds }, DAY).state;
+    s = startDay(back(s, gapSeconds), DAY).state;
+    s = startDay(back(s, gapSeconds), DAY).state;
     expect(s.daily.visitGifts).toBe(perDay);
-    // Just after midnight, an hour after the last one: the new day's first comes once the gap has passed.
+    // Just after midnight, an hour after the last one: the new day's first comes once the gap has passed, in the same session.
     const midnight = startDay({ ...s, elapsedSeconds: s.elapsedSeconds + 3600 }, DAY + 1);
     expect(midnight.state.daily.visitGifts).toBe(0);
     expect(midnight.events.some((e) => e.type === "giftClaimed")).toBe(false);

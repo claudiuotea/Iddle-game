@@ -193,6 +193,11 @@ export interface DailyState {
    * A day, and with it a streak day, starts only on a real visit; visit gifts come only on one (user decisions L and visit gifts, 2026-12-15).
    */
   visitSeconds: number | null;
+  /**
+   * A return (to the deposit) happened since the last visit gift. The 2nd and 3rd visit gift of a day need one: they reward coming back,
+   * not a long session (M7 §11).
+   */
+  returnedSinceGift: boolean;
   streak: StreakState;
 }
 
@@ -335,6 +340,7 @@ export function newDaily(): DailyState {
     visitGifts: 0,
     lastGiftSeconds: null,
     visitSeconds: 0,
+    returnedSinceGift: false,
     streak: { count: 0, best: 0, perks: [], winBack: null },
   };
 }

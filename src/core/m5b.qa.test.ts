@@ -210,7 +210,7 @@ describe("AC 9: version 6 saves", () => {
       raidRestSeconds: 0,
       turbo: { ...old.turbo, cards: ["boost", "bag", "energy"] },
       defense: { shields: 0, countedSeconds: 0, damagedLineId: null, log: [], nextLogId: 1, absence: null, theft: null },
-      daily: { day: null, daysPlayed: 0, lastStreakSeconds: null, giftClaimed: false, missions: [], allDonePaid: false, visitGifts: 0, lastGiftSeconds: null, visitSeconds: 0, streak: { count: 0, best: 0, perks: [], winBack: null } },
+      daily: { day: null, daysPlayed: 0, lastStreakSeconds: null, giftClaimed: false, missions: [], allDonePaid: false, visitGifts: 0, lastGiftSeconds: null, visitSeconds: 0, returnedSinceGift: false, streak: { count: 0, best: 0, perks: [], winBack: null } },
       review: { asks: 0, lastAskDay: null, lastLossSeconds: null },
     });
     expect(load(V6)).toEqual(s);

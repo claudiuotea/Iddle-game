@@ -223,7 +223,8 @@ describe("creditAway", () => {
   it("is what returnFromAway does with the accepted time", () => {
     const back = returnFromAway(b5(), T + 3 * HOUR);
     const credit = creditAway(b5(), 10_800);
-    expect(back.state).toEqual({ ...credit.state, wallClock: back.state.wallClock });
+    // A return to the deposit is also a new visit for the day (daily.ts).
+    expect(back.state).toEqual({ ...credit.state, wallClock: back.state.wallClock, daily: { ...credit.state.daily, visitSeconds: 0, returnedSinceGift: true } });
     expect(back.report).toMatchObject({ creditedSeconds: credit.creditedSeconds, earned: credit.earned });
   });
 });

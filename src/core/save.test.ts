@@ -308,6 +308,7 @@ describe("save", () => {
         visitGifts: 2,
         lastGiftSeconds: 60.5,
         visitSeconds: null,
+        returnedSinceGift: true,
         streak: { count: 12, best: 31, perks: [7, 14, 30], winBack: { count: 11, day: 20_000 } },
       },
       review: { asks: 1, lastAskDay: 19_000, lastLossSeconds: 70.25 },
@@ -622,6 +623,7 @@ describe("save version 11: the day, the streak and missions (M7 §3.5, AC 15)", 
         visitGifts: 1,
         lastGiftSeconds: 9500,
         visitSeconds: 20,
+        returnedSinceGift: true,
         streak: { count: 2, best: 31, perks: [7, 14, 30], winBack: { count: 31, day: 20_000 } },
       },
       review: { asks: 1, lastAskDay: 19_900, lastLossSeconds: 8000 },
@@ -643,6 +645,11 @@ describe("save version 11: the day, the streak and missions (M7 §3.5, AC 15)", 
     expect(createInitialState(0).daily).toMatchObject({ day: null, daysPlayed: 0, streak: { count: 0, best: 0, perks: [], winBack: null } });
   });
 
+  it("reads a version 11 save without returnedSinceGift (written before M7 batch 2) as no return since the last visit gift", () => {
+    const { returnedSinceGift: _r, ...old } = raw().daily;
+    expect(load({ ...raw(), daily: old }).daily.returnedSinceGift).toBe(false);
+  });
+
   it("refuses a daily or review part with a broken structure", () => {
     const good = raw();
     const bad = [
@@ -653,6 +660,7 @@ describe("save version 11: the day, the streak and missions (M7 §3.5, AC 15)", 
       { daily: { ...good.daily, streak: { ...good.daily.streak, perks: [7, "14"] } } },
       { daily: { ...good.daily, streak: { ...good.daily.streak, winBack: 3 } } },
       { daily: { ...good.daily, giftClaimed: 1 } },
+      { daily: { ...good.daily, returnedSinceGift: "yes" } },
       { review: { ...good.review, asks: null } },
     ];
     for (const b of bad) expect(parseSave(JSON.stringify({ ...good, ...b }), LIVE).ok, JSON.stringify(b)).toBe(false);

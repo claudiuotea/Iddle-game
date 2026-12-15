@@ -346,6 +346,8 @@ function dailyState(daily: Raw): DailyState {
     visitGifts: num(daily, "visitGifts"),
     lastGiftSeconds: numOrNull(daily, "lastGiftSeconds"),
     visitSeconds: numOrNull(daily, "visitSeconds"),
+    // Missing in version 11 saves written before it existed (M7 batch 2): no return since the last visit gift.
+    returnedSinceGift: daily.returnedSinceGift === undefined ? false : bool(daily, "returnedSinceGift"),
     streak: {
       count: num(streak, "count"),
       best: num(streak, "best"),

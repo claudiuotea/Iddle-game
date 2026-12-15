@@ -205,23 +205,28 @@ export function claimDayGift(state: GameState, content: Content = CONTENT): Acti
   };
 }
 
-/** Whether a visit gift can be given now: on a real visit, fewer than perDay today, and gapSeconds of game time after the last one. */
+/**
+ * Whether a visit gift can be given now: on a real visit, fewer than perDay today, and gapSeconds of game time after the last one. The
+ * first of a day needs nothing more; the later ones need a return since the last visit gift (they reward coming back, not a long session;
+ * M7 §11).
+ */
 export function giftReady(state: GameState, content: Content = CONTENT): boolean {
   const { daily } = state;
   const { perDay, gapSeconds } = content.daily.gifts;
   if (daily.day === null || daily.visitSeconds !== null || daily.visitGifts >= perDay) return false;
+  if (daily.visitGifts > 0 && !daily.returnedSinceGift) return false;
   return daily.lastGiftSeconds === null || state.elapsedSeconds - daily.lastGiftSeconds >= gapSeconds;
 }
 
 /**
- * A visit gift (M7 §3.6, user decision: given by itself on a real visit; startDay calls it). The first of a day is ready at once; a ready one
- * isn't lost at midnight (the gap is game time).
+ * A visit gift (M7 §3.6, user decision: given by itself on a real visit; startDay calls it). The first of a day is ready at once; the next
+ * ones need a new real visit after a return (§11). A ready one isn't lost at midnight (the gap is game time).
  */
 export function claimGift(state: GameState, content: Content = CONTENT): ActionResult {
   if (state.daily.day === null) return fail("noDay");
   if (!giftReady(state, content)) return fail("giftNotReady");
   const number = state.daily.visitGifts + 1;
-  const counted = { ...state, daily: { ...state.daily, visitGifts: number, lastGiftSeconds: state.elapsedSeconds } };
+  const counted = { ...state, daily: { ...state.daily, visitGifts: number, lastGiftSeconds: state.elapsedSeconds, returnedSinceGift: false } };
   const gift = payReward(counted, content.daily.gifts.reward, "daily", content);
   return { ok: true, state: gift.state, events: [{ type: "giftClaimed", number, gift: gift.paid }, ...gift.events] };
 }
@@ -292,6 +297,7 @@ export function normalizeDaily(state: GameState, content: Content = CONTENT): Da
     visitGifts: count(daily.visitGifts, gifts.perDay),
     lastGiftSeconds: stamp(daily.lastGiftSeconds),
     visitSeconds: daily.visitSeconds === null || !(daily.visitSeconds < content.defense.visitSeconds) ? null : Math.max(0, daily.visitSeconds),
+    returnedSinceGift: daily.returnedSinceGift,
     streak: {
       count: Math.min(count(daily.streak.count), best),
       best,

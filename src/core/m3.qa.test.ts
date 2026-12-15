@@ -300,7 +300,7 @@ describe("AC 26: saves from M2", () => {
       lastEraRuns: 0,
       help: { stuckSeconds: 0, pauseSeconds: 0, order: null },
       turbo: { charge: 0, cards: [], restSeconds: 0, boostSeconds: 0, sale: null },
-      daily: { day: null, daysPlayed: 0, lastStreakSeconds: null, giftClaimed: false, missions: [], allDonePaid: false, visitGifts: 0, lastGiftSeconds: null, visitSeconds: 0, streak: { count: 0, best: 0, perks: [], winBack: null } },
+      daily: { day: null, daysPlayed: 0, lastStreakSeconds: null, giftClaimed: false, missions: [], allDonePaid: false, visitGifts: 0, lastGiftSeconds: null, visitSeconds: 0, returnedSinceGift: false, streak: { count: 0, best: 0, perks: [], winBack: null } },
       review: { asks: 0, lastAskDay: null, lastLossSeconds: null },
     });
   });
