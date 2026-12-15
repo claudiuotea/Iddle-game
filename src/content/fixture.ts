@@ -101,6 +101,7 @@ const MISSIONS: MissionDef[] = [
   { id: "turboCard", text: "Pick a Turbo card", era: "yard", count: "turboCards", target: 1, reward: MISSION, oneVisit: true },
   { id: "collects", text: "Collect the deposit 2 times", era: "moon", count: "collects", target: 2, reward: MISSION_PLUS, oneVisit: false },
   { id: "capsule", text: "Send the capsule", era: "moon", count: "capsules", target: 1, reward: MISSION, oneVisit: true },
+  { id: "shopItems4", text: "Buy 4 Shop items", era: "moon", count: "shopItems", target: 4, reward: MISSION_PLUS, oneVisit: true, possible: "unownedShopItems" },
 ];
 
 export const CONTENT: Content = {
